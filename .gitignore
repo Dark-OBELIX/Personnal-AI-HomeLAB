@@ -11,6 +11,9 @@ homeassistant/www/*
 # AdGuard Home : configuration générée (contient le mot de passe administrateur)
 adguardhome/
 
+# Dockge : compte administrateur et réglages
+dockge/data/
+
 # Firmware ESP-IDF : compilation et configuration locale
 firmware/*/build/
 firmware/*/sdkconfig

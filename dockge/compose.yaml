@@ -1,0 +1,31 @@
+# Dockge — interface web pour les stacks Docker Compose
+#
+# Lancé à part de la stack principale : redémarrer la stack « homelab » depuis
+# Dockge ne coupe pas Dockge lui-même.
+#
+#   cd /opt/stacks/homelab/dockge && docker compose up -d
+#
+# Dockge lit et modifie directement les fichiers compose de /opt/stacks :
+# la stack du repo est /opt/stacks/homelab, donc ce qui est modifié dans
+# l'interface reste visible dans Git (git status / git diff).
+#
+# Accès uniquement via Tailscale (le socket Docker donne les droits root sur l'hôte) :
+#   tailscale serve --bg --https=5001 http://127.0.0.1:5001
+#   → https://serveurhome.<tailnet>.ts.net:5001
+
+name: dockge
+
+services:
+  dockge:
+    image: louislam/dockge:1
+    container_name: dockge
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5001:5001"   # jamais sur 0.0.0.0 : seul tailscale serve y accède
+    environment:
+      DOCKGE_STACKS_DIR: /opt/stacks
+      TZ: Europe/Paris
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data           # compte administrateur et réglages (non versionné)
+      - /opt/stacks:/opt/stacks    # même chemin dans le conteneur et sur l'hôte (obligatoire)

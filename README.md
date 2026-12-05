@@ -14,6 +14,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `ollama` | Modèle `qwen3:4b` sur le CPU, contexte 4096, cache KV q8 | `127.0.0.1:11434` |
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
+| `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
 
 > Docker contourne `ufw` pour les ports publiés : aucun service n'est publié sur `0.0.0.0`.
 
@@ -26,6 +27,9 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Docker et Docker Compose (dépôt officiel) | ✅ |
 | Tailscale (dépôt officiel), machine `serveurhome` | ✅ (*Disable key expiry* à vérifier) |
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
+| Dockge (interface Docker), accès Tailscale uniquement | ✅ |
+| Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
+| Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
 | Bandeau LED | à reflasher avec `MQTT_URI=mqtt://192.168.1.112:1883` (ancien serveur en `.111`) |
 | Pare-feu `ufw` | à faire |
 | Mosquitto, AdGuard Home, Ollama, PostgreSQL | à redéployer |
@@ -124,10 +128,36 @@ ufw allow from 192.168.1.0/24 to any port 8123 proto tcp
 ufw enable
 ```
 
-## Démarrage
+### 6. Disque dur 1 To (données de l'ancien serveur effacées)
+
+Le serveur a deux disques : le **SSD Samsung 128 Go** (`sda`, système et Docker) et un
+**disque dur Seagate 1 To** (`sdb`), qui contenait l'ancien Ubuntu. Il a été effacé entièrement
+(remplissage par des zéros, environ 2 h : les anciennes données ne sont plus récupérables),
+puis formaté en ext4 et monté sur `/mnt/hdd`. Il servira de copie de redondance du SSD.
 
 ```bash
-git clone https://github.com/Dark-OBELIX/Personnal-AI-HomeLAB.git ~/homelab && cd ~/homelab
+D=/dev/disk/by-id/ata-ST1000VX000-1CU162_S1DJJTWJ    # chemin stable : sda/sdb peuvent s'inverser
+wipefs -a $D
+systemd-run --unit=effacement-hdd dd if=/dev/zero of=$D bs=16M oflag=direct status=progress
+journalctl -fu effacement-hdd                         # suivre ; « No space left on device » = terminé
+parted -s $D mklabel gpt mkpart hdd ext4 0% 100%
+mkfs.ext4 -L hdd ${D}-part1
+mkdir -p /mnt/hdd
+echo "LABEL=hdd /mnt/hdd ext4 defaults,nofail,x-systemd.device-timeout=10s 0 2" >> /etc/fstab
+systemctl daemon-reload && mount /mnt/hdd
+```
+
+`nofail` : si le disque dur tombe en panne, le serveur démarre quand même.
+
+## Démarrage
+
+Les stacks Docker sont rangées dans `/opt/stacks` (dossier lu par Dockge). Le lien `~/homelab`
+pointe vers la stack principale, pour que les commandes de ce README restent valables.
+
+```bash
+mkdir -p /opt/stacks
+git clone https://github.com/Dark-OBELIX/Personnal-AI-HomeLAB.git /opt/stacks/homelab
+ln -s /opt/stacks/homelab ~/homelab && cd ~/homelab
 cp .env.example .env && chmod 600 .env
 sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
 sed -i "s|^MQTT_PASSWORD=.*|MQTT_PASSWORD=$(openssl rand -hex 16)|" .env
@@ -137,6 +167,30 @@ docker compose ps
 
 Home Assistant : `http://192.168.1.112:8123` (premier démarrage : création du compte, 1 à 2 minutes).
 Plus tard, toute la pile : `docker compose up -d` (5 services : running / healthy).
+
+## Interface Docker (Dockge)
+
+[Dockge](https://github.com/louislam/dockge) affiche et pilote les stacks Docker Compose : démarrer,
+arrêter, mettre à jour les images, lire les logs, ouvrir un terminal dans un conteneur, modifier le
+fichier compose. Il travaille **directement sur les fichiers de `/opt/stacks`** : une modification
+faite dans l'interface apparaît dans `git status` et se versionne comme le reste.
+
+Il tourne dans sa propre stack (`dockge/compose.yaml`), pour ne pas se couper lui-même quand on
+redémarre la stack `homelab`.
+
+```bash
+cd ~/homelab/dockge && docker compose up -d
+tailscale serve --bg --https=5001 http://127.0.0.1:5001
+```
+
+- Adresse : `https://serveurhome.<tailnet>.ts.net:5001`, **uniquement depuis un appareil Tailscale**.
+  Dockge accède au socket Docker, ce qui revient aux droits root sur le serveur : il n'est jamais
+  publié sur le réseau local.
+- Premier accès : créer le compte administrateur (mot de passe solide, dans ton gestionnaire).
+- La stack `homelab` apparaît dans la liste. Les conteneurs lancés hors de `/opt/stacks` s'affichent
+  aussi, mais ne sont pas modifiables.
+- Après une modification dans Dockge : `cd ~/homelab && git diff` puis commit, ou `git checkout`
+  pour annuler.
 
 Télécharger le modèle (environ 2,5 Go) puis mesurer sa vitesse :
 
