@@ -15,6 +15,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
+| `wifi-info` | Service Python : appareils connectés à la Bbox → MQTT → Home Assistant (page « Info Wi-Fi ») | aucun port, lecture de l'API locale de la Bbox |
 | `yuca` | Bot Discord Yuca Maison : score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca`) | aucun port, connexion sortante vers Discord |
 
 > Docker contourne `ufw` pour les ports publiés : aucun service n'est publié sur `0.0.0.0`.
@@ -30,6 +31,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
 | Dockge (interface Docker), accès Tailscale uniquement | ✅ |
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
+| Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
@@ -195,6 +197,51 @@ tailscale serve --bg --https=5001 http://127.0.0.1:5001
   aussi, mais ne sont pas modifiables.
 - Après une modification dans Dockge : `cd ~/homelab && git diff` puis commit, ou `git checkout`
   pour annuler.
+
+## Info Wi-Fi (service Python maison)
+
+Une page **« Info Wi-Fi »** dans la barre latérale de Home Assistant liste les appareils connectés
+au réseau : nom, IP, Wi-Fi 2,4/5 GHz ou câble, signal, débit, réseau invité, date de première connexion.
+Compteurs et graphique sur 24 h en tête de page.
+
+```
+services/wifi-info (conteneur Python)  →  MQTT  →  Home Assistant  →  tableau de bord « Info Wi-Fi »
+   lit l'API locale de la Bbox, toutes les 60 s     entités créées par découverte automatique
+```
+
+| Entité | Contenu |
+|---|---|
+| `sensor.wifi_appareils` | nombre d'appareils connectés (historique conservé) |
+| `sensor.wifi_appareils_wifi`, `sensor.wifi_appareils_filaires` | répartition Wi-Fi / câble |
+| `sensor.wifi_liste` | même nombre, avec la liste détaillée en attribut `appareils` (**exclue de l'historique** dans `configuration.yaml` : elle change à chaque relevé) |
+| `binary_sensor.wifi_bbox` | la Bbox répond-elle ? attribut `message` en cas d'erreur |
+
+Le service est en **lecture seule** : il ne modifie aucun réglage de la box. Les appareils que la box
+garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil parti) sont ignorés.
+
+### Mise en place
+
+1. **Mot de passe administrateur de la Bbox** dans `.env`, saisi sans l'afficher (depuis le PC) :
+   ```bash
+   ssh -t root@192.168.1.112 'read -rsp "Mot de passe Bbox : " P; echo; sed -i "/^BBOX_PASSWORD=/d" /opt/stacks/homelab/.env; echo "BBOX_PASSWORD='"'"'$P'"'"'" >> /opt/stacks/homelab/.env; unset P; cd /opt/stacks/homelab && docker compose up -d wifi-info'
+   ```
+   Le mot de passe ne doit pas contenir d'apostrophe. Après un mot de passe refusé, le service attend
+   15 minutes avant de réessayer (la Bbox bloque après plusieurs échecs).
+2. **Service** : `docker compose up -d --build wifi-info`, puis `docker logs wifi-info`
+   (« 13 appareils connectés (13 en Wi-Fi) »).
+3. **Page Home Assistant** (Home Assistant arrêté pendant l'écriture) :
+   ```bash
+   cd /opt/stacks/homelab
+   docker compose stop homeassistant
+   python3 services/wifi-info/make_dashboard.py homeassistant/.storage
+   docker compose start homeassistant
+   ```
+4. **Ordre de la barre latérale** : appui long sur « Home Assistant » en haut de la barre latérale
+   (ou profil → *Modifier la barre latérale*), puis glisser « Info Wi-Fi » sous « Listes de tâches ».
+   Ce réglage est propre à chaque navigateur ou appareil.
+
+> Réseau : le réseau Docker est en IPv4 seul et `mabbox.bytel.fr` ne se résout qu'en IPv6 depuis la
+> maison ; le compose force `mabbox.bytel.fr:192.168.1.254` (le certificat HTTPS reste vérifié).
 
 ## Autres stacks
 
