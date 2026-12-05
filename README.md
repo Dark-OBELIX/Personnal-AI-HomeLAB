@@ -293,12 +293,21 @@ Home Assistant n'est **pas exposé sur Internet** : à l'extérieur, on passe pa
 ## Routines (suivi mensuel, par utilisateur)
 
 Page **« Routines »** (tous les utilisateurs, chacun ne voit que ses tableaux) : un **tableau par mois**,
-du 1er au dernier jour, avec **une ligne par routine** et **une case par jour**.
+en **vue portrait** (pensée pour le téléphone) : **une ligne par jour**, **une colonne par routine**.
 
-- **Créer le mois** (bouton), en reprenant au choix les routines du mois précédent ; naviguer de mois en mois.
-- **Ajouter, renommer, supprimer** une routine ; **cocher** une case (enregistrée tout de suite sur le serveur).
-- Statistiques : **% réussi par routine** (jusqu'à aujourd'hui pour le mois en cours), **total par jour**,
-  réussite globale du mois. Jour courant mis en évidence, week-ends grisés, défilement jusqu'à aujourd'hui.
+| Type de routine | Exemple | Saisie du jour | Statistiques du mois |
+|---|---|---|---|
+| **Case à cocher** | Lecture, Méditation | ✓ oui / non | jours faits, % |
+| **Quantité** (unité, objectif) | Hydratation en L, objectif 2 L | nombre, bouton « + » (+0,25), vert si l'objectif est atteint | total, moyenne par jour, jours à l'objectif |
+| **Séances** (presets) | Sport : CrossFit, Rugby, RPM | une ou plusieurs séances par jour, choisies dans les presets (✕ pour retirer) | nombre de séances, jours, détail par preset |
+
+- **Créer le mois** (bouton), en reprenant au choix les routines du mois précédent (avec leurs réglages :
+  type, unité, objectif, presets ; sans les saisies) ; naviguer de mois en mois.
+- **＋ Nouvelle routine** ; un appui sur l'en-tête d'une colonne ouvre le formulaire : nom, type, unité et
+  objectif, presets, suppression. **Changer de type** est possible mais efface les saisies de cette routine
+  pour le mois (avertissement et confirmation).
+- Chaque saisie est enregistrée tout de suite sur le serveur ; jour courant mis en évidence, week-ends grisés,
+  défilement jusqu'à aujourd'hui.
 
 ```
 routines-card.js  →  http://192.168.1.112:8098/api/…  (page en HTTP)  ou  https://…ts.net:8447/api/… (HTTPS)
@@ -306,11 +315,13 @@ routines-card.js  →  http://192.168.1.112:8098/api/…  (page en HTTP)  ou  ht
 ```
 
 - **Base SQLite** `data/routines/routines.db` (hors Git, à inclure dans les sauvegardes) : tables `mois`
-  (utilisateur, année, mois), `routine` (nom, ordre) et `coche` (routine, jour). Consultable avec
-  `sqlite3 data/routines/routines.db` sur le serveur.
+  (utilisateur, année, mois), `routine` (nom, ordre, type, unité, objectif, presets en JSON) et `entree`
+  (routine, jour, valeur ou libellé de séance). Consultable avec `sqlite3 data/routines/routines.db`.
+- **Migration automatique** au démarrage du service : une base de la première version (cases seulement)
+  est mise à jour sans perte (sauvegarde faite avant : `/root/sauvegardes-routines/routines-avant-types.db`).
 - **Accès** : chaque requête porte la session Home Assistant ; l'utilisateur est identifié par HA
   (WebSocket `auth/current_user`) et toutes les requêtes SQL sont filtrées sur lui. Testé avec deux
-  comptes : l'un ne peut ni lire, ni cocher, ni renommer les routines de l'autre.
+  comptes : l'un ne peut ni lire, ni saisir, ni modifier les routines de l'autre.
 
 ```bash
 mkdir -p data/routines && chown 1000:1000 data/routines
