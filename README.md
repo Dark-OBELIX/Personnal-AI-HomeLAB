@@ -256,7 +256,10 @@ Nord en haut dans les deux modes.
 - **Carte** : même affichage sur le fond Esri « gris foncé » (OpenStreetMap refuse les tuiles demandées
   depuis Home Assistant, qui n'envoie pas d'en-tête Referer : erreur 403).
 - Avions orientés selon leur route, avec indicatif, altitude (niveau de vol au-dessus de 6000 ft) et
-  vitesse ; **jaune/rouge sous 3000 m** ; traînée des dernières positions.
+  vitesse ; **jaune/rouge sous 3000 m**.
+- **Trajectoire** : trajet parcouru sur les 4 dernières minutes (ligne qui s'estompe, gardée par le
+  service, donc visible dès l'ouverture de la page ; `TRACE_SECONDS`) et trajet prévu dans 2 minutes
+  (pointillés, d'après la vitesse et le cap). Plus épaisse pour l'avion sélectionné.
 - **Clic sur un avion** : **départ → arrivée**, type, immatriculation, altitude, montée/descente,
   vitesse, distance, lien « Suivre ce vol » (globe.adsb.lol). La route vient de
   [adsbdb](https://www.adsbdb.com) d'après l'indicatif : c'est la route *habituelle* de ce numéro de vol,

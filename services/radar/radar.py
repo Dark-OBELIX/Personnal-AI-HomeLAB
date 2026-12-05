@@ -20,7 +20,8 @@ import os
 import signal
 import threading
 import time
-from dataclasses import asdict, dataclass
+from collections import deque
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
 import httpx
@@ -110,6 +111,7 @@ class Aircraft:
     depart_aeroport: str = ""
     arrivee: str = ""
     arrivee_aeroport: str = ""
+    trace: list[list[float]] = field(default_factory=list)  # positions récentes [lat, lon], la plus ancienne d'abord
 
 
 def _num(value) -> float | None:
@@ -166,6 +168,31 @@ def fetch_aircraft(http: httpx.Client, s: Settings) -> tuple[list[Aircraft], dic
             if flight:
                 callsigns[p.id] = flight
     return sorted(planes, key=lambda p: p.distance_km), callsigns
+
+
+# ── Trajectoires ───────────────────────────────────────────────────────────
+
+class TraceStore:
+    """Garde les dernières positions de chaque avion, pour afficher le trajet parcouru
+    dès l'ouverture de la page (la carte n'a sinon que ce qu'elle a vu elle-même)."""
+
+    def __init__(self, keep_s: int, interval_s: int) -> None:
+        self._max = max(2, keep_s // max(1, interval_s))
+        self._traces: dict[str, deque] = {}
+        self._last_seen: dict[str, float] = {}
+
+    def apply(self, planes: list[Aircraft]) -> None:
+        now = time.monotonic()
+        for p in planes:
+            t = self._traces.setdefault(p.id, deque(maxlen=self._max))
+            point = [round(p.lat, 4), round(p.lon, 4)]
+            if not t or t[-1] != point:
+                t.append(point)
+            self._last_seen[p.id] = now
+            p.trace = list(t)[:-1]  # sans la position actuelle, déjà dans lat/lon
+        for hex_id in [h for h, seen in self._last_seen.items() if now - seen > 120]:
+            self._traces.pop(hex_id, None)
+            self._last_seen.pop(hex_id, None)
 
 
 # ── Routes (départ → arrivée) ───────────────────────────────────────────────
@@ -315,6 +342,7 @@ def run() -> None:
     publisher.start()
     http = httpx.Client(timeout=8, headers={"User-Agent": "homelab-radar/1.0 (Home Assistant)"})
     routes = RouteCache(http, s.route_api_url)
+    traces = TraceStore(keep_s=int(os.getenv("TRACE_SECONDS", "240")), interval_s=s.interval_s)
     last_count = -1
     failures = 0
     try:
@@ -323,6 +351,7 @@ def run() -> None:
             try:
                 planes, callsigns = fetch_aircraft(http, s)
                 routes.apply(planes, callsigns)
+                traces.apply(planes)
                 nearby = publisher.publish_aircraft(planes)
                 publisher.publish_api(True, f"{nearby} avions dans {s.radius_km:g} km, "
                                             f"{len(planes)} dans {s.max_km:g} km")

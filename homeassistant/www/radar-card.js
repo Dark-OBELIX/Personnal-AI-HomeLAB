@@ -7,13 +7,16 @@
  *
  * Réglages dans la carte (mémorisés par navigateur) : Radar ⇄ Carte, et rayon de 5 à 100 km.
  * Nord en haut dans les deux modes. Un clic sur un avion affiche sa fiche (avec départ → arrivée).
+ * Trajectoire : trajet parcouru (4 dernières minutes, ligne qui s'estompe) et trajet prévu
+ * dans 2 minutes (pointillés, d'après la vitesse et le cap).
  */
 
 const KM_PER_DEG_LAT = 110.574;
 const TILE = 256;
 const EARTH_CIRC_KM = 40075.017;
 const SWEEP_PERIOD_MS = 4000;
-const TRAIL_MAX = 30;            // positions gardées par avion (~5 min à 10 s)
+const TRAIL_MAX = 30;            // positions gardées par avion côté navigateur (~5 min à 10 s)
+const PREDICT_S = 120;           // trajet prévu : position estimée dans 2 minutes
 const MODE_KEY = "radar-card-mode";
 const RADIUS_KEY = "radar-card-radius";
 const RADIUS_MIN = 5;
@@ -459,15 +462,7 @@ class RadarCard extends HTMLElement {
       const color = low ? th.planeLow : th.plane;
       const selected = p.id === this._selected;
 
-      const trail = this._trails.get(p.id) || [];
-      trail.forEach((t, i) => {
-        if (i === trail.length - 1) return;
-        const s = this._toScreen(v, t.lat, t.lon);
-        ctx.fillStyle = `rgba(${th.trail}, ${(0.12 + (0.5 * i) / trail.length) * alpha})`;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      this._drawTrajectory(ctx, v, th, p, pos, alpha, selected);
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -502,6 +497,52 @@ class RadarCard extends HTMLElement {
       ctx.restore();
       this._hit.push({ id: p.id, x: pos.x, y: pos.y });
     }
+  }
+
+  // Trajet parcouru (ligne qui s'estompe) et trajet prévu (pointillés, d'après vitesse et cap)
+  _drawTrajectory(ctx, v, th, p, pos, alpha, selected) {
+    // Historique du serveur (dispo dès l'ouverture), sinon celui vu par ce navigateur
+    const server = Array.isArray(p.trace) ? p.trace.map(([lat, lon]) => ({ lat, lon })) : [];
+    const local = (this._trails.get(p.id) || []).slice(0, -1);
+    const past = server.length >= local.length ? server : local;
+    const pts = past.map((q) => this._toScreen(v, q.lat, q.lon)).concat([pos]);
+    const width = selected ? 3 : 1.6;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const a = (0.1 + 0.6 * (i / (pts.length - 1))) * alpha;
+      ctx.strokeStyle = `rgba(${th.trail}, ${selected ? Math.min(1, a + 0.3) : a})`;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+      ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+    }
+    if (p.cap != null && p.vitesse_kmh && !p.au_sol) {
+      const km = (p.vitesse_kmh / 3600) * PREDICT_S;
+      const r = (p.cap * Math.PI) / 180;
+      const lat = p.lat + (km * Math.cos(r)) / KM_PER_DEG_LAT;
+      const lon = p.lon + (km * Math.sin(r)) / (111.32 * Math.cos((p.lat * Math.PI) / 180));
+      const end = this._toScreen(v, lat, lon);
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = `rgba(${th.trail}, ${(selected ? 0.85 : 0.45) * alpha})`;
+      ctx.lineWidth = selected ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // petite pointe au bout de la projection
+      const ang = Math.atan2(end.y - pos.y, end.x - pos.x);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.moveTo(end.x, end.y);
+      ctx.lineTo(end.x - 7 * Math.cos(ang - 0.4), end.y - 7 * Math.sin(ang - 0.4));
+      ctx.lineTo(end.x - 7 * Math.cos(ang + 0.4), end.y - 7 * Math.sin(ang + 0.4));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   _drawHome(ctx, v, th) {
