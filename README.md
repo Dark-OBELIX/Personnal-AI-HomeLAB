@@ -34,6 +34,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
+| Imprimante 3D Neptune 4 Pro : liaison Ethernet directe, Fluidd via Tailscale | ✅ (intégration HA à faire) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
@@ -304,6 +305,61 @@ docker compose start homeassistant
 - Après une modification de `radar-card.js` : incrémenter `CARD_VERSION` dans
   `services/radar/make_dashboard.py` et relancer l'étape 3 (sinon le navigateur garde l'ancienne carte).
 - Si la position « Maison » change dans Home Assistant : relancer l'étape 1, puis `docker compose up -d radar`.
+
+## Imprimante 3D (Elegoo Neptune 4 Pro, Klipper)
+
+La Neptune 4 Pro embarque son propre ordinateur (carte **MKS Pi**, nom réseau `mkspi`) avec **Klipper,
+Moonraker et Fluidd** : le serveur n'a rien à faire tourner pour elle. Elle n'a pas de Wi-Fi et la box
+est trop loin pour un câble : elle est reliée **directement au port Ethernet du serveur**, sur un petit
+réseau privé isolé.
+
+```
+Box ⇄ Wi-Fi ⇄ serveur 192.168.1.112
+                 └ enp1s0 10.42.0.1 ── câble ── imprimante 10.42.0.10 (Moonraker :7125, Fluidd :80)
+```
+
+> Le port USB de l'imprimante (puce CH340) ne donne accès qu'à sa carte électronique : il ne sert pas
+> ici (un second Klipper sur le serveur entrerait en conflit avec celui de l'imprimante).
+
+### Réseau (serveur)
+
+```bash
+cat > /etc/network/interfaces.d/enp1s0-imprimante <<'EOF2'
+auto enp1s0
+iface enp1s0 inet static
+    address 10.42.0.1/24
+EOF2
+ifup enp1s0
+
+apt install -y dnsmasq
+cat > /etc/dnsmasq.d/imprimante.conf <<'EOF2'
+port=0                      # DHCP seulement : le port 53 reste libre (AdGuard Home)
+interface=enp1s0
+bind-interfaces
+dhcp-range=10.42.0.10,10.42.0.50,255.255.255.0,12h
+dhcp-option=option:router   # pas de passerelle : imprimante isolée d'Internet
+dhcp-option=option:dns-server
+dhcp-authoritative
+log-dhcp
+dhcp-host=mkspi,10.42.0.10  # adresse fixe par nom (la MKS Pi peut changer de MAC)
+EOF2
+systemctl restart dnsmasq
+cat /var/lib/misc/dnsmasq.leases                     # « 10.42.0.10 mkspi »
+curl -s http://10.42.0.10:7125/server/info          # « klippy_state": "ready" »
+```
+
+La route par défaut reste le Wi-Fi : l'imprimante n'a pas accès à Internet (choix de sécurité ;
+ajouter une passerelle et une règle NAT si un jour elle doit se mettre à jour en ligne).
+
+### Fluidd à distance
+
+```bash
+tailscale serve --bg --https=8443 http://10.42.0.10:80
+```
+
+Interface de l'imprimante : `https://serveurhome.<tailnet>.ts.net:8443`, depuis un appareil Tailscale.
+Moonraker accepte sans clé les clients des réseaux privés (`trusted_clients` d'origine, dont `10.0.0.0/8`),
+donc le serveur et Home Assistant.
 
 ## Autres stacks
 
