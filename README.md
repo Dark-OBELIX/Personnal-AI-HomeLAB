@@ -264,6 +264,10 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
   *Paramètres → Tableaux de bord → page → « Administrateur seulement »*) : **Imprimante 3D** et **Info Wi-Fi**.
   Les scripts `make_dashboard.py` de ces pages gardent ce réglage.
 - Un compte non administrateur n'a pas accès aux Paramètres (intégrations, utilisateurs, configuration).
+- **Barre latérale** : réglage propre à chaque utilisateur, enregistré côté serveur
+  (`.storage/frontend.user_data_<id>`, clé `sidebar` : `hiddenPanels`, `panelOrder`), modifiable par appui
+  long sur le titre de la barre. Pour `Home_hugo` : **Médias** et **Historique** masqués (on ne peut pas les
+  retirer : les graphiques des pages utilisent l'historique). Le tableau de bord **Carte** a été supprimé.
 - Limite : Home Assistant n'a **pas de droits par entité**. Un compte non administrateur peut en théorie
   lire n'importe quelle entité (par l'API ou une carte qu'il créerait sur une page à lui) ; masquer une page
   ne suffit pas pour des données vraiment sensibles.
