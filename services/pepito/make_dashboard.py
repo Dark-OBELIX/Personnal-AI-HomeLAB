@@ -1,5 +1,6 @@
 """Ajoute la page « Pépito » 🍪 à Home Assistant (stockage .storage) :
-ressource /local/pepito-card.js et page plein écran dans la barre latérale (administrateurs).
+ressource /local/pepito-card.js et page plein écran dans la barre latérale (tous les utilisateurs,
+chacun ne voyant que ses propres enregistrements).
 
 À lancer sur le serveur, Home Assistant ARRÊTÉ (il réécrit ses fichiers en mémoire) :
 
@@ -17,7 +18,7 @@ import uuid
 from pathlib import Path
 
 CARD_URL = "/local/pepito-card.js"
-CARD_VERSION = 1
+CARD_VERSION = 2
 DASHBOARD_ID = "pepito"
 
 VIEW = {"title": "Pépito", "path": "pepito", "type": "panel",
@@ -46,7 +47,7 @@ def main(storage: Path) -> None:
                                    "data": {"items": []}})
     dashboards = [i for i in index["data"]["items"] if i["id"] != DASHBOARD_ID]
     dashboards.append({"id": DASHBOARD_ID, "icon": "mdi:cookie", "title": "Pépito", "url_path": "pepito",
-                       "mode": "storage", "require_admin": True,   # enregistrements personnels
+                       "mode": "storage", "require_admin": False,  # chacun ne voit que ses enregistrements
                        "show_in_sidebar": True})
     index["data"]["items"] = dashboards
     write_json(index_path, index)

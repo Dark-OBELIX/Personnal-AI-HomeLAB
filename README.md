@@ -36,7 +36,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
-| Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito ») | ✅ |
+| Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito »), un dossier par utilisateur | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
@@ -256,7 +256,7 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 | Compte | Rôle | Pages visibles |
 |---|---|---|
 | `Home_hugo` | administrateur (propriétaire) | toutes |
-| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Carte, Maison, Radar |
+| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Carte, Maison, Radar, Pépito (ses enregistrements) |
 
 - **Créer un compte** : *Paramètres → Personnes → Ajouter une personne*, activer « Autoriser la connexion »,
   laisser **« Administrateur » décoché**. Le mot de passe est choisi par la personne.
@@ -284,7 +284,7 @@ Home Assistant n'est **pas exposé sur Internet** : à l'extérieur, on passe pa
 
 ## Pépito 🍪 (enregistreur audio)
 
-Page **« Pépito »** (icône cookie, réservée aux administrateurs) : depuis le téléphone ou le PC,
+Page **« Pépito »** (icône cookie, **tous les utilisateurs**) : depuis le téléphone ou le PC,
 **● Enregistrer**, **⏸ Pause / ▶ Reprendre**, **■ Arrêter**. L'enregistrement (pauses comprises) forme
 **un seul fichier**, converti en **MP3** (mono, 128 kb/s) et nommé d'après sa **date et heure de début** :
 `2026-12-05_17h45m12.mp3`. La page affiche un chronomètre, le niveau du micro et la liste des
@@ -293,14 +293,20 @@ enregistrements (écouter, télécharger, supprimer).
 ```
 pepito-card.js (micro du navigateur, MediaRecorder : webm/opus ou m4a sur iPhone)
    → POST https://serveurhome.<tailnet>.ts.net:8445/api/enregistrements?debut=…   (jeton HA)
-      → services/pepito (Python + ffmpeg) → data/pepito/AAAA-MM-JJ_HHhMMmSS.mp3
+      → services/pepito (Python + ffmpeg) → data/pepito/<id utilisateur HA>/AAAA-MM-JJ_HHhMMmSS.mp3
 ```
+
+- **Chacun ses enregistrements** : le service identifie l'utilisateur de la session (jeton HA → WebSocket
+  `auth/current_user`) et range ses fichiers dans `data/pepito/<identifiant HA>/` (avec `utilisateur.json`
+  pour retrouver le nom). Chaque utilisateur, **administrateur compris**, ne liste, n'écoute et ne supprime
+  que les siens (testé : les fichiers d'un autre compte répondent « introuvable »).
 
 - **HTTPS obligatoire** : les navigateurs n'ouvrent le micro qu'en HTTPS, donc par l'adresse Tailscale de
   Home Assistant. Sur l'adresse locale `http://192.168.1.112:8123`, la carte l'indique. Sur l'iPhone, le plus
   simple est d'utiliser l'adresse Tailscale aussi à la maison (Tailscale actif en permanence).
-- **Accès** : chaque requête porte le jeton de la session Home Assistant, que le service vérifie auprès de
-  HA (`/api/`) ; sans session valide, refus (401). CORS limité à la page HA servie par Tailscale.
+- **Accès** : chaque requête porte le jeton de la session Home Assistant, vérifié auprès de HA (WebSocket) ;
+  sans session valide, refus (401). CORS limité à la page HA servie par Tailscale. Pour un autre utilisateur
+  à distance, la règle d'accès Tailscale doit autoriser les ports 443 (HA) et 8445 (Pépito).
 - **Fiabilité** : l'enregistrement est découpé en morceaux d'une seconde dans le navigateur ; l'écran est
   gardé allumé pendant l'enregistrement (Wake Lock) ; si l'envoi échoue, l'enregistrement reste sur
   l'appareil avec « Réessayer » et « Garder le fichier sur cet appareil ». Sur téléphone, garder la page

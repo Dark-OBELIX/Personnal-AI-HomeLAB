@@ -6,6 +6,7 @@
  *   api: https://serveurhome.<tailnet>.ts.net:8445/api   # par défaut en HTTPS : même hôte, port 8445
  *
  * ● Enregistrer · ⏸ Pause / ▶ Reprendre · ■ Arrêter (un seul fichier, pauses comprises).
+ * Chaque utilisateur Home Assistant ne voit que ses propres enregistrements (session HA).
  * Le micro n'est accessible qu'en HTTPS (adresse Tailscale de Home Assistant).
  */
 
@@ -118,12 +119,12 @@ class PepitoCard extends HTMLElement {
           <div class="state"></div>
           <div class="actions"></div>
         </div>
-        <h3>Enregistrements</h3>
+        <h3 class="title">Mes enregistrements</h3>
         <div class="list"><div class="empty">Chargement…</div></div>
       </ha-card>`;
     const $ = (s) => this.shadowRoot.querySelector(s);
     this._el = { clock: $(".clock"), meter: $(".meter i"), state: $(".state"), actions: $(".actions"),
-      list: $(".list"), rec: $(".b-rec"), pause: $(".b-pause"), stop: $(".b-stop"), box: $(".rec") };
+      list: $(".list"), title: $(".title"), rec: $(".b-rec"), pause: $(".b-pause"), stop: $(".b-stop"), box: $(".rec") };
     this._el.rec.addEventListener("click", () => this._start());
     this._el.pause.addEventListener("click", () => (this._state === "paused" ? this._resume() : this._pause()));
     this._el.stop.addEventListener("click", () => this._stop());
@@ -290,7 +291,9 @@ class PepitoCard extends HTMLElement {
     }
     try {
       const r = await this._api("/enregistrements");
-      this._list = (await r.json()).enregistrements;
+      const data = await r.json();
+      this._list = data.enregistrements;
+      if (data.utilisateur) this._el.title.textContent = `Mes enregistrements — ${data.utilisateur}`;
     } catch (e) {
       this._el.list.innerHTML = `<div class="empty">Service Pépito injoignable (${esc(e.message)}).</div>`;
       return;
