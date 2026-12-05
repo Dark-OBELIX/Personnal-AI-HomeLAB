@@ -6,6 +6,7 @@
 #   adguardhome    filtrage DNS des publicités et pisteurs, réseau de l'hôte
 #   ollama         modèle local qwen3:4b sur le CPU
 #   postgres       repas, eau, poids, données Garmin
+#   webcam         webcam USB → flux H.264 local pour Home Assistant (go2rtc)
 #   radar          avions à moins de 20 km de la maison (adsb.lol), page « Radar » de HA
 #   wifi-info      appareils connectés à la Bbox, publiés dans Home Assistant (MQTT)
 #   assistant      bot Discord (profil "bot", à activer quand le code existe)
@@ -114,6 +115,27 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # ── Webcam USB → flux vidéo pour Home Assistant (go2rtc) ──
+  # Encodage H.264 par le processeur graphique Intel ; écoute seulement sur 127.0.0.1 (voir go2rtc/go2rtc.yaml).
+  webcam:
+    image: alexxit/go2rtc:1.10.0-hardware
+    container_name: webcam
+    restart: unless-stopped
+    network_mode: host
+    devices:
+      - /dev/v4l/by-id/usb-Sony_CEVCECM-video-index0:/dev/video0   # chemin stable de la webcam
+      - /dev/dri:/dev/dri                                          # encodage matériel (VAAPI)
+    volumes:
+      - ./go2rtc/go2rtc.yaml:/config/go2rtc.yaml:ro
+    environment:
+      TZ: ${TZ}
+    mem_limit: 512m
     logging:
       driver: json-file
       options:

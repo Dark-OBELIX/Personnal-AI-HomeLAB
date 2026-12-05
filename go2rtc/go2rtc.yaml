@@ -1,0 +1,29 @@
+# go2rtc — flux de la webcam USB (Sony CEVCECM, UVC, YUYV seulement)
+#
+# La webcam ne fournit que de la vidéo brute (YUYV) : on l'encode en H.264 avec le
+# processeur graphique Intel (VAAPI, « #hardware »). Le flux ne démarre que lorsque
+# quelqu'un regarde : la webcam reste éteinte le reste du temps.
+#
+# Tout écoute sur 127.0.0.1 : seul le serveur (Home Assistant) y accède. Home Assistant
+# fait lui-même le WebRTC vers les navigateurs avec son go2rtc intégré (ports 18554/18555).
+#
+#   Image fixe : http://127.0.0.1:1984/api/frame.jpeg?src=webcam
+#   Flux RTSP  : rtsp://127.0.0.1:8554/webcam
+#
+# Résolutions de la webcam : 1280x720 à 11 i/s, 768x480 à 20 i/s, 640x480 à 30 i/s.
+
+api:
+  listen: "127.0.0.1:1984"
+
+rtsp:
+  listen: "127.0.0.1:8554"
+
+webrtc:
+  listen: ""          # désactivé : Home Assistant s'en charge
+
+streams:
+  webcam:
+    - "ffmpeg:device?video=/dev/video0&input_format=yuyv422&video_size=1280x720&framerate=11#video=h264#hardware"
+
+log:
+  level: info
