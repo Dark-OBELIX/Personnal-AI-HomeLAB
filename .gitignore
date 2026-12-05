@@ -24,3 +24,7 @@ firmware/*/dependencies.lock
 # Divers
 get-docker.sh
 .DS_Store
+
+# Python
+__pycache__/
+*.pyc
