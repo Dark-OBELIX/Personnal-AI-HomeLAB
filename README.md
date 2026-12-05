@@ -44,6 +44,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito »), un dossier par utilisateur | ✅ |
 | Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
+| Siri / HomeKit : pont HomeKit (bandeau, eau, créatine) | ✅ (appairage dans l'app Maison) |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : chaque nuit à 2 h sur le disque dur + Google Drive chiffré (30 jours), redémarrage le dimanche | ✅ |
@@ -335,6 +336,43 @@ tailscale serve --bg --https=8447 http://127.0.0.1:8098
 docker compose stop homeassistant
 python3 services/routines/make_dashboard.py homeassistant/.storage   # ressource + page « Routines »
 docker compose start homeassistant
+```
+
+## Siri et HomeKit (HomePod mini, iPhone)
+
+Le **pont HomeKit** de Home Assistant (`homekit:` dans
+[`packages/routines_siri.yaml`](homeassistant/packages/routines_siri.yaml)) fait apparaître des entités HA
+dans l'app **Maison** d'Apple ; Siri (HomePod mini « Salon », iPhone, Apple Watch) les pilote nativement,
+le HomePod servant de concentrateur.
+
+| Dans Maison | Entité HA | Effet |
+|---|---|---|
+| Bandeau | `light.chambre_bandeau_chambre` | allumer, éteindre, luminosité, couleur |
+| Verre d'eau | `script.eau_25cl` | +0,25 L dans **Hydratation** (tableau Routines de Hugo, aujourd'hui) |
+| Bouteille d'eau | `script.eau_50cl` | +0,5 L dans Hydratation |
+| Créatine | `script.creatine_prise` | coche **Creatine** pour aujourd'hui |
+
+Chaque saisie envoie une notification de confirmation sur l'iPhone (« ✅ Hydratation : 1,5 L aujourd'hui »).
+
+- **Phrases** : « Dis Siri, active Verre d'eau ». Plus naturel : créer dans l'app Maison une **scène**
+  (« J'ai bu un verre », « J'ai bu une bouteille », « J'ai pris ma créatine ») qui allume l'interrupteur
+  correspondant ; Siri lance une scène quand on prononce son nom.
+- **Chemin** : Siri → HomeKit → script HA → `rest_command.routines_aujourdhui` → service routines
+  (`POST /api/interne/aujourdhui`, réservé à HA par un secret : `ROUTINES_SECRET_INTERNE` dans `.env`,
+  le même dans `homeassistant/secrets.yaml` sous `routines_auth: "Interne <secret>"`, hors Git).
+- **Ajouter une commande** : un script de plus dans le package (routine, `ajouter` / `etat` / `seance`)
+  et son entité dans `homekit: filter`, puis redémarrer HA. Pour Flo : mêmes scripts avec son identifiant
+  HA (`utilisateur`).
+- **Appairage** (une fois) : notification « HomeKit Bridge » dans HA (QR code) → app Maison → *Ajouter un
+  accessoire* → scanner. Le pont écoute sur le port 21064 (réseau local, autorisé par le pare-feu) et
+  n'annonce que `192.168.1.112` (`advertise_ip`).
+
+```bash
+# Secret (une fois) : même valeur dans .env et secrets.yaml
+S=$(openssl rand -hex 32)
+echo "ROUTINES_SECRET_INTERNE=$S" >> .env
+echo "routines_auth: \"Interne $S\"" >> homeassistant/secrets.yaml && chmod 600 .env homeassistant/secrets.yaml
+docker compose up -d --build routines && docker compose restart homeassistant
 ```
 
 ## Météo (précision « à 5 minutes près »)
