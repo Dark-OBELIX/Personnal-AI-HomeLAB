@@ -6,6 +6,7 @@
 #   adguardhome    filtrage DNS des publicités et pisteurs, réseau de l'hôte
 #   ollama         modèle local qwen3:4b sur le CPU
 #   postgres       repas, eau, poids, données Garmin
+#   pepito         enregistreur audio (micro du téléphone ou du PC) → MP3, page « Pépito »
 #   webcam         webcam USB → flux H.264 local pour Home Assistant (go2rtc)
 #   radar          avions autour de la maison ou de l'appareil (adsb.fi), page « Radar » de HA
 #   wifi-info      appareils connectés à la Bbox, publiés dans Home Assistant (MQTT)
@@ -139,6 +140,30 @@ services:
       - ./go2rtc/go2rtc.yaml:/config/go2rtc.yaml:ro
     environment:
       TZ: ${TZ}
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # ── Pépito 🍪 : enregistrements audio du micro (téléphone, PC) → MP3 ──
+  # API : 127.0.0.1:8096, exposée en HTTPS par tailscale serve (port 8445) ; accès vérifié auprès de HA.
+  pepito:
+    build: ./services/pepito
+    image: pepito:local
+    container_name: pepito
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8096:8096"
+    environment:
+      TZ: ${TZ}
+      HA_URL: http://host.docker.internal:8123        # vérification des jetons Home Assistant
+      PEPITO_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data/pepito:/data/enregistrements           # fichiers MP3 (à inclure dans les sauvegardes)
     mem_limit: 512m
     logging:
       driver: json-file

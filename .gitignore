@@ -9,6 +9,7 @@ homeassistant/*
 homeassistant/www/*
 !homeassistant/www/led-strip-card.js
 !homeassistant/www/radar-card.js
+!homeassistant/www/pepito-card.js
 
 # AdGuard Home : configuration générée (contient le mot de passe administrateur)
 adguardhome/
@@ -30,3 +31,6 @@ get-docker.sh
 # Python
 __pycache__/
 *.pyc
+
+# Données des services (enregistrements Pépito…)
+data/
