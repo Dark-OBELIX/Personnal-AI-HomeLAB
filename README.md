@@ -22,6 +22,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `radar` | Service Python : avions à moins de 20 km de la maison (API publique adsb.lol) → MQTT → page « Radar » de HA | aucun port, connexion sortante vers api.adsb.lol |
 | `wifi-info` | Service Python : appareils connectés à la Bbox → MQTT → Home Assistant (page « Info Wi-Fi ») | aucun port, lecture de l'API locale de la Bbox |
 | `yuca` | Bot Discord Yuca Maison : score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca`) | aucun port, connexion sortante vers Discord |
+| `yuca-api` | API de la page « Yuca » 🥕 (même image et même base que le bot, stack `/opt/stacks/yuca`) | `:8099` (réseau local) et `tailscale serve` (HTTPS :8448), sessions HA seulement |
 
 > Docker contourne `ufw` pour les ports publiés : aucun service n'est publié sur `0.0.0.0`.
 
@@ -36,6 +37,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
 | Dockge (interface Docker), accès Tailscale uniquement | ✅ |
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
+| Yuca 🥕 : page « Yuca » dans HA (scan, ajout de produits, base partagée avec le bot) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
 | Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito »), un dossier par utilisateur | ✅ |
@@ -260,7 +262,7 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 | Compte | Rôle | Pages visibles |
 |---|---|---|
 | `Home_hugo` | administrateur (propriétaire) | toutes |
-| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Maison, Radar, Météo, Pépito et Routines (ses propres données) |
+| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Maison, Radar, Météo, Pépito, Routines (ses propres données) et Yuca |
 
 - **Créer un compte** : *Paramètres → Personnes → Ajouter une personne*, activer « Autoriser la connexion »,
   laisser **« Administrateur » décoché**. Le mot de passe est choisi par la personne.
@@ -642,6 +644,41 @@ docker compose up -d --build
 - Données : `/opt/stacks/yuca/data/products.db` (à inclure dans les sauvegardes).
 - Mise à jour du code : `cd /opt/stacks/yuca && git pull && docker compose up -d --build`
   (ou bouton *Update* dans Dockge après le `git pull`).
+
+#### Page « Yuca » 🥕 dans Home Assistant
+
+Page **« Yuca »** (icône carotte, **tous les utilisateurs**), le bot Discord porté dans HA. Le bot continue
+de tourner : la page et le bot partagent **la même base** (`data/products.db`).
+
+- **🔍 Scanner** : photo du code-barres (appareil photo du téléphone) ou code tapé → score sur 100 avec
+  son détail (nutrition 60 %, additifs 30 %, bio 10 %, plafond à 49 si additif à risque élevé), Nutri-Score,
+  valeurs pour 100 g, additifs colorés par risque. Produit cherché dans la base, sinon sur Open Food Facts
+  (bouton « Ajouter à ma base »).
+- **➕ Ajouter** : ① photo du code-barres (ou code tapé ; pré-rempli depuis Open Food Facts s'il y est,
+  avertissement s'il est déjà dans la base) → ② photo du tableau nutritionnel, lu par OCR →
+  ③ vérification et correction des valeurs, nom, Nutri-Score, additifs (`E330, E415`), bio → enregistrer.
+- **📋 Ma base** : liste et recherche par nom, avec le score de chaque produit.
+- Limite : un produit ajouté sans Nutri-Score a 0 pour la partie nutrition du score (le calcul du bot
+  ne se base que sur la lettre du Nutri-Score) ; la choisir dans le formulaire si elle est sur l'emballage.
+
+```
+yuca-card.js  →  http://192.168.1.112:8099/api/…  (page en HTTP)  ou  https://…ts.net:8448/api/… (HTTPS)
+                     └ yuca-api (repo YUCA, api.py) → /opt/stacks/yuca/data/products.db ← bot Discord
+```
+
+- **Accès** : chaque requête porte la session Home Assistant, vérifiée auprès de HA (WebSocket) ;
+  CORS limité aux adresses de HA (`YUCA_CORS_ORIGINS` dans `/opt/stacks/yuca/.env`).
+- L'appareil photo s'ouvre directement sur téléphone ; sur PC, on choisit une image.
+
+```bash
+cd /opt/stacks/yuca && git pull
+echo "YUCA_CORS_ORIGINS=https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123" >> .env
+docker compose up -d --build                          # bot + yuca-api
+tailscale serve --bg --https=8448 http://127.0.0.1:8099
+cd /opt/stacks/homelab && docker compose stop homeassistant
+python3 services/yuca/make_dashboard.py homeassistant/.storage   # ressource + page « Yuca » 🥕
+docker compose start homeassistant
+```
 
 Télécharger le modèle (environ 2,5 Go) puis mesurer sa vitesse :
 

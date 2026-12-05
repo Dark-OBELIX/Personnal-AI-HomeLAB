@@ -12,6 +12,7 @@ homeassistant/www/*
 !homeassistant/www/pepito-card.js
 !homeassistant/www/meteo-card.js
 !homeassistant/www/routines-card.js
+!homeassistant/www/yuca-card.js
 
 # AdGuard Home : configuration générée (contient le mot de passe administrateur)
 adguardhome/
