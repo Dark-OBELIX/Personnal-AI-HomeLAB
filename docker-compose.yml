@@ -6,6 +6,7 @@
 #   adguardhome    filtrage DNS des publicités et pisteurs, réseau de l'hôte
 #   ollama         modèle local qwen3:4b sur le CPU
 #   postgres       repas, eau, poids, données Garmin
+#   routines       suivi mensuel des routines par utilisateur (SQLite), page « Routines »
 #   meteo          météo très locale (pluie dans l'heure, AROME, radar), page « Météo »
 #   pepito         enregistreur audio (micro du téléphone ou du PC) → MP3, page « Pépito »
 #   webcam         webcam USB → flux H.264 local pour Home Assistant (go2rtc)
@@ -186,6 +187,31 @@ services:
       TZ: ${TZ}
       METEO_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123
     mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # ── Routines : suivi mensuel des routines par utilisateur (SQLite) ──
+  # API : :8098 sur le réseau local (page HA en HTTP) et HTTPS via tailscale serve (port 8447) ;
+  # chaque requête porte la session HA, chacun ne voit que ses tableaux.
+  routines:
+    build: ./services/routines
+    image: routines:local
+    container_name: routines
+    restart: unless-stopped
+    ports:
+      - "8098:8098"
+    environment:
+      TZ: ${TZ}
+      HA_URL: http://host.docker.internal:8123
+      ROUTINES_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data/routines:/data                 # routines.db (SQLite), à inclure dans les sauvegardes
+    mem_limit: 128m
     logging:
       driver: json-file
       options:
