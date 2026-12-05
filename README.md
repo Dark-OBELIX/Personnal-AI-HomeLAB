@@ -15,6 +15,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
+| `meteo` | Météo très locale : pluie dans l'heure (5 min), AROME 15 min, 10 jours, vigilance, radar | `:8097` (réseau local, prévisions publiques) et `tailscale serve` (HTTPS :8446) |
 | `pepito` | Pépito 🍪 : enregistreur audio du micro (téléphone, PC) → MP3 nommé par date et heure de début | `127.0.0.1:8096`, via `tailscale serve` (HTTPS :8445), sessions HA seulement |
 | `webcam` | go2rtc : webcam USB (Sony CEVCECM) → H.264 encodé par le GPU Intel → caméra Home Assistant | `127.0.0.1:1984` (API, image fixe) et `127.0.0.1:8554` (RTSP), local seulement |
 | `radar` | Service Python : avions à moins de 20 km de la maison (API publique adsb.lol) → MQTT → page « Radar » de HA | aucun port, connexion sortante vers api.adsb.lol |
@@ -37,6 +38,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
 | Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito »), un dossier par utilisateur | ✅ |
+| Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
@@ -285,6 +287,42 @@ Home Assistant n'est **pas exposé sur Internet** : à l'extérieur, on passe pa
 - **Pour un autre utilisateur** (Flo) : partager seulement la machine `serveurhome` depuis la console
   Tailscale (*Machines → serveurhome → Share*), puis **limiter ses accès au port 443** (Home Assistant) dans
   la politique d'accès Tailscale : sinon elle atteindrait aussi Dockge (:5001, équivalent root) et Fluidd (:8443).
+
+## Météo (précision « à 5 minutes près »)
+
+Page **« Météo »** (tous les utilisateurs), centrée sur **l'appareil qui l'affiche** (📍 Ici, HTTPS) ou sur
+la **maison** (🏠, aussi depuis l'adresse locale en HTTP). Rafraîchie toutes les 5 minutes et au retour sur
+la page.
+
+| Bloc | Précision | Source |
+|---|---|---|
+| Conditions actuelles (température, ressenti, vent, rafales, humidité, nuages) | 15 min | Open-Meteo, modèles Météo-France AROME 1,3 km / ARPEGE |
+| **Pluie dans l'heure** (frise + phrase : « Pluie faible dans 15 min… ») | **5 min** puis 10 min | Météo-France (`meteofrance-api`, comme l'intégration officielle) |
+| Précipitations et température sur 12 h | **15 min** | Open-Meteo AROME |
+| Heure par heure | 1 h, 36 h | Open-Meteo AROME/ARPEGE |
+| 10 jours (min/max, pluie, probabilité) | 1 jour | Open-Meteo (meilleur modèle) |
+| Vigilance du département (si jaune, orange ou rouge) | — | Météo-France |
+| **Radar de pluie animé**, 2 dernières heures | 10 min, ~1 km | RainViewer (zoom 7 maximum en gratuit) sur fond Esri |
+
+```
+meteo-card.js  →  https://serveurhome.<tailnet>.ts.net:8446/api/meteo?lat=…&lon=…   (page en HTTPS)
+               →  http://192.168.1.112:8097/api/meteo?lat=…&lon=…                   (page en HTTP local)
+                      └ services/meteo (Python) : Météo-France + Open-Meteo + RainViewer, cache 2 à 10 min
+```
+
+- La pluie dans l'heure ne couvre que la France métropolitaine (ailleurs, le bloc l'indique).
+- Pas de prévision radar (« nowcast ») dans la version gratuite de RainViewer : la prévision fine des
+  prochaines minutes vient de Météo-France (pluie dans l'heure) et d'AROME (15 min).
+- L'API ne donne que des prévisions publiques : elle est ouverte sur le réseau local (port 8097) pour que la
+  page marche à la maison sans Tailscale. Les positions reçues ne sont ni journalisées ni conservées.
+
+```bash
+docker compose up -d --build meteo
+tailscale serve --bg --https=8446 http://127.0.0.1:8097
+docker compose stop homeassistant
+python3 services/meteo/make_dashboard.py homeassistant/.storage   # ressource + page « Météo »
+docker compose start homeassistant
+```
 
 ## Pépito 🍪 (enregistreur audio)
 
