@@ -265,6 +265,7 @@ curl -s -o /tmp/frame.jpg "http://127.0.0.1:1984/api/frame.jpeg?src=webcam"   # 
 - URL de l'image fixe : `http://127.0.0.1:1984/api/frame.jpeg?src=webcam`
 - Source du flux : `rtsp://127.0.0.1:8554/webcam`, protocole RTSP **TCP**, sans identifiants.
 
+Caméra créée : `camera.bureau_cam_imprimante` (nommée « cam_imprimante », pièce Bureau), elle filme l'imprimante 3D.
 Home Assistant relaie ensuite le flux en WebRTC (son go2rtc intégré, ports 18554/18555), y compris à
 distance par Tailscale. Changer de résolution : modifier `video_size` et `framerate` dans
 `go2rtc/go2rtc.yaml`, puis `docker compose restart webcam`.
@@ -402,7 +403,8 @@ Tout est dans [`homeassistant/packages/imprimante.yaml`](homeassistant/packages/
 (packages chargés par `configuration.yaml`) et la page est créée par
 [`services/imprimante/make_dashboard.py`](services/imprimante/make_dashboard.py) (Home Assistant arrêté) :
 
-- **Page « Imprimante 3D »** (barre latérale) : état, progression, temps restant, couche, aperçu de la
+- **Page « Imprimante 3D »** (barre latérale) : **caméra en direct** (`camera.bureau_cam_imprimante`, webcam USB du
+  serveur, voir « Webcam USB »), état, progression, temps restant, couche, aperçu de la
   pièce, boutons Pause / Reprendre / Annuler (confirmation), températures et consignes, ventilateur,
   vitesse, éclairage, graphique des températures.
 - **Lancer une impression** : choisir le fichier dans « Fichier à imprimer » (liste des G-code présents
@@ -411,7 +413,8 @@ Tout est dans [`homeassistant/packages/imprimante.yaml`](homeassistant/packages/
   imprime déjà ou est en pause, et envoie `SDCARD_PRINT_FILE` par l'action `moonraker.send_gcode`.
   Les fichiers arrivent sur l'imprimante depuis le trancheur ou par Fluidd.
 - **Notifications iPhone** (`notify.mobile_app_skywalker`) quand une impression se termine, est
-  annulée, échoue ou se met en pause (fin de filament), avec l'aperçu de la pièce ; un appui ouvre la page.
+  annulée, échoue ou se met en pause (fin de filament), avec l'image de la caméra (appui long : vidéo en
+  direct) ; un appui ouvre la page.
 
 > `configuration.yaml` inclut aussi `automations.yaml`, `scripts.yaml` et `scenes.yaml` (créés vides) :
 > sans eux, les automatisations faites dans l'interface ne pouvaient pas être enregistrées.

@@ -14,6 +14,7 @@ from pathlib import Path
 
 DASHBOARD_ID = "imprimante_3d"
 P = "bureau_neptune_4pro"   # préfixe des entités Moonraker (appareil « mkspi », pièce Bureau)
+CAMERA = "camera.bureau_cam_imprimante"   # webcam USB du serveur (go2rtc), caméra générique HA
 
 
 def press(entity: str, name: str, icon: str, confirm: str | None = None) -> dict:
@@ -38,6 +39,9 @@ VIEW = {
             "type": "grid",
             "cards": [
                 {"type": "heading", "heading": "Impression en cours", "icon": "mdi:printer-3d"},
+                {"type": "picture-entity", "entity": CAMERA, "name": "Caméra",
+                 "show_state": False, "camera_view": "live",
+                 "grid_options": {"columns": "full"}},
                 {"type": "tile", "entity": f"sensor.{P}_current_print_state", "name": "État"},
                 {"type": "tile", "entity": f"sensor.{P}_progress", "name": "Progression"},
                 {"type": "tile", "entity": f"sensor.{P}_print_time_left", "name": "Temps restant"},

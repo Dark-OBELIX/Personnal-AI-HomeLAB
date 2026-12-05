@@ -3,7 +3,8 @@
 # - sensor.imprimante_fichiers      : fichiers G-code présents sur l'imprimante (API Moonraker)
 # - input_select.imprimante_fichier : choix du fichier à imprimer (liste mise à jour automatiquement)
 # - script.imprimante_lancer_impression : lance le fichier choisi (seulement si l'imprimante est libre)
-# - automatisations : liste des fichiers, notification iPhone en fin d'impression ou en cas d'incident
+# - automatisations : liste des fichiers, notification iPhone en fin d'impression ou en cas d'incident,
+#   avec l'image de la caméra camera.bureau_cam_imprimante (webcam USB du serveur, service webcam)
 #
 # Adresse de l'imprimante : 192.168.1.197 (bail à réserver dans la Bbox).
 
@@ -100,5 +101,6 @@ automation:
                if trigger.to_state.state == 'paused' %} — fin de filament ou pause demandée ?{% endif %}{%
                if trigger.to_state.state == 'error' %} — {{ states('sensor.bureau_neptune_4pro_current_print_message') }}{% endif %}
           data:
-            entity_id: camera.bureau_neptune_4pro_thumbnail
+            # iPhone : image de la caméra de l'imprimante (appui long : vidéo en direct)
+            entity_id: camera.bureau_cam_imprimante
             url: /imprimante-3d
