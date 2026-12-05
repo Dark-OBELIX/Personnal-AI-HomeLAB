@@ -1,8 +1,14 @@
 """Radar : avions dans un rayon autour de la maison, publiés dans Home Assistant par MQTT.
 
-Source : API publique et gratuite adsb.lol (réseau communautaire ADS-B, données ODbL),
-interrogée toutes les 10 s, jusqu'à RADAR_MAX_KM (100 km) : la carte choisit ensuite le rayon affiché.
-Routes (départ → arrivée) : base publique adsbdb.com, par indicatif de vol, mises en cache. Position du centre : RADAR_LATITUDE / RADAR_LONGITUDE (.env du
+Source : API publique et gratuite adsb.fi (opendata, réseau communautaire ADS-B, usage non commercial,
+environ 1 requête/s ; adsb.lol, utilisé avant, plafonne à 500 requêtes par jour), interrogée toutes les 10 s, jusqu'à RADAR_MAX_KM (100 km) : la carte choisit ensuite le rayon affiché.
+Routes (départ → arrivée) : base publique adsbdb.com, par indicatif de vol, mises en cache.
+
+API HTTP (port RADAR_HTTP_PORT, 8095) pour la carte « Radar » centrée sur l'appareil qui l'affiche :
+  GET /api/avions?lat=48.85&lon=2.35   → même format que l'attribut de sensor.radar_liste,
+                                           autour de cette position (jusqu'à RADAR_MAX_KM).
+Le navigateur ne peut pas appeler l'API ADS-B lui-même (pas d'en-tête CORS) : le service fait le relais.
+Les positions reçues ne sont ni journalisées ni conservées. Position du centre : RADAR_LATITUDE / RADAR_LONGITUDE (.env du
 serveur, copiées de la position « Maison » de Home Assistant ; jamais dans Git).
 
 Entités (appareil « Radar ») :
@@ -20,6 +26,8 @@ import os
 import signal
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -50,6 +58,8 @@ class Settings:
     mqtt_password: str
     discovery_prefix: str
     base_topic: str
+    http_port: int
+    cors_origins: tuple[str, ...]
 
 
 def load_settings() -> Settings:
@@ -60,13 +70,16 @@ def load_settings() -> Settings:
         max_km=float(os.getenv("RADAR_MAX_KM", "100")),
         route_api_url=os.getenv("ROUTE_API_URL", "https://api.adsbdb.com/v0/callsign").rstrip("/"),
         interval_s=int(os.getenv("POLL_INTERVAL", "10")),
-        api_url=os.getenv("ADSB_API_URL", "https://api.adsb.lol/v2/point").rstrip("/"),
+        # Modèle d'URL : {lat}, {lon} et {nm} (rayon en milles nautiques) sont remplacés
+        api_url=os.getenv("ADSB_API_URL", "https://opendata.adsb.fi/api/v2/lat/{lat}/lon/{lon}/dist/{nm}"),
         mqtt_host=os.getenv("MQTT_HOST", "host.docker.internal"),
         mqtt_port=int(os.getenv("MQTT_PORT", "1883")),
         mqtt_user=os.environ["MQTT_USER"],
         mqtt_password=os.environ["MQTT_PASSWORD"],
         discovery_prefix=os.getenv("HA_DISCOVERY_PREFIX", "homeassistant"),
         base_topic=os.getenv("MQTT_BASE_TOPIC", "radar"),
+        http_port=int(os.getenv("RADAR_HTTP_PORT", "8095")),
+        cors_origins=tuple(o.strip() for o in os.getenv("RADAR_CORS_ORIGINS", "").split(",") if o.strip()),
     )
 
 
@@ -118,12 +131,12 @@ def _num(value) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
-def parse_aircraft(a: dict, s: Settings) -> Aircraft | None:
+def parse_aircraft(a: dict, lat0: float, lon0: float, max_km: float) -> Aircraft | None:
     lat, lon = _num(a.get("lat")), _num(a.get("lon"))
     if lat is None or lon is None:
         return None
-    dist = distance_km(s.latitude, s.longitude, lat, lon)
-    if dist > s.max_km:
+    dist = distance_km(lat0, lon0, lat, lon)
+    if dist > max_km:
         return None
     alt = a.get("alt_baro")
     on_ground = alt == "ground"
@@ -148,20 +161,41 @@ def parse_aircraft(a: dict, s: Settings) -> Aircraft | None:
         cap=round(track, 1) if track is not None else None,
         vario_m_min=round(rate * FT_TO_M) if rate is not None else None,
         distance_km=round(dist, 2),
-        relevement=round(bearing_deg(s.latitude, s.longitude, lat, lon), 1),
+        relevement=round(bearing_deg(lat0, lon0, lat, lon), 1),
         squawk=str(a.get("squawk") or ""),
         vu_il_y_a_s=round(_num(a.get("seen_pos")) or _num(a.get("seen")) or 0.0, 1),
     )
 
 
-def fetch_aircraft(http: httpx.Client, s: Settings) -> tuple[list[Aircraft], dict[str, str]]:
+_throttle_lock = threading.Lock()
+_last_call = 0.0
+MIN_INTERVAL_S = float(os.getenv("ADSB_MIN_INTERVAL", "1.5"))
+
+
+def _throttle() -> None:
+    """Espace les appels à l'API ADS-B (limite publique d'environ 1 requête/s), tous écrans confondus."""
+    global _last_call
+    with _throttle_lock:
+        wait = _last_call + MIN_INTERVAL_S - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_call = time.monotonic()
+
+
+def fetch_aircraft(http: httpx.Client, s: Settings, lat0: float | None = None,
+                   lon0: float | None = None) -> tuple[list[Aircraft], dict[str, str]]:
+    """Avions à moins de s.max_km du point (lat0, lon0), la maison par défaut."""
+    lat0 = s.latitude if lat0 is None else lat0
+    lon0 = s.longitude if lon0 is None else lon0
     radius_nm = math.ceil(s.max_km / NM_TO_KM) + 1  # marge, filtrage exact ensuite
-    r = http.get(f"{s.api_url}/{s.latitude:.4f}/{s.longitude:.4f}/{radius_nm}")
+    _throttle()
+    r = http.get(s.api_url.format(lat=f"{lat0:.4f}", lon=f"{lon0:.4f}", nm=radius_nm))
     r.raise_for_status()
+    data = r.json()
     planes: list[Aircraft] = []
     callsigns: dict[str, str] = {}
-    for a in r.json().get("ac") or []:
-        p = parse_aircraft(a, s)
+    for a in data.get("ac") or data.get("aircraft") or []:
+        p = parse_aircraft(a, lat0, lon0, s.max_km)
         if p:
             planes.append(p)
             flight = str(a.get("flight") or "").strip()
@@ -292,7 +326,7 @@ class Publisher:
     def _publish_discovery(self) -> None:
         p = self._s.discovery_prefix
         device = {"identifiers": ["radar"], "name": "Radar", "manufacturer": "Homelab",
-                  "model": "adsb.lol → MQTT"}
+                  "model": "adsb.fi → MQTT"}
         common = {"availability_topic": self.status_topic, "device": device,
                   "state_topic": self.state_topic, "value_template": "{{ value_json.avions }}",
                   "unit_of_measurement": "avions"}
@@ -330,6 +364,90 @@ class Publisher:
             {"etat": "ON" if ok else "OFF", "message": message}, ensure_ascii=False), retain=True)
 
 
+# ── API HTTP : avions autour d'une position quelconque ─────────────────────
+
+class AreaService:
+    """Calcule la liste d'avions autour d'un point, avec un petit cache par zone (~1 km, 8 s)."""
+
+    CACHE_S = 8
+
+    def __init__(self, s: Settings, http: httpx.Client, routes: "RouteCache",
+                 traces: "TraceStore", lock: threading.Lock) -> None:
+        self._s, self._http, self._routes, self._traces, self._lock = s, http, routes, traces, lock
+        self._cache: dict[tuple[float, float], tuple[float, dict]] = {}
+
+    def around(self, lat: float, lon: float) -> dict:
+        key = (round(lat, 2), round(lon, 2))
+        now = time.monotonic()
+        hit = self._cache.get(key)
+        if hit and now - hit[0] < self.CACHE_S:
+            return hit[1]
+        with self._lock:
+            planes, callsigns = fetch_aircraft(self._http, self._s, lat, lon)
+            self._routes.apply(planes, callsigns)
+            self._traces.apply(planes)
+        data = {
+            "avions": [asdict(p) for p in planes],
+            "rayon_km": self._s.radius_km,
+            "rayon_max_km": self._s.max_km,
+            "mise_a_jour": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        self._cache = {k: v for k, v in self._cache.items() if now - v[0] < 60}
+        self._cache[key] = (now, data)
+        return data
+
+
+def make_handler(area: AreaService, origins: tuple[str, ...]):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "radar"
+
+        def log_message(self, *args) -> None:   # pas de journal : les URL contiennent des positions
+            pass
+
+        def _cors(self) -> None:
+            origin = self.headers.get("Origin", "")
+            if origin and origin in origins:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
+        def _json(self, code: int, payload: dict) -> None:
+            body = json.dumps(payload, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self) -> None:
+            self.send_response(204)
+            self._cors()
+            self.send_header("Access-Control-Allow-Methods", "GET")
+            self.send_header("Access-Control-Max-Age", "3600")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            url = urlparse(self.path)
+            if url.path == "/api/sante":
+                return self._json(200, {"ok": True})
+            if url.path != "/api/avions":
+                return self._json(404, {"erreur": "introuvable"})
+            q = parse_qs(url.query)
+            try:
+                lat, lon = float(q["lat"][0]), float(q["lon"][0])
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise ValueError
+            except (KeyError, ValueError, IndexError):
+                return self._json(400, {"erreur": "paramètres lat et lon attendus"})
+            try:
+                self._json(200, area.around(lat, lon))
+            except (httpx.HTTPError, ValueError) as exc:
+                self._json(502, {"erreur": f"API ADS-B injoignable : {exc}"})
+
+    return Handler
+
+
 # ── Boucle principale ──────────────────────────────────────────────────────
 
 def run() -> None:
@@ -343,15 +461,23 @@ def run() -> None:
     http = httpx.Client(timeout=8, headers={"User-Agent": "homelab-radar/1.0 (Home Assistant)"})
     routes = RouteCache(http, s.route_api_url)
     traces = TraceStore(keep_s=int(os.getenv("TRACE_SECONDS", "240")), interval_s=s.interval_s)
+    lock = threading.Lock()   # routes et traces partagées entre la boucle et l'API HTTP
+    area = AreaService(s, http, routes, traces, lock)
+    server = ThreadingHTTPServer(("0.0.0.0", s.http_port), make_handler(area, s.cors_origins))
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True, name="api").start()
+    log.info("API HTTP sur le port %d (origines autorisées : %s)", s.http_port,
+             ", ".join(s.cors_origins) or "aucune")
     last_count = -1
     failures = 0
     try:
         while not stop.is_set():
             wait = s.interval_s
             try:
-                planes, callsigns = fetch_aircraft(http, s)
-                routes.apply(planes, callsigns)
-                traces.apply(planes)
+                with lock:
+                    planes, callsigns = fetch_aircraft(http, s)
+                    routes.apply(planes, callsigns)
+                    traces.apply(planes)
                 nearby = publisher.publish_aircraft(planes)
                 publisher.publish_api(True, f"{nearby} avions dans {s.radius_km:g} km, "
                                             f"{len(planes)} dans {s.max_km:g} km")
@@ -367,6 +493,7 @@ def run() -> None:
                 log.warning("API ADS-B : %s (nouvel essai dans %d s)", exc, wait)
             stop.wait(wait)
     finally:
+        server.shutdown()
         http.close()
         publisher.stop()
         log.info("Arrêt")

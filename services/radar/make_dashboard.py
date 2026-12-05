@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 CARD_URL = "/local/radar-card.js"
-CARD_VERSION = 4
+CARD_VERSION = 5
 DASHBOARD_ID = "radar"
 
 VIEW = {

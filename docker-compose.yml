@@ -7,7 +7,7 @@
 #   ollama         modèle local qwen3:4b sur le CPU
 #   postgres       repas, eau, poids, données Garmin
 #   webcam         webcam USB → flux H.264 local pour Home Assistant (go2rtc)
-#   radar          avions à moins de 20 km de la maison (adsb.lol), page « Radar » de HA
+#   radar          avions autour de la maison ou de l'appareil (adsb.fi), page « Radar » de HA
 #   wifi-info      appareils connectés à la Bbox, publiés dans Home Assistant (MQTT)
 #   assistant      bot Discord (profil "bot", à activer quand le code existe)
 #
@@ -95,7 +95,8 @@ services:
         max-size: 5m
         max-file: "2"
 
-  # ── Radar : avions dans un rayon de 20 km autour de la maison (API publique adsb.lol) ──
+  # ── Radar : avions autour de la maison (MQTT) ou de l'appareil qui affiche la page (API HTTP) ──
+  # Source : API publique adsb.fi. API HTTP : 127.0.0.1:8095, exposée par tailscale serve (HTTPS :8444).
   # Position : RADAR_LATITUDE / RADAR_LONGITUDE dans .env (position « Maison » de HA, hors Git).
   radar:
     build: ./services/radar
@@ -109,9 +110,12 @@ services:
       RADAR_RADIUS_KM: "20"     # rayon par défaut (compteur sensor.radar_avions, carte)
       RADAR_MAX_KM: "100"       # rayon maximal publié : limite du curseur de la carte
       POLL_INTERVAL: "10"
+      RADAR_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net   # page HA servie par Tailscale
       MQTT_HOST: host.docker.internal
       MQTT_USER: ${MQTT_USER}
       MQTT_PASSWORD: ${MQTT_PASSWORD}
+    ports:
+      - "127.0.0.1:8095:8095"   # API « avions autour d'une position » (via tailscale serve)
     extra_hosts:
       - "host.docker.internal:host-gateway"
     mem_limit: 128m

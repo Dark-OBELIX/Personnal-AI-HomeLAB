@@ -4,8 +4,13 @@
  *   type: custom:radar-card
  *   entity: sensor.radar_liste      # par défaut
  *   center: zone.home               # par défaut : position « Maison » de Home Assistant
+ *   api: https://serveurhome.<tailnet>.ts.net:8444/api/avions   # par défaut en HTTPS : même hôte, port 8444
  *
- * Réglages dans la carte (mémorisés par navigateur) : Radar ⇄ Carte, et rayon de 5 à 100 km.
+ * Réglages dans la carte (mémorisés par navigateur) : Radar ⇄ Carte, 📍 Ici ⇄ 🏠 Maison,
+ * et rayon de 5 à 100 km.
+ * « Ici » centre le radar sur la position de l'appareil qui affiche la page (géolocalisation du
+ * navigateur, HTTPS obligatoire) et demande les avions au service radar (API HTTP). Sans position
+ * (page en HTTP local, refus, erreur), retour automatique sur la maison (sensor.radar_liste).
  * Nord en haut dans les deux modes. Un clic sur un avion affiche sa fiche (avec départ → arrivée).
  * Trajectoire : trajet parcouru (4 dernières minutes, ligne qui s'estompe) et trajet prévu
  * dans 2 minutes (pointillés, d'après la vitesse et le cap).
@@ -21,6 +26,8 @@ const MODE_KEY = "radar-card-mode";
 const RADIUS_KEY = "radar-card-radius";
 const RADIUS_MIN = 5;
 const RADIUS_STEP = 5;
+const WHERE_KEY = "radar-card-where";
+const REMOTE_POLL_MS = 10000;
 
 const THEMES = {
   radar: {
@@ -52,6 +59,12 @@ function readRadius() {
 }
 function saveRadius(km) {
   try { localStorage.setItem(RADIUS_KEY, String(km)); } catch { /* stockage indisponible */ }
+}
+function readWhere() {
+  try { return localStorage.getItem(WHERE_KEY) === "maison" ? "maison" : "ici"; } catch { return "ici"; }
+}
+function saveWhere(w) {
+  try { localStorage.setItem(WHERE_KEY, w); } catch { /* stockage indisponible */ }
 }
 // Pas des cercles selon le rayon affiché
 function ringStep(radius) {
@@ -90,32 +103,107 @@ class RadarCard extends HTMLElement {
     this._selected = null;
     this._hit = [];               // zones cliquables : {id, x, y}
     this._raf = null;
+    this._where = readWhere();    // « ici » (position de l'appareil) ou « maison »
+    this._geo = null;             // dernière position de l'appareil {lat, lon, acc}
+    this._geoMsg = "";            // pourquoi on n'utilise pas la position (affiché)
+    this._remote = null;          // dernière réponse de l'API pour la position de l'appareil
+    this._source = null;          // source affichée : « ici » ou « maison »
     this.attachShadow({ mode: "open" });
   }
 
   setConfig(config) {
-    this._config = { entity: "sensor.radar_liste", center: "zone.home", ...config };
+    const defaultApi = location.protocol === "https:" ? `https://${location.hostname}:8444/api/avions` : null;
+    this._config = { entity: "sensor.radar_liste", center: "zone.home", api: defaultApi, ...config };
     this._render();
+    if (this.isConnected) this._startGeo();   // configuration reçue après l'ajout à la page
   }
 
   set hass(hass) {
     const st = hass.states[this._config.entity];
     const center = hass.states[this._config.center];
     if (center) {
-      this._center = { lat: Number(center.attributes.latitude), lon: Number(center.attributes.longitude) };
+      this._home = { lat: Number(center.attributes.latitude), lon: Number(center.attributes.longitude) };
     }
-    if (st && st !== this._lastState) {
+    if (st !== this._lastState) {
       this._lastState = st;
-      this._available = st.state !== "unavailable" && st.state !== "unknown";
-      this._allPlanes = Array.isArray(st.attributes.avions) ? st.attributes.avions : [];
-      this._defaultRadius = Number(st.attributes.rayon_km) || 20;
-      this._maxRadius = Number(st.attributes.rayon_max_km) || this._defaultRadius;
-      this._applyRadius();
-      this._updated = st.attributes.mise_a_jour ? new Date(st.attributes.mise_a_jour) : null;
-      this._updateTrails();
-      this._updateInfo();
+      this._homeOk = Boolean(st) && st.state !== "unavailable" && st.state !== "unknown";
+      this._homeData = st ? st.attributes : null;
+      this._refresh();
     }
-    if (!st) this._available = false;
+  }
+
+  // Choisit la source (position de l'appareil ou maison) et recharge la liste d'avions
+  _refresh() {
+    const ici = this._where === "ici" && this._geo && this._remote;
+    const source = ici ? "ici" : "maison";
+    if (source !== this._source) { this._trails.clear(); this._selected = null; this._source = source; }
+    const data = ici ? this._remote : this._homeData;
+    this._center = ici ? { lat: this._geo.lat, lon: this._geo.lon } : this._home;
+    this._available = ici ? true : this._homeOk;
+    this._allPlanes = data && Array.isArray(data.avions) ? data.avions : [];
+    this._defaultRadius = Number(data && data.rayon_km) || 20;
+    this._maxRadius = Number(data && data.rayon_max_km) || this._defaultRadius;
+    this._updated = data && data.mise_a_jour ? new Date(data.mise_a_jour) : null;
+    this._applyRadius();
+  }
+
+  // ── Position de l'appareil ──────────────────────────────────────────────
+
+  _startGeo() {
+    this._stopGeo();
+    if (!this._config) return;                 // pas encore configurée : setConfig relancera
+    if (this._where !== "ici") { this._geoMsg = ""; return; }
+    if (!window.isSecureContext) { this._geoMsg = "page en HTTP local : position indisponible"; return; }
+    if (!navigator.geolocation) { this._geoMsg = "géolocalisation non disponible"; return; }
+    if (!this._config.api) { this._geoMsg = "API radar non configurée"; return; }
+    this._geoMsg = "recherche de la position…";
+    this._watch = navigator.geolocation.watchPosition(
+      (pos) => {
+        const first = !this._geo;
+        this._geo = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy };
+        if (first) this._fetchRemote();
+      },
+      (err) => {
+        this._geo = null;
+        this._geoMsg = err.code === 1 ? "position refusée par l'appareil" : "position introuvable";
+        this._refresh();
+      },
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 },
+    );
+    this._poll = setInterval(() => this._fetchRemote(), REMOTE_POLL_MS);
+  }
+
+  _stopGeo() {
+    if (this._watch != null && navigator.geolocation) navigator.geolocation.clearWatch(this._watch);
+    this._watch = null;
+    if (this._poll) clearInterval(this._poll);
+    this._poll = null;
+  }
+
+  async _fetchRemote() {
+    if (this._where !== "ici" || !this._geo || !this._config.api) return;
+    const url = `${this._config.api}?lat=${this._geo.lat.toFixed(4)}&lon=${this._geo.lon.toFixed(4)}`;
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      this._remote = await r.json();
+      this._geoMsg = "";
+    } catch (e) {
+      this._remote = null;
+      this._geoMsg = "service radar injoignable depuis cet appareil";
+    }
+    this._refresh();
+  }
+
+  _setWhere(w) {
+    this._where = w;
+    saveWhere(w);
+    this.shadowRoot.querySelectorAll(".where button").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.where === w)));
+    this._remote = null;
+    this._geo = null;
+    if (this.isConnected) this._startGeo();
+    this._refresh();
   }
 
   getCardSize() { return 10; }
@@ -126,12 +214,14 @@ class RadarCard extends HTMLElement {
     if (this._wrap) this._resize.observe(this._wrap);
     const loop = () => { this._draw(); this._raf = requestAnimationFrame(loop); };
     this._raf = requestAnimationFrame(loop);
+    this._startGeo();
   }
 
   disconnectedCallback() {
     if (this._raf) cancelAnimationFrame(this._raf);
     this._raf = null;
     if (this._resize) this._resize.disconnect();
+    this._stopGeo();
   }
 
   // ── Structure ────────────────────────────────────────────────────────────
@@ -149,6 +239,8 @@ class RadarCard extends HTMLElement {
                font: 500 13px/1.4 var(--paper-font-body1_-_font-family, system-ui, sans-serif); }
         .status { color: #cfe; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 8px; }
         .status b { font-size: 16px; }
+        .ctrls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+        .status small.where { color: #9fd; }
         .toggle { pointer-events: auto; display: flex; background: rgba(0,0,0,.6); border-radius: 999px;
                   padding: 3px; border: 1px solid rgba(255,255,255,.18); }
         .toggle button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px;
@@ -180,9 +272,15 @@ class RadarCard extends HTMLElement {
           <canvas></canvas>
           <div class="top">
             <div class="status"></div>
-            <div class="toggle" role="group" aria-label="Affichage">
-              <button data-mode="radar">Radar</button>
-              <button data-mode="map">Carte</button>
+            <div class="ctrls">
+              <div class="toggle" role="group" aria-label="Affichage">
+                <button data-mode="radar">Radar</button>
+                <button data-mode="map">Carte</button>
+              </div>
+              <div class="toggle where" role="group" aria-label="Centre">
+                <button data-where="ici" title="Position de cet appareil">📍 Ici</button>
+                <button data-where="maison" title="Position de la maison">🏠 Maison</button>
+              </div>
             </div>
           </div>
           <div class="info"></div>
@@ -191,7 +289,7 @@ class RadarCard extends HTMLElement {
             <input type="range" min="5" max="100" step="5" value="20" aria-label="Rayon en kilomètres">
           </label>
           <div class="attrib">Fond © Esri, HERE, Garmin, © contributeurs OpenStreetMap
-            · avions <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>
+            · avions <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>
             · routes <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a></div>
         </div>
       </ha-card>`;
@@ -199,8 +297,12 @@ class RadarCard extends HTMLElement {
     this._canvas = this.shadowRoot.querySelector("canvas");
     this._status = this.shadowRoot.querySelector(".status");
     this._info = this.shadowRoot.querySelector(".info");
-    this.shadowRoot.querySelectorAll(".toggle button").forEach((b) =>
+    this.shadowRoot.querySelectorAll(".toggle button[data-mode]").forEach((b) =>
       b.addEventListener("click", () => this._setMode(b.dataset.mode)));
+    this.shadowRoot.querySelectorAll(".where button").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.where === this._where));
+      b.addEventListener("click", () => this._setWhere(b.dataset.where));
+    });
     this._canvas.addEventListener("click", (e) => this._onClick(e));
     this._range = this.shadowRoot.querySelector(".range input");
     this._rangeLabel = this.shadowRoot.querySelector(".range .km");
@@ -221,7 +323,7 @@ class RadarCard extends HTMLElement {
     this._mode = mode;
     saveMode(mode);
     this.setAttribute("data-mode", mode);
-    this.shadowRoot.querySelectorAll(".toggle button").forEach((b) =>
+    this.shadowRoot.querySelectorAll(".toggle button[data-mode]").forEach((b) =>
       b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   }
 
@@ -269,9 +371,12 @@ class RadarCard extends HTMLElement {
     if (!this._status) return;
     const n = this._planes.length;
     const time = this._updated ? this._updated.toLocaleTimeString("fr-FR") : "—";
+    const where = this._source === "ici"
+      ? `📍 autour de cet appareil${this._geo && this._geo.acc ? ` (± ${Math.round(this._geo.acc)} m)` : ""}`
+      : `🏠 autour de la maison${this._where === "ici" && this._geoMsg ? ` · ${esc(this._geoMsg)}` : ""}`;
     this._status.innerHTML = this._available
-      ? `<b>${n}</b> avion${n > 1 ? "s" : ""} · rayon ${this._radius || 20} km<br><small>mis à jour à ${time}</small>`
-      : "Données indisponibles<br><small>service « radar » arrêté ?</small>";
+      ? `<b>${n}</b> avion${n > 1 ? "s" : ""} · rayon ${this._radius || 20} km<br><small>mis à jour à ${time}</small><br><small class="where">${where}</small>`
+      : `Données indisponibles<br><small>service « radar » arrêté ?</small><br><small class="where">${where}</small>`;
 
     const p = this._planes.find((x) => x.id === this._selected);
     this._info.classList.toggle("show", Boolean(p));
@@ -291,7 +396,7 @@ class RadarCard extends HTMLElement {
       Altitude : ${fmtAlt(p)}${p.altitude_m != null && !p.au_sol ? ` (${p.altitude_m.toLocaleString("fr-FR")} m)` : ""}${vario}<br>
       Vitesse : ${p.vitesse_kmh != null ? `${p.vitesse_kmh} km/h` : "?"} · cap ${p.cap != null ? `${Math.round(p.cap)}°` : "?"}<br>
       À ${p.distance_km.toLocaleString("fr-FR")} km, direction ${Math.round(p.relevement)}°${p.squawk ? ` · squawk ${esc(p.squawk)}` : ""}<br>
-      <a href="https://globe.adsb.lol/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Suivre ce vol ↗</a>`;
+      <a href="https://globe.adsb.fi/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Suivre ce vol ↗</a>`;
   }
 
   _onClick(e) {
@@ -553,7 +658,7 @@ class RadarCard extends HTMLElement {
     ctx.fill();
     ctx.stroke();
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText("Maison", v.cx + 7, v.cy + 14);
+    ctx.fillText(this._source === "ici" ? "Vous" : "Maison", v.cx + 7, v.cy + 14);
   }
 }
 
