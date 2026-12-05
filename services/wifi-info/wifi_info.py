@@ -76,8 +76,10 @@ class Device:
     mac: str
     lien: str          # « Wi-Fi 2,4 GHz », « Wi-Fi 5 GHz », « Câble »…
     wifi: bool
-    signal: int | None  # dBm, Wi-Fi seulement
-    type: str
+    signal: int | None   # dBm, Wi-Fi seulement
+    debit: int | None    # débit de la liaison Wi-Fi en Mb/s
+    invite: bool         # connecté au réseau Wi-Fi invité
+    depuis: str          # première connexion vue par la box (AAAA-MM-JJ)
 
 
 class BboxClient:
@@ -140,6 +142,7 @@ def parse_host(h: dict) -> Device:
         signal_dbm = None  # 0 ou valeur positive : pas de mesure
     mac = str(h.get("macaddress") or "")
     nom = str(h.get("userfriendlyname") or h.get("hostname") or mac or "Inconnu")
+    rate = _to_int(wireless.get("rate")) if is_wifi else None
     return Device(
         nom=nom,
         ip=str(h.get("ipaddress") or ""),
@@ -147,12 +150,20 @@ def parse_host(h: dict) -> Device:
         lien=lien,
         wifi=is_wifi,
         signal=signal_dbm,
-        type=str(h.get("devicetype") or h.get("type") or ""),
+        debit=rate if rate else None,
+        invite=str(h.get("guest")) == "1",
+        depuis=str(h.get("firstseen") or "")[:10],
     )
 
 
+def is_connected(h: dict) -> bool:
+    """Actif ET réellement relié : la box garde « active » pendant le bail DHCP
+    d'un appareil parti, avec le lien « Offline »."""
+    return str(h.get("active")) == "1" and str(h.get("link") or "").lower() != "offline"
+
+
 def connected_devices(raw: list[dict]) -> list[Device]:
-    devices = [parse_host(h) for h in raw if str(h.get("active")) == "1"]
+    devices = [parse_host(h) for h in raw if is_connected(h)]
     return sorted(devices, key=lambda d: d.nom.lower())
 
 
@@ -288,4 +299,5 @@ def run() -> None:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # pas une ligne par requête
     run()
