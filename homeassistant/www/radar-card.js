@@ -5,8 +5,8 @@
  *   entity: sensor.radar_liste      # par défaut
  *   center: zone.home               # par défaut : position « Maison » de Home Assistant
  *
- * Un seul réglage dans la carte : Radar ⇄ Carte (mémorisé par navigateur).
- * Nord en haut dans les deux modes. Un clic sur un avion affiche sa fiche.
+ * Réglages dans la carte (mémorisés par navigateur) : Radar ⇄ Carte, et rayon de 5 à 100 km.
+ * Nord en haut dans les deux modes. Un clic sur un avion affiche sa fiche (avec départ → arrivée).
  */
 
 const KM_PER_DEG_LAT = 110.574;
@@ -15,6 +15,9 @@ const EARTH_CIRC_KM = 40075.017;
 const SWEEP_PERIOD_MS = 4000;
 const TRAIL_MAX = 30;            // positions gardées par avion (~5 min à 10 s)
 const MODE_KEY = "radar-card-mode";
+const RADIUS_KEY = "radar-card-radius";
+const RADIUS_MIN = 5;
+const RADIUS_STEP = 5;
 
 const THEMES = {
   radar: {
@@ -41,6 +44,19 @@ function readMode() {
 function saveMode(mode) {
   try { localStorage.setItem(MODE_KEY, mode); } catch { /* stockage indisponible */ }
 }
+function readRadius() {
+  try { return Number(localStorage.getItem(RADIUS_KEY)) || null; } catch { return null; }
+}
+function saveRadius(km) {
+  try { localStorage.setItem(RADIUS_KEY, String(km)); } catch { /* stockage indisponible */ }
+}
+// Pas des cercles selon le rayon affiché
+function ringStep(radius) {
+  return radius <= 10 ? 2 : radius <= 30 ? 5 : radius <= 60 ? 10 : 20;
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 
 // Projection Web Mercator en « pixels monde » au niveau de zoom z
 function mercator(lat, lon, z) {
@@ -63,7 +79,9 @@ class RadarCard extends HTMLElement {
   constructor() {
     super();
     this._mode = readMode();
-    this._planes = [];
+    this._userRadius = readRadius();
+    this._planes = [];      // avions dans le rayon affiché
+    this._allPlanes = [];   // tous les avions publiés (jusqu'au rayon maximal)
     this._trails = new Map();     // id → [{lat, lon}]
     this._tiles = new Map();      // url → Image
     this._selected = null;
@@ -86,8 +104,10 @@ class RadarCard extends HTMLElement {
     if (st && st !== this._lastState) {
       this._lastState = st;
       this._available = st.state !== "unavailable" && st.state !== "unknown";
-      this._planes = Array.isArray(st.attributes.avions) ? st.attributes.avions : [];
-      this._radius = Number(st.attributes.rayon_km) || 20;
+      this._allPlanes = Array.isArray(st.attributes.avions) ? st.attributes.avions : [];
+      this._defaultRadius = Number(st.attributes.rayon_km) || 20;
+      this._maxRadius = Number(st.attributes.rayon_max_km) || this._defaultRadius;
+      this._applyRadius();
       this._updated = st.attributes.mise_a_jour ? new Date(st.attributes.mise_a_jour) : null;
       this._updateTrails();
       this._updateInfo();
@@ -139,6 +159,14 @@ class RadarCard extends HTMLElement {
         .info h3 { margin: 0 0 4px; font-size: 16px; }
         .info a { color: #8cf; }
         .info .close { float: right; cursor: pointer; opacity: .7; }
+        .range { position: absolute; right: 12px; bottom: 22px; display: flex; flex-direction: column;
+                 gap: 2px; color: #ddd; background: rgba(0,0,0,.6); border-radius: 10px; padding: 8px 12px;
+                 font: 12px system-ui, sans-serif; border: 1px solid rgba(255,255,255,.15); }
+        .range input { width: min(220px, 40vw); accent-color: #2e7d32; cursor: pointer; }
+        :host([data-mode="map"]) .range input { accent-color: #e08a00; }
+        .range b { color: #fff; }
+        .info .route { font-size: 14px; margin: 2px 0 6px; }
+        .info .route small { display: block; opacity: .75; font-size: 11px; }
         .attrib { position: absolute; right: 6px; bottom: 4px; font: 10px system-ui, sans-serif;
                   color: rgba(255,255,255,.6); display: none; }
         :host([data-mode="map"]) .attrib { display: block; }
@@ -155,8 +183,13 @@ class RadarCard extends HTMLElement {
             </div>
           </div>
           <div class="info"></div>
-          <div class="attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributeurs OpenStreetMap</a>
-            · données <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a></div>
+          <label class="range">
+            <span>Rayon <b class="km">20 km</b></span>
+            <input type="range" min="5" max="100" step="5" value="20" aria-label="Rayon en kilomètres">
+          </label>
+          <div class="attrib">Fond © Esri, HERE, Garmin, © contributeurs OpenStreetMap
+            · avions <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>
+            · routes <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a></div>
         </div>
       </ha-card>`;
     this._wrap = this.shadowRoot.querySelector(".wrap");
@@ -166,6 +199,13 @@ class RadarCard extends HTMLElement {
     this.shadowRoot.querySelectorAll(".toggle button").forEach((b) =>
       b.addEventListener("click", () => this._setMode(b.dataset.mode)));
     this._canvas.addEventListener("click", (e) => this._onClick(e));
+    this._range = this.shadowRoot.querySelector(".range input");
+    this._rangeLabel = this.shadowRoot.querySelector(".range .km");
+    this._range.addEventListener("input", () => {
+      this._userRadius = Number(this._range.value);
+      saveRadius(this._userRadius);
+      this._applyRadius();
+    });
     this._info.addEventListener("click", (e) => {
       if (e.target.classList.contains("close")) { this._selected = null; this._updateInfo(); }
     });
@@ -192,6 +232,21 @@ class RadarCard extends HTMLElement {
   }
 
   // ── Données ──────────────────────────────────────────────────────────────
+
+  _applyRadius() {
+    const max = this._maxRadius || 20;
+    const wanted = this._userRadius || this._defaultRadius || 20;
+    this._radius = Math.min(max, Math.max(RADIUS_MIN, wanted));
+    this._planes = this._allPlanes.filter((p) => p.distance_km <= this._radius);
+    if (this._range) {
+      this._range.max = String(max);
+      this._range.step = String(RADIUS_STEP);
+      this._range.value = String(this._radius);
+      this._rangeLabel.textContent = `${this._radius} km`;
+    }
+    this._updateTrails();
+    this._updateInfo();
+  }
 
   _updateTrails() {
     const seen = new Set();
@@ -220,13 +275,18 @@ class RadarCard extends HTMLElement {
     if (!p) return;
     const vario = p.vario_m_min == null ? "" :
       p.vario_m_min > 150 ? ` · ↗ ${p.vario_m_min} m/min` : p.vario_m_min < -150 ? ` · ↘ ${-p.vario_m_min} m/min` : " · en palier";
+    const route = p.depart || p.arrivee
+      ? `<div class="route">🛫 ${esc(p.depart || "?")} → 🛬 ${esc(p.arrivee || "?")}
+           <small>${esc([p.depart_aeroport, p.arrivee_aeroport].filter(Boolean).join(" → "))}</small></div>`
+      : `<div class="route"><small>Départ et arrivée inconnus (vol privé ou indicatif absent de la base)</small></div>`;
     this._info.innerHTML = `
       <span class="close" title="Fermer">✕</span>
-      <h3>${p.indicatif}</h3>
-      ${[p.type, p.immat].filter(Boolean).join(" · ") || "Type inconnu"}<br>
+      <h3>${esc(p.indicatif)}</h3>
+      ${route}
+      ${esc([p.type, p.immat].filter(Boolean).join(" · ")) || "Type inconnu"}<br>
       Altitude : ${fmtAlt(p)}${p.altitude_m != null && !p.au_sol ? ` (${p.altitude_m.toLocaleString("fr-FR")} m)` : ""}${vario}<br>
       Vitesse : ${p.vitesse_kmh != null ? `${p.vitesse_kmh} km/h` : "?"} · cap ${p.cap != null ? `${Math.round(p.cap)}°` : "?"}<br>
-      À ${p.distance_km.toLocaleString("fr-FR")} km, direction ${Math.round(p.relevement)}°${p.squawk ? ` · squawk ${p.squawk}` : ""}<br>
+      À ${p.distance_km.toLocaleString("fr-FR")} km, direction ${Math.round(p.relevement)}°${p.squawk ? ` · squawk ${esc(p.squawk)}` : ""}<br>
       <a href="https://globe.adsb.lol/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Suivre ce vol ↗</a>`;
   }
 
@@ -284,36 +344,37 @@ class RadarCard extends HTMLElement {
     const x0 = Math.floor((o.x - v.cx / f) / TILE), x1 = Math.floor((o.x + (this._w - v.cx) / f) / TILE);
     const y0 = Math.floor((o.y - v.cy / f) / TILE), y1 = Math.floor((o.y + (this._h - v.cy) / f) / TILE);
     const n = 2 ** tz;
-    // Tuiles OpenStreetMap (sans clé), assombries par un filtre pour le style « nuit »
-    ctx.save();
-    ctx.filter = "invert(1) hue-rotate(180deg) brightness(1.05) contrast(0.85) saturate(0.35)";
-    for (let tx = x0; tx <= x1; tx++) {
-      for (let ty = y0; ty <= y1; ty++) {
-        if (ty < 0 || ty >= n) continue;
-        const wx = ((tx % n) + n) % n;
-        const url = `https://tile.openstreetmap.org/${tz}/${wx}/${ty}.png`;
-        let img = this._tiles.get(url);
-        if (!img) {
-          img = new Image();
-          img.src = url;
-          this._tiles.set(url, img);
-          if (this._tiles.size > 300) this._tiles.delete(this._tiles.keys().next().value);
-        }
-        if (img.complete && img.naturalWidth) {
-          ctx.drawImage(img, v.cx + (tx * TILE - o.x) * f, v.cy + (ty * TILE - o.y) * f, size + 0.5, size + 0.5);
+    // Fond Esri « gris foncé » (sans clé) + couche des noms de lieux.
+    // OpenStreetMap refuse les tuiles demandées depuis Home Assistant (pas d'en-tête Referer : 403).
+    for (const layer of ["World_Dark_Gray_Base", "World_Dark_Gray_Reference"]) {
+      for (let tx = x0; tx <= x1; tx++) {
+        for (let ty = y0; ty <= y1; ty++) {
+          if (ty < 0 || ty >= n) continue;
+          const wx = ((tx % n) + n) % n;
+          const url = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${layer}/MapServer/tile/${tz}/${ty}/${wx}`;
+          let img = this._tiles.get(url);
+          if (!img) {
+            img = new Image();
+            img.src = url;
+            this._tiles.set(url, img);
+            if (this._tiles.size > 400) this._tiles.delete(this._tiles.keys().next().value);
+          }
+          if (img.complete && img.naturalWidth) {
+            ctx.drawImage(img, v.cx + (tx * TILE - o.x) * f, v.cy + (ty * TILE - o.y) * f, size + 0.5, size + 0.5);
+          }
         }
       }
     }
-    ctx.restore();
-    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";   // voile : les avions restent lisibles
-    ctx.fillRect(0, 0, this._w, this._h);
   }
 
   _drawRings(ctx, v, th) {
-    const step = v.radius <= 10 ? 2 : 5;
+    const step = ringStep(v.radius);
     ctx.lineWidth = 1;
     ctx.font = "11px system-ui, sans-serif";
-    for (let km = step; km <= v.radius + 1e-6; km += step) {
+    const rings = [];
+    for (let km = step; km < v.radius - 1e-6; km += step) rings.push(km);
+    rings.push(v.radius);   // le cercle du rayon choisi est toujours tracé (trait plein)
+    for (const km of rings) {
       ctx.strokeStyle = th.ring;
       ctx.setLineDash(km === v.radius ? [] : [4, 4]);
       ctx.beginPath();
@@ -383,6 +444,7 @@ class RadarCard extends HTMLElement {
 
   _drawPlanes(ctx, v, th, sweep) {
     this._hit = [];
+    const compact = this._planes.length > 25;   // beaucoup d'avions : indicatif seul
     for (const p of this._planes) {
       const pos = this._toScreen(v, p.lat, p.lon);
       // rémanence radar : l'écho est vif juste après le passage du balayage
@@ -431,9 +493,11 @@ class RadarCard extends HTMLElement {
       ctx.fillStyle = th.label;
       ctx.font = "bold 12px system-ui, sans-serif";
       ctx.fillText(p.indicatif, pos.x + 14, pos.y - 3);
-      ctx.font = "11px system-ui, sans-serif";
-      ctx.fillStyle = color;
-      ctx.fillText(`${fmtAlt(p)}${p.vitesse_kmh != null ? ` · ${p.vitesse_kmh} km/h` : ""}`, pos.x + 14, pos.y + 11);
+      if (!compact || selected) {
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = color;
+        ctx.fillText(`${fmtAlt(p)}${p.vitesse_kmh != null ? ` · ${p.vitesse_kmh} km/h` : ""}`, pos.x + 14, pos.y + 11);
+      }
       ctx.restore();
       this._hit.push({ id: p.id, x: pos.x, y: pos.y });
     }

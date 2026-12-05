@@ -105,7 +105,8 @@ services:
       TZ: ${TZ}
       RADAR_LATITUDE: ${RADAR_LATITUDE}
       RADAR_LONGITUDE: ${RADAR_LONGITUDE}
-      RADAR_RADIUS_KM: "20"
+      RADAR_RADIUS_KM: "20"     # rayon par défaut (compteur sensor.radar_avions, carte)
+      RADAR_MAX_KM: "100"       # rayon maximal publié : limite du curseur de la carte
       POLL_INTERVAL: "10"
       MQTT_HOST: host.docker.internal
       MQTT_USER: ${MQTT_USER}
