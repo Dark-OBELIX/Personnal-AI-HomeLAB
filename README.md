@@ -346,29 +346,28 @@ Testé : après un redémarrage, l'imprimante revient seule sur le Wi-Fi en une 
 - Moonraker accepte sans clé les clients des réseaux privés (`trusted_clients` d'origine, dont
   `192.168.0.0/16`), donc le serveur et Home Assistant.
 
-### Dans Home Assistant (HACS + intégration Moonraker)
+### Dans Home Assistant (intégration Moonraker)
 
 Pas d'intégration Klipper officielle : on utilise l'intégration communautaire
-[Moonraker](https://github.com/marcolivierarsenault/moonraker-home-assistant), installée avec
-[HACS](https://hacs.xyz) (boutique d'intégrations communautaires, mises à jour en un clic).
-Les deux sont dans `homeassistant/custom_components/` (non versionné, à réinstaller après une
-reconstruction : sauvegarde de la configuration avant installation dans `/root/sauvegardes-ha/`).
+[Moonraker](https://github.com/marcolivierarsenault/moonraker-home-assistant), installée dans
+`homeassistant/custom_components/moonraker` (non versionné, à réinstaller après une reconstruction ;
+sauvegarde de la configuration avant installation dans `/root/sauvegardes-ha/`).
+
+> **Pas de HACS** : depuis la version 2026.12, Home Assistant intègre HACS sous le nom **Marketplace**
+> et bloque l'ancien HACS (`BLOCKED_CUSTOM_INTEGRATIONS` : « is now built into Home Assistant as the
+> Marketplace ») ; un dossier `custom_components/hacs` est supprimé au démarrage. Les intégrations
+> communautaires s'installent et se mettent à jour par le Marketplace.
 
 ```bash
 cd /opt/stacks/homelab && T=$(mktemp -d)
-curl -fsSL -o $T/hacs.zip https://github.com/hacs/integration/releases/download/2.0.5/hacs.zip
 curl -fsSL -o $T/moonraker.zip https://github.com/marcolivierarsenault/moonraker-home-assistant/archive/refs/tags/1.14.0.zip
-mkdir -p homeassistant/custom_components/hacs && unzip -q $T/hacs.zip -d homeassistant/custom_components/hacs
 unzip -q $T/moonraker.zip -d $T && cp -r $T/moonraker-home-assistant-1.14.0/custom_components/moonraker homeassistant/custom_components/
 rm -rf $T && docker compose restart homeassistant
 ```
 
-Puis dans Home Assistant (**Paramètres → Appareils et services → Ajouter une intégration**) :
-1. **HACS** : accepter les conditions, puis valider le code sur `https://github.com/login/device`
-   (connexion au compte GitHub). Les mises à jour de HACS et de Moonraker passent ensuite par HACS.
-2. **Moonraker** : hôte `192.168.1.197`, port `7125`, sans clé d'API. Entités : températures buse et
-   plateau, progression, temps restant, fichier en cours, état, boutons pause / reprise / annulation,
-   consignes de température.
+Puis **Paramètres → Appareils et services → Ajouter une intégration → Moonraker** : hôte
+`192.168.1.197`, port `7125`, sans clé d'API. Entités : températures buse et plateau, progression,
+temps restant, fichier en cours, état, boutons pause / reprise / annulation, consignes de température.
 
 > Historique : avant l'antenne, l'imprimante était reliée en Ethernet direct au serveur
 > (`enp1s0` en 10.42.0.1/24 + `dnsmasq` en DHCP seul). Cette configuration a été retirée du serveur.
