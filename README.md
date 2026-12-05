@@ -15,6 +15,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
+| `yuca` | Bot Discord Yuca Maison : score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca`) | aucun port, connexion sortante vers Discord |
 
 > Docker contourne `ufw` pour les ports publiés : aucun service n'est publié sur `0.0.0.0`.
 
@@ -28,6 +29,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Tailscale (dépôt officiel), machine `serveurhome` | ✅ (*Disable key expiry* à vérifier) |
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
 | Dockge (interface Docker), accès Tailscale uniquement | ✅ |
+| Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
 | Bandeau LED | à reflasher avec `MQTT_URI=mqtt://192.168.1.112:1883` (ancien serveur en `.111`) |
@@ -191,6 +193,27 @@ tailscale serve --bg --https=5001 http://127.0.0.1:5001
   aussi, mais ne sont pas modifiables.
 - Après une modification dans Dockge : `cd ~/homelab && git diff` puis commit, ou `git checkout`
   pour annuler.
+
+## Autres stacks
+
+Chaque projet garde son propre repo, cloné dans `/opt/stacks/<nom>` pour apparaître dans Dockge.
+
+### Yuca Maison (`/opt/stacks/yuca`)
+
+Bot Discord qui lit les codes-barres et les tableaux nutritionnels (ZBar, Tesseract) et donne un
+score aux produits. Le Dockerfile et le `compose.yaml` sont dans le repo
+[YUCA](https://github.com/Dark-OBELIX/YUCA), avec la procédure complète.
+
+```bash
+git clone https://github.com/Dark-OBELIX/YUCA.git /opt/stacks/yuca && cd /opt/stacks/yuca
+# .env : copié depuis le PC (scp env root@192.168.1.112:/opt/stacks/yuca/.env), puis chmod 600 .env
+mkdir -p data && chown 1000:1000 data
+docker compose up -d --build
+```
+
+- Données : `/opt/stacks/yuca/data/products.db` (à inclure dans les sauvegardes).
+- Mise à jour du code : `cd /opt/stacks/yuca && git pull && docker compose up -d --build`
+  (ou bouton *Update* dans Dockge après le `git pull`).
 
 Télécharger le modèle (environ 2,5 Go) puis mesurer sa vitesse :
 
