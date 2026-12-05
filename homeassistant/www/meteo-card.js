@@ -7,11 +7,18 @@
  *   api: …/api/meteo       # par défaut : https://<hôte>:8446/api/meteo en HTTPS, http://<hôte>:8097/api/meteo en HTTP
  *
  * 📍 Ici : position de l'appareil (navigateur, HTTPS seulement) ; 🏠 Maison sinon ou au choix.
+ *
+ * Radar : 2 heures observées (RainViewer, toutes les 10 min) puis 2 heures projetées. La projection
+ * prolonge le déplacement de la pluie mesuré entre les images radar d'il y a 30 min et la dernière
+ * (recherche du décalage qui fait le mieux coïncider les deux images), comme le font les applis
+ * de « nowcasting ». Plus on s'éloigne dans le temps, plus l'image s'estompe (incertitude).
  */
 
 const WHERE_KEY = "meteo-card-where";
 const REFRESH_MS = 5 * 60 * 1000;
 const TILE = 256;
+const FUTURE_STEPS = 12;          // 12 × 10 min = 2 h de projection
+const MOTION_FRAMES_BACK = 3;     // vitesse mesurée sur 3 images (30 min)
 
 const WMO = {
   0: ["☀️", "Ciel dégagé"], 1: ["🌤️", "Peu nuageux"], 2: ["⛅", "Partiellement nuageux"], 3: ["☁️", "Couvert"],
@@ -65,6 +72,8 @@ class MeteoCard extends HTMLElement {
     this._tiles = new Map();
     this._frame = 0;
     this._playing = true;
+    this._motion = null;          // {vx, vy} en pixels zoom 7 par minute, ou null
+    this._motionInfo = "";
   }
 
   setConfig(config) {
@@ -196,6 +205,9 @@ class MeteoCard extends HTMLElement {
         .rctrl { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
         .rctrl button { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 8px; background: var(--secondary-background-color, #eee); }
         .rctrl input { flex: 1; }
+        .rtime { min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
+        .rtime.fut { color: #ffb300; font-weight: 600; }
+        .motion { margin-top: 4px; }
         .legend { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--secondary-text-color); margin-top: 6px; flex-wrap: wrap; }
         .legend b { display: inline-block; width: 16px; height: 8px; border-radius: 2px; }
         .attrib { font-size: 10px; color: var(--secondary-text-color); margin-top: 4px; }
@@ -214,17 +226,18 @@ class MeteoCard extends HTMLElement {
           <div class="legend"><b style="background:#1e88e5"></b> pluie (mm / 15 min) <b style="background:#ff7043;height:2px"></b> température</div></ha-card>
         <ha-card><h2>Heure par heure</h2><div class="hours"></div></ha-card>
         <ha-card><h2>10 jours</h2><div class="days"></div></ha-card>
-        <ha-card><h2>Radar de pluie · 2 dernières heures</h2>
+        <ha-card><h2>Radar de pluie · −2 h → +2 h</h2>
           <div class="radarbox"><canvas class="radar"></canvas></div>
-          <div class="rctrl"><button class="play">⏸</button><input type="range" min="0" max="12" value="12"><span class="rtime">—</span></div>
+          <div class="rctrl"><button class="play">⏸</button><input type="range" min="0" max="24" value="12"><span class="rtime">—</span></div>
+          <div class="motion sub"></div>
           <div class="legend">faible <b style="background:#a8d8ff"></b><b style="background:#5aa9f5"></b><b style="background:#2f6bdc"></b><b style="background:#f2c43a"></b><b style="background:#e0533a"></b> forte</div>
-          <div class="attrib">Radar © RainViewer · fond © Esri · prévisions Météo-France (AROME, pluie dans l'heure, vigilance) via Open-Meteo et meteofrance-api</div>
+          <div class="attrib">Radar © RainViewer (projection calculée par cette page) · fond © Esri · prévisions Météo-France (AROME, pluie dans l'heure, vigilance) via Open-Meteo et meteofrance-api</div>
         </ha-card>
       </div>`;
     const $ = (s) => this.shadowRoot.querySelector(s);
     this._el = { now: $(".c-now"), vigi: $(".vigi"), rain: $(".c-rain"), chart: $("canvas.chart"),
       hours: $(".hours"), days: $(".days"), radar: $("canvas.radar"), play: $(".play"),
-      slider: $(".rctrl input"), rtime: $(".rtime") };
+      slider: $(".rctrl input"), rtime: $(".rtime"), motion: $(".motion") };
     this._el.play.onclick = () => { this._playing = !this._playing; this._el.play.textContent = this._playing ? "⏸" : "▶"; };
     this._el.slider.oninput = () => { this._playing = false; this._el.play.textContent = "▶"; this._frame = Number(this._el.slider.value); this._drawRadar(); };
     this._ro = new ResizeObserver(() => { this._drawChart(); this._drawRadar(); });
@@ -299,9 +312,14 @@ class MeteoCard extends HTMLElement {
         <span class="r">${rain}${proba}</span></div>`;
     }).join("");
 
-    const frames = (d.radar && d.radar.images) || [];
-    this._el.slider.max = String(Math.max(0, frames.length - 1));
-    if (this._frame >= frames.length) this._frame = Math.max(0, frames.length - 1);
+    const past = (d.radar && d.radar.images) || [];
+    const key = (past[past.length - 1]?.chemin || "") + d._pos.lat.toFixed(2) + d._pos.lon.toFixed(2);
+    if (key !== this._radarKey) {         // nouvelles images radar ou nouvelle position
+      this._radarKey = key;
+      this._frame = Math.max(0, past.length - 1);   // on démarre sur « maintenant »
+      this._estimateMotion(past, d._pos);
+    }
+    this._syncSlider();
     this._drawChart();
     this._drawRadar();
   }
@@ -366,18 +384,127 @@ class MeteoCard extends HTMLElement {
     }
   }
 
+  // Frise complète : images observées puis images projetées (si le déplacement est connu)
+  _timeline() {
+    const past = this._data?.radar?.images || [];
+    if (!past.length) return [];
+    const last = past[past.length - 1];
+    const t0 = new Date(last.t).getTime();
+    const future = this._motion
+      ? Array.from({ length: FUTURE_STEPS }, (_, i) => ({ t: new Date(t0 + (i + 1) * 600e3).toISOString(),
+          chemin: last.chemin, futur: true, min: (i + 1) * 10 }))
+      : [];
+    return past.map((p, i) => ({ ...p, maintenant: i === past.length - 1 })).concat(future);
+  }
+
+  _syncSlider() {
+    const n = this._timeline().length;
+    this._el.slider.max = String(Math.max(0, n - 1));
+    if (this._frame > n - 1) this._frame = Math.max(0, n - 1);
+    this._el.slider.value = String(this._frame);
+  }
+
   _step() {
-    const frames = this._data?.radar?.images || [];
-    if (!this._playing || frames.length < 2) return;
-    this._frame = (this._frame + 1) % frames.length;
+    const n = this._timeline().length;
+    if (!this._playing || n < 2) return;
+    this._frame = (this._frame + 1) % n;
     this._el.slider.value = String(this._frame);
     this._drawRadar();
+  }
+
+  // ── Mesure du déplacement de la pluie (2 images radar à 30 min d'écart) ──
+
+  _loadImg(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";     // RainViewer autorise la lecture des pixels (CORS)
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+
+  // Présence de pluie (opacité) sur 3 × 3 tuiles au zoom 7 autour de la position, réduite d'un facteur f
+  async _rainMask(frame, pos, f) {
+    const d = this._data, z = 7, c = mercator(pos.lat, pos.lon, z);
+    const tx0 = Math.floor(c.x / TILE) - 1, ty0 = Math.floor(c.y / TILE) - 1, N = 3 * TILE;
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = N;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    const imgs = await Promise.all([0, 1, 2].flatMap((i) => [0, 1, 2].map((j) =>
+      this._loadImg(`${d.radar.hote}${frame.chemin}/256/${z}/${tx0 + i}/${ty0 + j}/2/1_1.png`)
+        .then((img) => ({ img, i, j })))));
+    for (const { img, i, j } of imgs) if (img) ctx.drawImage(img, i * TILE, j * TILE);
+    let px;
+    try { px = ctx.getImageData(0, 0, N, N).data; } catch { return null; }
+    const W = N / f, out = new Float32Array(W * W);
+    let sum = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const a = px[(y * N + x) * 4 + 3] / 255;
+      if (a) { out[Math.floor(y / f) * W + Math.floor(x / f)] += a / (f * f); }
+    }
+    for (const v of out) sum += v;
+    return { W, data: out, sum };
+  }
+
+  // Décalage (dx, dy) qui fait le mieux coïncider A décalée avec B, cherché dans ±R autour de (cx, cy)
+  static _bestShift(A, B, R, cx = 0, cy = 0) {
+    const W = A.W, a = A.data, b = B.data;
+    let best = { score: -1, dx: 0, dy: 0 };
+    for (let dy = cy - R; dy <= cy + R; dy++) for (let dx = cx - R; dx <= cx + R; dx++) {
+      let s = 0;
+      const y0 = Math.max(0, -dy), y1 = Math.min(W, W - dy), x0 = Math.max(0, -dx), x1 = Math.min(W, W - dx);
+      for (let y = y0; y < y1; y++) {
+        const ra = y * W, rb = (y + dy) * W + dx;
+        for (let x = x0; x < x1; x++) { const v = a[ra + x]; if (v) s += v * b[rb + x]; }
+      }
+      if (s > best.score) best = { score: s, dx, dy };
+    }
+    best.score /= Math.sqrt(A.sum * B.sum) || 1;
+    return best;
+  }
+
+  async _estimateMotion(past, pos) {
+    this._motion = null;
+    this._motionInfo = "";
+    const key = this._radarKey;
+    if (past.length <= MOTION_FRAMES_BACK) return;
+    const a = past[past.length - 1 - MOTION_FRAMES_BACK], b = past[past.length - 1];
+    const minutes = (new Date(b.t) - new Date(a.t)) / 60000;
+    const [A4, B4] = await Promise.all([this._rainMask(a, pos, 4), this._rainMask(b, pos, 4)]);
+    if (key !== this._radarKey) return;                       // données changées entre-temps
+    if (!A4 || !B4) { this._motionInfo = "Projection indisponible (images radar illisibles)."; return this._update(); }
+    if (A4.sum < 4 || B4.sum < 4) {                           // presque pas de pluie sur ~900 km
+      this._motion = { vx: 0, vy: 0 };
+      this._motionInfo = "☀️ Pas de pluie sur la région : rien à projeter.";
+      return this._update();
+    }
+    const coarse = MeteoCard._bestShift(A4, B4, 12);          // ±12 px au 1/4 → jusqu'à ~110 km/h
+    const [A2, B2] = await Promise.all([this._rainMask(a, pos, 2), this._rainMask(b, pos, 2)]);
+    if (key !== this._radarKey) return;
+    const fine = A2 && B2 ? MeteoCard._bestShift(A2, B2, 2, coarse.dx * 2, coarse.dy * 2) : { dx: coarse.dx * 2, dy: coarse.dy * 2, score: coarse.score };
+    const vx = (fine.dx * 2) / minutes, vy = (fine.dy * 2) / minutes;   // pixels zoom 7 / minute
+    const kmPerPx = (40075 * Math.cos((pos.lat * Math.PI) / 180)) / (TILE * 2 ** 7);
+    const kmh = Math.hypot(vx, vy) * kmPerPx * 60;
+    this._motion = { vx, vy };
+    if (fine.score < 0.25) {
+      this._motion = { vx: 0, vy: 0 };
+      this._motionInfo = "🌧️ Déplacement de la pluie difficile à mesurer : projection sans déplacement, à prendre avec prudence.";
+    } else if (kmh < 5) {
+      this._motionInfo = "🌧️ La pluie se déplace très peu.";
+    } else {
+      const toward = ["le nord", "le nord-est", "l'est", "le sud-est", "le sud", "le sud-ouest", "l'ouest", "le nord-ouest"][
+        Math.round(((Math.atan2(vx, -vy) * 180) / Math.PI + 360) % 360 / 45) % 8];
+      this._motionInfo = `🌧️ La pluie se déplace vers ${toward} à environ ${Math.round(kmh)} km/h.`;
+    }
+    this._update();
   }
 
   _img(url) {
     let img = this._tiles.get(url);
     if (!img) {
       img = new Image();
+      if (url.includes("rainviewer")) img.crossOrigin = "anonymous";
       img.onload = () => this._drawRadar();
       img.src = url;
       this._tiles.set(url, img);
@@ -397,26 +524,38 @@ class MeteoCard extends HTMLElement {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#111"; ctx.fillRect(0, 0, w, h);
     const Z = 8, center = mercator(d._pos.lat, d._pos.lon, Z);
-    const layer = (z, urlFn, alpha = 1) => {
+    const layer = (z, urlFn, alpha = 1, ox = 0, oy = 0) => {
       const f = 2 ** (Z - z), size = TILE * f;
       const cx = center.x / f, cy = center.y / f;
-      const x0 = Math.floor((cx - w / 2 / f) / TILE), x1 = Math.floor((cx + w / 2 / f) / TILE);
-      const y0 = Math.floor((cy - h / 2 / f) / TILE), y1 = Math.floor((cy + h / 2 / f) / TILE);
+      // tuiles nécessaires, en tenant compte du décalage de la projection
+      const x0 = Math.floor((cx - (w / 2 + ox) / f) / TILE), x1 = Math.floor((cx + (w / 2 - ox) / f) / TILE);
+      const y0 = Math.floor((cy - (h / 2 + oy) / f) / TILE), y1 = Math.floor((cy + (h / 2 - oy) / f) / TILE);
       ctx.globalAlpha = alpha;
       for (let tx = x0; tx <= x1; tx++) for (let ty = y0; ty <= y1; ty++) {
         const img = this._img(urlFn(z, tx, ty));
-        if (img) ctx.drawImage(img, w / 2 + (tx * TILE - cx) * f, h / 2 + (ty * TILE - cy) * f, size + 0.5, size + 0.5);
+        if (img) ctx.drawImage(img, w / 2 + (tx * TILE - cx) * f + ox, h / 2 + (ty * TILE - cy) * f + oy, size + 0.5, size + 0.5);
       }
       ctx.globalAlpha = 1;
     };
     const esri = (name) => (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${name}/MapServer/tile/${z}/${y}/${x}`;
     layer(Z, esri("World_Dark_Gray_Base"));
-    const frames = d.radar?.images || [];
+    const frames = this._timeline();
     const fr = frames[this._frame];
     if (fr) {
-      layer(Math.min(7, d.radar.zoom_max || 7), (z, x, y) => `${d.radar.hote}${fr.chemin}/256/${z}/${x}/${y}/2/1_1.png`, 0.85);
-      this._el.rtime.textContent = hhmm(new Date(fr.t)) + (this._frame === frames.length - 1 ? " (dernière)" : "");
+      const rz = Math.min(7, d.radar.zoom_max || 7);
+      let ox = 0, oy = 0, alpha = 0.85;
+      if (fr.futur && this._motion) {       // projection : dernière image décalée du déplacement mesuré
+        const k = 2 ** (Z - 7);
+        ox = this._motion.vx * fr.min * k;
+        oy = this._motion.vy * fr.min * k;
+        alpha = 0.8 - 0.35 * (fr.min / (FUTURE_STEPS * 10));
+      }
+      layer(rz, (z, x, y) => `${d.radar.hote}${fr.chemin}/256/${z}/${x}/${y}/2/1_1.png`, alpha, ox, oy);
+      this._el.rtime.textContent = fr.futur ? `+${fr.min} min (${hhmm(new Date(fr.t))}) · projection`
+        : `${hhmm(new Date(fr.t))} · ${fr.maintenant ? "maintenant" : "observé"}`;
+      this._el.rtime.classList.toggle("fut", Boolean(fr.futur));
     }
+    if (this._el.motion) this._el.motion.textContent = this._motionInfo || (this._motion ? "" : "Mesure du déplacement de la pluie…");
     layer(Z, esri("World_Dark_Gray_Reference"));
     ctx.fillStyle = "#fff"; ctx.strokeStyle = "#e53935"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(w / 2, h / 2, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();

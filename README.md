@@ -302,7 +302,7 @@ la page.
 | Heure par heure | 1 h, 36 h | Open-Meteo AROME/ARPEGE |
 | 10 jours (min/max, pluie, probabilité) | 1 jour | Open-Meteo (meilleur modèle) |
 | Vigilance du département (si jaune, orange ou rouge) | — | Météo-France |
-| **Radar de pluie animé**, 2 dernières heures | 10 min, ~1 km | RainViewer (zoom 7 maximum en gratuit) sur fond Esri |
+| **Radar de pluie animé, −2 h → +2 h** | 10 min, ~1 km | passé : RainViewer (zoom 7 maximum en gratuit) ; avenir : **projection du radar** calculée par la page |
 
 ```
 meteo-card.js  →  https://serveurhome.<tailnet>.ts.net:8446/api/meteo?lat=…&lon=…   (page en HTTPS)
@@ -311,8 +311,18 @@ meteo-card.js  →  https://serveurhome.<tailnet>.ts.net:8446/api/meteo?lat=…&
 ```
 
 - La pluie dans l'heure ne couvre que la France métropolitaine (ailleurs, le bloc l'indique).
-- Pas de prévision radar (« nowcast ») dans la version gratuite de RainViewer : la prévision fine des
-  prochaines minutes vient de Météo-France (pluie dans l'heure) et d'AROME (15 min).
+- **Projection du radar (+10 min → +2 h)** : RainViewer ne fournit plus de prévision radar gratuite
+  depuis le 1er janvier 2026. La page mesure donc le déplacement de la pluie entre l'image radar d'il y a
+  30 min et la dernière (recherche du décalage qui fait le mieux coïncider les deux images, sur ~900 km
+  autour de la position, à deux résolutions), puis décale la dernière image d'autant, toutes les 10 min,
+  en l'estompant avec l'échéance. Elle affiche le résultat (« la pluie se déplace vers le sud-est à
+  environ 10 km/h »). C'est le principe des applis de « nowcasting », en plus simple : la pluie ne se
+  forme ni ne se dissipe dans la projection. Testé à Toulouse : déplacement stable sur 3 demi-heures
+  successives (10 à 14 km/h). Si la mesure est peu fiable, la projection reste immobile et le dit.
+- Une grille de prévision AROME (Open-Meteo, 275 points) a été essayée pour les 2 prochaines heures :
+  elle ne voyait pas une bande de pluie bien présente au radar, d'où le choix de la projection du radar.
+  Piste plus précise pour plus tard : **AROME-PI** de Météo-France (prévision immédiate 1,3 km par 15 min,
+  portail API gratuit avec compte et clé).
 - L'API ne donne que des prévisions publiques : elle est ouverte sur le réseau local (port 8097) pour que la
   page marche à la maison sans Tailscale. Les positions reçues ne sont ni journalisées ni conservées.
 
