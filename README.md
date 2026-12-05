@@ -15,6 +15,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
+| `routines` | Suivi mensuel des routines, un tableau par mois et par utilisateur (SQLite) | `:8098` (réseau local) et `tailscale serve` (HTTPS :8447), sessions HA seulement |
 | `meteo` | Météo très locale : pluie dans l'heure (5 min), AROME 15 min, 10 jours, vigilance, radar | `:8097` (réseau local, prévisions publiques) et `tailscale serve` (HTTPS :8446) |
 | `pepito` | Pépito 🍪 : enregistreur audio du micro (téléphone, PC) → MP3 nommé par date et heure de début | `127.0.0.1:8096`, via `tailscale serve` (HTTPS :8445), sessions HA seulement |
 | `webcam` | go2rtc : webcam USB (Sony CEVCECM) → H.264 encodé par le GPU Intel → caméra Home Assistant | `127.0.0.1:1984` (API, image fixe) et `127.0.0.1:8554` (RTSP), local seulement |
@@ -39,6 +40,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
 | Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito »), un dossier par utilisateur | ✅ |
 | Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
+| Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
@@ -258,7 +260,7 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 | Compte | Rôle | Pages visibles |
 |---|---|---|
 | `Home_hugo` | administrateur (propriétaire) | toutes |
-| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Carte, Maison, Radar, Pépito (ses enregistrements) |
+| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Maison, Radar, Météo, Pépito et Routines (ses propres données) |
 
 - **Créer un compte** : *Paramètres → Personnes → Ajouter une personne*, activer « Autoriser la connexion »,
   laisser **« Administrateur » décoché**. Le mot de passe est choisi par la personne.
@@ -287,6 +289,37 @@ Home Assistant n'est **pas exposé sur Internet** : à l'extérieur, on passe pa
 - **Pour un autre utilisateur** (Flo) : partager seulement la machine `serveurhome` depuis la console
   Tailscale (*Machines → serveurhome → Share*), puis **limiter ses accès au port 443** (Home Assistant) dans
   la politique d'accès Tailscale : sinon elle atteindrait aussi Dockge (:5001, équivalent root) et Fluidd (:8443).
+
+## Routines (suivi mensuel, par utilisateur)
+
+Page **« Routines »** (tous les utilisateurs, chacun ne voit que ses tableaux) : un **tableau par mois**,
+du 1er au dernier jour, avec **une ligne par routine** et **une case par jour**.
+
+- **Créer le mois** (bouton), en reprenant au choix les routines du mois précédent ; naviguer de mois en mois.
+- **Ajouter, renommer, supprimer** une routine ; **cocher** une case (enregistrée tout de suite sur le serveur).
+- Statistiques : **% réussi par routine** (jusqu'à aujourd'hui pour le mois en cours), **total par jour**,
+  réussite globale du mois. Jour courant mis en évidence, week-ends grisés, défilement jusqu'à aujourd'hui.
+
+```
+routines-card.js  →  http://192.168.1.112:8098/api/…  (page en HTTP)  ou  https://…ts.net:8447/api/… (HTTPS)
+                         └ services/routines (Python) → data/routines/routines.db (SQLite)
+```
+
+- **Base SQLite** `data/routines/routines.db` (hors Git, à inclure dans les sauvegardes) : tables `mois`
+  (utilisateur, année, mois), `routine` (nom, ordre) et `coche` (routine, jour). Consultable avec
+  `sqlite3 data/routines/routines.db` sur le serveur.
+- **Accès** : chaque requête porte la session Home Assistant ; l'utilisateur est identifié par HA
+  (WebSocket `auth/current_user`) et toutes les requêtes SQL sont filtrées sur lui. Testé avec deux
+  comptes : l'un ne peut ni lire, ni cocher, ni renommer les routines de l'autre.
+
+```bash
+mkdir -p data/routines && chown 1000:1000 data/routines
+docker compose up -d --build routines
+tailscale serve --bg --https=8447 http://127.0.0.1:8098
+docker compose stop homeassistant
+python3 services/routines/make_dashboard.py homeassistant/.storage   # ressource + page « Routines »
+docker compose start homeassistant
+```
 
 ## Météo (précision « à 5 minutes près »)
 
