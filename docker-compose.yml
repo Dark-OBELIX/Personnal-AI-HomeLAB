@@ -6,6 +6,7 @@
 #   adguardhome    filtrage DNS des publicités et pisteurs, réseau de l'hôte
 #   ollama         modèle local qwen3:4b sur le CPU
 #   postgres       repas, eau, poids, données Garmin
+#   meteo          météo très locale (pluie dans l'heure, AROME, radar), page « Météo »
 #   pepito         enregistreur audio (micro du téléphone ou du PC) → MP3, page « Pépito »
 #   webcam         webcam USB → flux H.264 local pour Home Assistant (go2rtc)
 #   radar          avions autour de la maison ou de l'appareil (adsb.fi), page « Radar » de HA
@@ -165,6 +166,26 @@ services:
     volumes:
       - ./data/pepito:/data/enregistrements           # fichiers MP3 (à inclure dans les sauvegardes)
     mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # ── Météo : pluie dans l'heure (Météo-France), AROME 15 min, 10 jours, vigilance, radar ──
+  # API publique (prévisions seulement) : :8097 sur le réseau local (page HA en HTTP à la maison)
+  # et en HTTPS par tailscale serve (port 8446).
+  meteo:
+    build: ./services/meteo
+    image: meteo:local
+    container_name: meteo
+    restart: unless-stopped
+    ports:
+      - "8097:8097"
+    environment:
+      TZ: ${TZ}
+      METEO_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123
+    mem_limit: 256m
     logging:
       driver: json-file
       options:

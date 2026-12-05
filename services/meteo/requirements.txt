@@ -1,0 +1,2 @@
+httpx>=0.27,<1
+meteofrance-api>=1.3,<2
