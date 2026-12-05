@@ -32,9 +32,11 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
-| Bandeau LED | à reflasher avec `MQTT_URI=mqtt://192.168.1.112:1883` (ancien serveur en `.111`) |
+| Mosquitto (broker MQTT, mot de passe) | ✅ |
+| Bandeau LED : firmware v2 flashé en USB (`led-chambre.local`, 192.168.1.9), connecté à MQTT | ✅ (presets à recréer) |
+| Home Assistant : intégration MQTT et carte `led-strip-card` | à faire dans l'interface |
 | Pare-feu `ufw` | à faire |
-| Mosquitto, AdGuard Home, Ollama, PostgreSQL | à redéployer |
+| AdGuard Home, Ollama, PostgreSQL | à redéployer |
 
 ## Installation du serveur (Debian 13)
 
@@ -256,6 +258,11 @@ Le firmware est dans [`firmware/led_web/`](firmware/led_web/README.md) : configu
 2. **Flasher le bandeau** (voir son README) avec `MQTT_URI=mqtt://192.168.1.112:1883` et les mêmes identifiants.
    L'appareil apparaît tout seul dans l'intégration MQTT : lumière, preset, bouton « Enregistrer comme preset »,
    signal Wi-Fi, adresse IP.
+   Fait le 5 décembre 2026 depuis le laptop (`~/esp/homelab/firmware/led_web`, ESP-IDF 5.2) : le `.env` du
+   firmware y reprend le Wi-Fi de l'ancien `main.c`, le `MQTT_PASSWORD` du serveur et un `OTA_PASSWORD` généré.
+   Si le flash échoue avec « Input/output error » sur `/dev/ttyUSB0` (adaptateur CH340) : débrancher et
+   rebrancher l'ESP32, si possible sur un autre port ou avec un autre câble.
+   Les presets de l'ancienne version ne sont pas repris (à recréer).
 3. **Carte de tableau de bord** `led-strip-card` (couleur, luminosité, presets) :
    - le fichier est déjà dans `homeassistant/www/` (servi sur `/local/`) ; après un `git pull`, redémarrer HA
      si le dossier `www` vient d'être créé ;
