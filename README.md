@@ -631,6 +631,7 @@ Audit du 5 décembre 2026 (tout ce qui a été mis en place depuis l'installatio
 | **Services maison** (radar, Pépito, routines, Yuca…) | chaque requête porte la session HA, vérifiée auprès de HA (WebSocket) ; CORS limité aux adresses de HA ; noms de fichiers et identifiants validés par expressions régulières ; données externes échappées dans les pages (pas d'injection de HTML). |
 | **Conteneurs** | services maison sans privilèges, avec un utilisateur non `root` ; mémoire limitée ; journaux Docker plafonnés (`securite/daemon.json` : 3 × 10 Mo). |
 | **Secrets** | `.env` en `600`, jamais dans Git (historique vérifié : aucun jeton ni mot de passe) ; mot de passe MQTT obligatoire. |
+| **Comptes** | `root` seul (SSH par clé, console en secours). Le compte `superuser` (inutile, mot de passe de 2021) a été supprimé le 5/12/2026. Les dossiers de données des conteneurs (`data/routines`, `data/pepito`, `yuca/data`) appartiennent à l'UID **1000** (utilisateur interne des conteneurs) : un futur compte créé sur l'hôte prendrait cet UID, d'où un choix d'UID ≥ 1001 (`useradd -u 1001 …`). |
 | **Disques** | `smartmontools` (surveillance SMART). Disque dur sain au 5/12/2026 (31 000 h, 0 secteur réalloué). |
 
 ```bash
