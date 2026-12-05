@@ -119,7 +119,7 @@ class RoutinesCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { padding: 14px; max-width: 760px; margin: 0 auto; }
+        ha-card { display: block; padding: 14px; max-width: 1600px; margin: 0 auto; container-type: inline-size; }
         .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 10px; }
         .title { font-size: 21px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
         .nav { display: flex; align-items: center; gap: 6px; }
@@ -136,6 +136,7 @@ class RoutinesCard extends HTMLElement {
         .stat .big { font-size: 18px; font-weight: 600; color: var(--primary-text-color); }
         .wrap { max-height: 70vh; overflow: auto; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 10px; }
         table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
+        .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
         th { position: sticky; top: 0; z-index: 2; background: var(--card-background-color, #fff); font-weight: 600;
              padding: 8px 6px; border-bottom: 2px solid var(--divider-color, #e0e0e0); text-align: center; cursor: pointer; }
         th small { display: block; font-weight: 400; font-size: 11px; color: var(--secondary-text-color); }
@@ -172,6 +173,34 @@ class RoutinesCard extends HTMLElement {
         form .btns { display: flex; gap: 8px; flex-wrap: wrap; }
         label.copy { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 14px; }
         .hint { font-size: 12px; color: var(--secondary-text-color); }
+
+        /* Tablette et PC : plus d'air, colonnes qui se partagent la largeur */
+        @container (min-width: 720px) {
+          .body, .head { padding: 0 8px; }
+          .title { font-size: 24px; }
+          .nav b { min-width: 170px; font-size: 18px; }
+          table { font-size: 15px; }
+          th { padding: 12px 10px; font-size: 15px; }
+          th small { font-size: 12px; }
+          td { padding: 7px 10px; }
+          th.day, td.day { padding: 8px 14px; min-width: 90px; }
+          .chk { width: 36px; height: 36px; font-size: 18px; }
+          .qty input { width: 80px; padding: 7px 8px; }
+          .chip { font-size: 13px; padding: 4px 10px; }
+          .sess select { max-width: 140px; padding: 4px 6px; }
+          .stats { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+          .stat { padding: 10px 14px; font-size: 13px; }
+          .stat .big { font-size: 20px; }
+          form { padding: 16px; }
+          form .row { grid-template-columns: 1fr 1fr; }
+        }
+        /* Grand écran : statistiques à gauche, tableau à droite sur toute la hauteur */
+        @container (min-width: 1050px) {
+          .layout { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
+          .stats { grid-template-columns: 1fr; margin-bottom: 0; position: sticky; top: 0; }
+          .wrap { max-height: calc(100vh - 230px); min-height: 420px; }
+          form { max-width: 720px; }
+        }
       </style>
       <ha-card>
         <div class="head">
@@ -288,8 +317,8 @@ class RoutinesCard extends HTMLElement {
     }).join("");
     this._el.body.innerHTML = `
       ${this._form ? this._formHtml() : ""}
-      ${d.routines.length ? `<div class="stats">${this._stats(d, elapsed)}</div>
-        <div class="wrap"><table>${head}${rows}</table></div>` :
+      ${d.routines.length ? `<div class="layout"><div class="stats">${this._stats(d, elapsed)}</div>
+        <div class="wrap"><table>${head}${rows}</table></div></div>` :
         `<div class="empty"><p>Ajoute ta première routine : une case à cocher (Lecture), une quantité (Hydratation en L)
           ou des séances avec presets (Sport : CrossFit, Rugby, RPM).</p></div>`}
       <div class="bar"><button class="primary" data-act="add">＋ Nouvelle routine</button>

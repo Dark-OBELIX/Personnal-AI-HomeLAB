@@ -293,7 +293,9 @@ Home Assistant n'est **pas exposé sur Internet** : à l'extérieur, on passe pa
 ## Routines (suivi mensuel, par utilisateur)
 
 Page **« Routines »** (tous les utilisateurs, chacun ne voit que ses tableaux) : un **tableau par mois**,
-en **vue portrait** (pensée pour le téléphone) : **une ligne par jour**, **une colonne par routine**.
+en **vue portrait** : **une ligne par jour**, **une colonne par routine**. Mise en page adaptée à la largeur
+de la carte (container queries) : téléphone compact ; à partir de 720 px, plus d'espace et de plus grandes
+cases ; à partir de 1 050 px (PC), statistiques dans une colonne à gauche et tableau sur toute la hauteur.
 
 | Type de routine | Exemple | Saisie du jour | Statistiques du mois |
 |---|---|---|---|
