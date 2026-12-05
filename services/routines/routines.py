@@ -1,21 +1,28 @@
 """Routines : suivi mensuel des routines, propre à chaque utilisateur Home Assistant.
 
-Chaque utilisateur crée un « mois » (du 1er au dernier jour) : un tableau avec une ligne par routine
-et une case par jour. Les données sont dans une base SQLite (data/routines/routines.db).
+Chaque utilisateur crée un « mois » (du 1er au dernier jour). Chaque routine a un type :
+  case      oui / non par jour                         (Lecture, Méditation…)
+  quantite  un nombre par jour, avec unité et objectif  (Hydratation : 1,5 L, objectif 2 L)
+  seances   une ou plusieurs séances par jour, choisies dans des presets
+            (Sport : CrossFit, Rugby, RPM…)
+Les données sont dans une base SQLite (data/routines/routines.db).
 
 Le service identifie l'utilisateur par sa session Home Assistant (jeton → WebSocket
 « auth/current_user ») : chacun ne voit et ne modifie que ses propres mois.
 
 API (port ROUTINES_PORT, 8098 ; réseau local et HTTPS via tailscale serve, port 8447) :
-  GET    /api/mois                              mes mois (plus récents d'abord)
-  POST   /api/mois                {annee, mois, copier: true}   crée le mois (reprend les routines du
-                                                                 mois précédent si copier)
-  GET    /api/mois/<id>                         le tableau : routines et cases cochées
+  GET    /api/mois                                   mes mois (plus récents d'abord)
+  POST   /api/mois                 {annee, mois, copier}
+  GET    /api/mois/<id>                              le tableau
   DELETE /api/mois/<id>
-  POST   /api/mois/<id>/routines  {nom}         ajoute une routine
-  PATCH  /api/routines/<id>       {nom?, ordre?}
+  POST   /api/mois/<id>/routines   {nom, type, unite?, objectif?, presets?}
+  PATCH  /api/routines/<id>        {nom?, ordre?, type?, unite?, objectif?, presets?}
+                                   (changer de type efface les saisies de la routine pour ce mois)
   DELETE /api/routines/<id>
-  PUT    /api/routines/<id>/jours/<jour>  {fait: true|false}
+  PUT    /api/routines/<id>/jours/<jour>
+           case     {fait: true|false}
+           quantite {valeur: 1.5 | null}
+           seances  {seances: ["CrossFit", "RPM"]}      (liste complète du jour)
   GET    /api/sante
 """
 
@@ -48,6 +55,8 @@ HA_WS = HA_URL.replace("http://", "ws://", 1).replace("https://", "wss://", 1) +
 ORIGINS = tuple(o.strip() for o in os.getenv("ROUTINES_CORS_ORIGINS", "").split(",") if o.strip())
 USER_ID_RE = re.compile(r"^[0-9a-f]{16,64}$")
 MAX_NAME = 80
+TYPES = ("case", "quantite", "seances")
+MAX_SESSIONS_PER_DAY = 10
 
 SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -65,11 +74,15 @@ CREATE TABLE IF NOT EXISTS routine (
     nom     TEXT    NOT NULL,
     ordre   INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS coche (
+-- Une ligne par saisie : case cochée (valeur 1), quantité du jour (valeur), ou séance (libelle)
+CREATE TABLE IF NOT EXISTS entree (
+    id         INTEGER PRIMARY KEY,
     routine_id INTEGER NOT NULL REFERENCES routine(id) ON DELETE CASCADE,
     jour       INTEGER NOT NULL CHECK (jour BETWEEN 1 AND 31),
-    PRIMARY KEY (routine_id, jour)
+    valeur     REAL,
+    libelle    TEXT
 );
+CREATE INDEX IF NOT EXISTS entree_routine_jour ON entree(routine_id, jour);
 CREATE TABLE IF NOT EXISTS utilisateur (
     id  TEXT PRIMARY KEY,
     nom TEXT
@@ -82,6 +95,20 @@ def db() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     return con
+
+
+def migrate(con: sqlite3.Connection) -> None:
+    """Met à jour une base créée par la première version (routines oui/non seulement)."""
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(routine)")}
+    for col, ddl in (("type", "TEXT NOT NULL DEFAULT 'case'"), ("unite", "TEXT"),
+                     ("objectif", "REAL"), ("presets", "TEXT NOT NULL DEFAULT '[]'")):
+        if col not in cols:
+            con.execute(f"ALTER TABLE routine ADD COLUMN {col} {ddl}")
+            log.info("Migration : colonne routine.%s ajoutée", col)
+    if con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='coche'").fetchone():
+        n = con.execute("INSERT INTO entree(routine_id, jour, valeur) SELECT routine_id, jour, 1 FROM coche").rowcount
+        con.execute("DROP TABLE coche")
+        log.info("Migration : %d case(s) cochée(s) reprise(s), ancienne table « coche » supprimée", n)
 
 
 # ── Utilisateur Home Assistant de la session ─────────────────────────────────
@@ -135,7 +162,7 @@ class Users:
         return user
 
 
-# ── Accès aux données (toujours filtré par utilisateur) ──────────────────────
+# ── Validation ───────────────────────────────────────────────────────────────
 
 class NotFound(Exception):
     pass
@@ -145,12 +172,39 @@ class BadRequest(Exception):
     pass
 
 
-def clean_name(value) -> str:
+def clean_name(value, what: str = "nom") -> str:
     name = str(value or "").strip()
     if not name:
-        raise BadRequest("nom vide")
+        raise BadRequest(f"{what} vide")
     return name[:MAX_NAME]
 
+
+def clean_presets(value) -> list[str]:
+    if isinstance(value, str):
+        value = value.split(",")
+    if not isinstance(value, list):
+        raise BadRequest("presets : liste attendue")
+    out = []
+    for v in value:
+        v = str(v or "").strip()[:40]
+        if v and v not in out:
+            out.append(v)
+    return out[:20]
+
+
+def clean_number(value, what: str) -> float | None:
+    if value in (None, ""):
+        return None
+    try:
+        n = float(str(value).replace(",", "."))
+    except ValueError:
+        raise BadRequest(f"{what} : nombre attendu")
+    if not (0 <= n <= 100000):
+        raise BadRequest(f"{what} hors limites")
+    return round(n, 3)
+
+
+# ── Accès aux données (toujours filtré par utilisateur) ──────────────────────
 
 def my_month(con, user: User, mois_id: int) -> sqlite3.Row:
     row = con.execute("SELECT * FROM mois WHERE id = ? AND utilisateur = ?", (mois_id, user.id)).fetchone()
@@ -170,24 +224,35 @@ def my_routine(con, user: User, routine_id: int) -> sqlite3.Row:
 def list_months(con, user: User) -> list[dict]:
     rows = con.execute("""
         SELECT m.id, m.annee, m.mois,
-               (SELECT COUNT(*) FROM routine r WHERE r.mois_id = m.id) AS routines,
-               (SELECT COUNT(*) FROM coche c JOIN routine r ON r.id = c.routine_id WHERE r.mois_id = m.id) AS coches
+               (SELECT COUNT(*) FROM routine r WHERE r.mois_id = m.id) AS routines
         FROM mois m WHERE m.utilisateur = ? ORDER BY m.annee DESC, m.mois DESC""", (user.id,)).fetchall()
     return [{**dict(r), "jours": calendar.monthrange(r["annee"], r["mois"])[1]} for r in rows]
 
 
+def routine_dict(r: sqlite3.Row, entries: list[sqlite3.Row]) -> dict:
+    days: dict[str, object] = {}
+    for e in entries:
+        key = str(e["jour"])
+        if r["type"] == "case":
+            days[key] = True
+        elif r["type"] == "quantite":
+            days[key] = e["valeur"]
+        else:
+            days.setdefault(key, []).append(e["libelle"])
+    return {"id": r["id"], "nom": r["nom"], "ordre": r["ordre"], "type": r["type"], "unite": r["unite"],
+            "objectif": r["objectif"], "presets": json.loads(r["presets"] or "[]"), "jours": days}
+
+
 def month_detail(con, user: User, mois_id: int) -> dict:
     m = my_month(con, user, mois_id)
-    routines = con.execute("SELECT id, nom, ordre FROM routine WHERE mois_id = ? ORDER BY ordre, id",
-                           (mois_id,)).fetchall()
-    done: dict[int, list[int]] = {}
-    for c in con.execute("SELECT c.routine_id, c.jour FROM coche c JOIN routine r ON r.id = c.routine_id "
-                         "WHERE r.mois_id = ? ORDER BY c.jour", (mois_id,)):
-        done.setdefault(c["routine_id"], []).append(c["jour"])
+    routines = con.execute("SELECT * FROM routine WHERE mois_id = ? ORDER BY ordre, id", (mois_id,)).fetchall()
+    entries: dict[int, list] = {}
+    for e in con.execute("SELECT e.* FROM entree e JOIN routine r ON r.id = e.routine_id "
+                         "WHERE r.mois_id = ? ORDER BY e.jour, e.id", (mois_id,)):
+        entries.setdefault(e["routine_id"], []).append(e)
     return {"id": m["id"], "annee": m["annee"], "mois": m["mois"],
             "jours": calendar.monthrange(m["annee"], m["mois"])[1],
-            "routines": [{"id": r["id"], "nom": r["nom"], "ordre": r["ordre"], "faits": done.get(r["id"], [])}
-                         for r in routines]}
+            "routines": [routine_dict(r, entries.get(r["id"], [])) for r in routines]}
 
 
 def create_month(con, user: User, body: dict) -> dict:
@@ -206,8 +271,9 @@ def create_month(con, user: User, body: dict) -> dict:
     if body.get("copier", True):
         prev = con.execute("SELECT id FROM mois WHERE utilisateur = ? AND (annee * 12 + mois) < ? "
                            "ORDER BY annee DESC, mois DESC LIMIT 1", (user.id, annee * 12 + mois)).fetchone()
-        if prev:
-            con.execute("INSERT INTO routine(mois_id, nom, ordre) SELECT ?, nom, ordre FROM routine "
+        if prev:   # reprend les routines et leurs réglages (type, unité, objectif, presets), sans les saisies
+            con.execute("INSERT INTO routine(mois_id, nom, ordre, type, unite, objectif, presets) "
+                        "SELECT ?, nom, ordre, type, unite, objectif, presets FROM routine "
                         "WHERE mois_id = ? ORDER BY ordre, id", (new_id, prev["id"]))
     return month_detail(con, user, new_id)
 
@@ -215,17 +281,47 @@ def create_month(con, user: User, body: dict) -> dict:
 def add_routine(con, user: User, mois_id: int, body: dict) -> dict:
     my_month(con, user, mois_id)
     nom = clean_name(body.get("nom"))
+    typ = body.get("type") or "case"
+    if typ not in TYPES:
+        raise BadRequest("type inconnu (case, quantite, seances)")
+    unite = (str(body.get("unite") or "").strip()[:10] or ("L" if typ == "quantite" else None)) if typ == "quantite" else None
+    objectif = clean_number(body.get("objectif"), "objectif") if typ != "case" else None
+    presets = clean_presets(body.get("presets") or []) if typ == "seances" else []
+    if typ == "seances" and not presets:
+        raise BadRequest("ajoute au moins un preset (ex. CrossFit, Rugby, RPM)")
     nxt = con.execute("SELECT COALESCE(MAX(ordre), 0) + 1 FROM routine WHERE mois_id = ?", (mois_id,)).fetchone()[0]
-    con.execute("INSERT INTO routine(mois_id, nom, ordre) VALUES (?, ?, ?)", (mois_id, nom, nxt))
+    con.execute("INSERT INTO routine(mois_id, nom, ordre, type, unite, objectif, presets) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (mois_id, nom, nxt, typ, unite, objectif, json.dumps(presets, ensure_ascii=False)))
     return month_detail(con, user, mois_id)
 
 
 def edit_routine(con, user: User, routine_id: int, body: dict) -> dict:
     r = my_routine(con, user, routine_id)
+    new_type = body.get("type")
+    if new_type and new_type != r["type"]:
+        if new_type not in TYPES:
+            raise BadRequest("type inconnu (case, quantite, seances)")
+        presets = clean_presets(body.get("presets") or []) if new_type == "seances" else []
+        if new_type == "seances" and not presets:
+            raise BadRequest("ajoute au moins un preset (ex. CrossFit, Rugby, RPM)")
+        con.execute("DELETE FROM entree WHERE routine_id = ?", (routine_id,))   # saisies incompatibles
+        con.execute("UPDATE routine SET type = ?, unite = ?, objectif = NULL, presets = ? WHERE id = ?",
+                    (new_type, "L" if new_type == "quantite" else None,
+                     json.dumps(presets, ensure_ascii=False), routine_id))
+        r = my_routine(con, user, routine_id)
     if "nom" in body:
         con.execute("UPDATE routine SET nom = ? WHERE id = ?", (clean_name(body["nom"]), routine_id))
     if "ordre" in body:
         con.execute("UPDATE routine SET ordre = ? WHERE id = ?", (int(body["ordre"]), routine_id))
+    if "unite" in body and r["type"] == "quantite":
+        con.execute("UPDATE routine SET unite = ? WHERE id = ?", (str(body["unite"] or "").strip()[:10], routine_id))
+    if "objectif" in body and r["type"] != "case":
+        con.execute("UPDATE routine SET objectif = ? WHERE id = ?", (clean_number(body["objectif"], "objectif"), routine_id))
+    if "presets" in body and r["type"] == "seances":
+        presets = clean_presets(body["presets"])
+        if not presets:
+            raise BadRequest("au moins un preset")
+        con.execute("UPDATE routine SET presets = ? WHERE id = ?", (json.dumps(presets, ensure_ascii=False), routine_id))
     return month_detail(con, user, r["mois_id"])
 
 
@@ -239,22 +335,38 @@ def set_day(con, user: User, routine_id: int, jour: int, body: dict) -> dict:
     r = my_routine(con, user, routine_id)
     if not 1 <= jour <= calendar.monthrange(r["annee"], r["mois"])[1]:
         raise BadRequest("jour hors du mois")
-    if body.get("fait"):
-        con.execute("INSERT OR IGNORE INTO coche(routine_id, jour) VALUES (?, ?)", (routine_id, jour))
+    con.execute("DELETE FROM entree WHERE routine_id = ? AND jour = ?", (routine_id, jour))
+    if r["type"] == "case":
+        if body.get("fait"):
+            con.execute("INSERT INTO entree(routine_id, jour, valeur) VALUES (?, ?, 1)", (routine_id, jour))
+        value = bool(body.get("fait"))
+    elif r["type"] == "quantite":
+        value = clean_number(body.get("valeur"), "valeur")
+        if value:
+            con.execute("INSERT INTO entree(routine_id, jour, valeur) VALUES (?, ?, ?)", (routine_id, jour, value))
     else:
-        con.execute("DELETE FROM coche WHERE routine_id = ? AND jour = ?", (routine_id, jour))
-    return {"routine": routine_id, "jour": jour, "fait": bool(body.get("fait"))}
+        sessions = body.get("seances") or []
+        if not isinstance(sessions, list) or len(sessions) > MAX_SESSIONS_PER_DAY:
+            raise BadRequest(f"seances : liste de {MAX_SESSIONS_PER_DAY} séances au plus")
+        value = [clean_name(s, "séance")[:40] for s in sessions]
+        con.executemany("INSERT INTO entree(routine_id, jour, libelle) VALUES (?, ?, ?)",
+                        [(routine_id, jour, s) for s in value])
+    return {"routine": routine_id, "jour": jour, "valeur": value}
 
 
 # ── HTTP ─────────────────────────────────────────────────────────────────────
+
+def delete_month(con, user: User, mois_id: int) -> dict:
+    my_month(con, user, mois_id)
+    con.execute("DELETE FROM mois WHERE id = ?", (mois_id,))
+    return {"supprime": mois_id}
+
 
 ROUTES = [
     ("GET", re.compile(r"^/api/mois$"), lambda con, u, m, b: {"mois": list_months(con, u), "utilisateur": u.name}),
     ("POST", re.compile(r"^/api/mois$"), lambda con, u, m, b: create_month(con, u, b)),
     ("GET", re.compile(r"^/api/mois/(\d+)$"), lambda con, u, m, b: month_detail(con, u, int(m[1]))),
-    ("DELETE", re.compile(r"^/api/mois/(\d+)$"),
-     lambda con, u, m, b: (my_month(con, u, int(m[1])),
-                           con.execute("DELETE FROM mois WHERE id = ?", (int(m[1]),)), {"supprime": int(m[1])})[-1]),
+    ("DELETE", re.compile(r"^/api/mois/(\d+)$"), lambda con, u, m, b: delete_month(con, u, int(m[1]))),
     ("POST", re.compile(r"^/api/mois/(\d+)/routines$"), lambda con, u, m, b: add_routine(con, u, int(m[1]), b)),
     ("PATCH", re.compile(r"^/api/routines/(\d+)$"), lambda con, u, m, b: edit_routine(con, u, int(m[1]), b)),
     ("DELETE", re.compile(r"^/api/routines/(\d+)$"), lambda con, u, m, b: delete_routine(con, u, int(m[1]))),
@@ -270,24 +382,25 @@ def make_handler(users: Users):
         def log_message(self, *args) -> None:
             pass
 
+        def _cors(self) -> None:
+            origin = self.headers.get("Origin", "")
+            if origin and origin in ORIGINS:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
         def _json(self, code: int, payload) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
-            origin = self.headers.get("Origin", "")
-            if origin and origin in ORIGINS:
-                self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Vary", "Origin")
+            self._cors()
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
         def do_OPTIONS(self) -> None:
             self.send_response(204)
-            origin = self.headers.get("Origin", "")
-            if origin and origin in ORIGINS:
-                self.send_header("Access-Control-Allow-Origin", origin)
+            self._cors()
             self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
             self.send_header("Access-Control-Max-Age", "3600")
@@ -332,8 +445,9 @@ def make_handler(users: Users):
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with closing(db()) as con:
+    with closing(db()) as con, con:
         con.executescript(SCHEMA)
+        migrate(con)
     server = ThreadingHTTPServer(("0.0.0.0", PORT), make_handler(Users()))
     server.daemon_threads = True
     log.info("Routines sur le port %d, base %s, origines : %s", PORT, DB_PATH, ", ".join(ORIGINS) or "aucune")

@@ -1,19 +1,25 @@
 /*
  * routines-card — suivi mensuel des routines, propre à chaque utilisateur Home Assistant.
- * Un tableau par mois : une ligne par routine, une case par jour. Données : service « routines »
- * (SQLite sur le serveur), accès avec la session Home Assistant.
+ * Vue portrait : une ligne par jour, une colonne par routine. Trois types de routines :
+ *   case      ✓ oui / non                      (Lecture, Méditation…)
+ *   quantite  nombre avec unité et objectif     (Hydratation : 1,5 L, objectif 2 L)
+ *   seances   une ou plusieurs séances par jour, choisies dans des presets (Sport : CrossFit, Rugby…)
+ * Données : service « routines » (SQLite sur le serveur), accès avec la session Home Assistant.
  *
  *   type: custom:routines-card
  *   api: …/api     # par défaut : https://<hôte>:8447/api en HTTPS, http://<hôte>:8098/api en HTTP
  */
 
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-const DAYS = ["D", "L", "M", "M", "J", "V", "S"];
+const WD = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const TYPE_LABEL = { case: "Case à cocher", quantite: "Quantité", seances: "Séances (presets)" };
+const TYPE_ICON = { case: "✓", quantite: "💧", seances: "🏋️" };
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const num = (v, n = 2) => (v == null ? "" : String(Math.round(v * 10 ** n) / 10 ** n).replace(".", ","));
 
 class RoutinesCard extends HTMLElement {
   constructor() {
@@ -25,6 +31,8 @@ class RoutinesCard extends HTMLElement {
     this._months = [];
     this._detail = null;
     this._msg = "";
+    this._form = null;          // null, {mode: "add"} ou {mode: "edit", id}
+    this._scrolled = "";
   }
 
   setConfig(config) {
@@ -40,7 +48,7 @@ class RoutinesCard extends HTMLElement {
     if (first) this._refresh();
   }
 
-  getCardSize() { return 10; }
+  getCardSize() { return 12; }
 
   // ── API ──────────────────────────────────────────────────────────────────
 
@@ -79,6 +87,7 @@ class RoutinesCard extends HTMLElement {
     const t = this._y * 12 + (this._m - 1) + delta;
     this._y = Math.floor(t / 12);
     this._m = (t % 12) + 1;
+    this._form = null;
     this._refresh();
   }
 
@@ -87,49 +96,82 @@ class RoutinesCard extends HTMLElement {
     this._paint();
   }
 
+  _routine(id) { return this._detail?.routines.find((r) => String(r.id) === String(id)); }
+
+  // Enregistre la valeur d'un jour (affichage immédiat, annulé si l'envoi échoue)
+  async _save(r, day, body, local) {
+    const before = r.jours[day];
+    if (local === undefined || local === null || local === false || (Array.isArray(local) && !local.length)) delete r.jours[day];
+    else r.jours[day] = local;
+    this._paint();
+    try {
+      await this._api("PUT", `/routines/${r.id}/jours/${day}`, body);
+    } catch (e) {
+      if (before === undefined) delete r.jours[day]; else r.jours[day] = before;
+      this._msg = `Erreur : ${e.message}`;
+      this._paint();
+    }
+  }
+
   // ── Rendu ────────────────────────────────────────────────────────────────
 
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { padding: 16px; max-width: 1400px; margin: 0 auto; }
-        .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 12px; }
-        .title { font-size: 22px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+        ha-card { padding: 14px; max-width: 760px; margin: 0 auto; }
+        .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 10px; }
+        .title { font-size: 21px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
         .nav { display: flex; align-items: center; gap: 6px; }
-        .nav b { min-width: 150px; text-align: center; font-size: 17px; }
+        .nav b { min-width: 130px; text-align: center; font-size: 16px; }
         button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: var(--secondary-background-color, #eee); font-size: 14px; }
         button.primary { background: var(--primary-color, #03a9f4); color: #fff; }
-        button.icon { padding: 2px 6px; background: none; opacity: .55; }
-        button.icon:hover { opacity: 1; }
+        button.danger { color: var(--error-color, #db4437); }
         .msg { color: var(--error-color, #db4437); margin: 6px 0; }
-        .empty { text-align: center; padding: 30px 10px; color: var(--secondary-text-color); }
+        .empty { text-align: center; padding: 26px 10px; color: var(--secondary-text-color); }
         .empty p { margin: 0 0 14px; }
-        .wrap { overflow-x: auto; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 10px; }
-        table { border-collapse: separate; border-spacing: 0; font-size: 13px; }
-        th, td { border-bottom: 1px solid var(--divider-color, #e0e0e0); padding: 0; text-align: center; }
-        th { font-weight: 500; color: var(--secondary-text-color); padding: 4px 0; background: var(--card-background-color, #fff); }
-        th.d, td.c { min-width: 30px; width: 30px; }
-        th.d small { display: block; font-size: 10px; }
-        th.we, td.we { background: rgba(127,127,127,.06); }
-        th.today { color: var(--primary-color, #03a9f4); font-weight: 700; }
-        td.today { background: rgba(3,169,244,.10); }
-        .name { position: sticky; left: 0; z-index: 1; background: var(--card-background-color, #fff); text-align: left;
-                min-width: 170px; max-width: 240px; padding: 6px 8px; border-right: 1px solid var(--divider-color, #e0e0e0); }
-        .name .row { display: flex; align-items: center; gap: 2px; }
-        .name span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        td.c button { width: 26px; height: 26px; padding: 0; margin: 2px; display: grid; place-items: center; border-radius: 6px;
-                      background: transparent; border: 1px solid var(--divider-color, #ccc); font-size: 15px; }
-        td.c button.on { background: #43a047; border-color: #43a047; color: #fff; }
-        td.c.future button { opacity: .35; }
-        td.pct, th.pct { min-width: 54px; padding: 0 8px; font-weight: 600; position: sticky; right: 0; background: var(--card-background-color, #fff);
-                         border-left: 1px solid var(--divider-color, #e0e0e0); }
-        tr.total td { color: var(--secondary-text-color); font-size: 12px; padding: 4px 0; border-bottom: 0; }
-        .add { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-        .add input { flex: 1; min-width: 180px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color, #ccc);
+        .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin-bottom: 12px; }
+        .stat { background: var(--secondary-background-color, #f3f3f3); border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--secondary-text-color); }
+        .stat b { display: block; font-size: 15px; color: var(--primary-text-color); margin-bottom: 2px; }
+        .stat .big { font-size: 18px; font-weight: 600; color: var(--primary-text-color); }
+        .wrap { max-height: 70vh; overflow: auto; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 10px; }
+        table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
+        th { position: sticky; top: 0; z-index: 2; background: var(--card-background-color, #fff); font-weight: 600;
+             padding: 8px 6px; border-bottom: 2px solid var(--divider-color, #e0e0e0); text-align: center; cursor: pointer; }
+        th small { display: block; font-weight: 400; font-size: 11px; color: var(--secondary-text-color); }
+        th.day, td.day { position: sticky; left: 0; z-index: 1; background: var(--card-background-color, #fff); text-align: left;
+                         white-space: nowrap; padding: 6px 8px; width: 1%; cursor: default; }
+        th.day { z-index: 3; }
+        td { border-bottom: 1px solid var(--divider-color, #e0e0e0); padding: 4px 6px; text-align: center; vertical-align: middle; }
+        tr.we td { background: rgba(127,127,127,.05); }
+        tr.we td.day { background: color-mix(in srgb, var(--card-background-color, #fff) 94%, #808080); }
+        tr.today td { background: rgba(3,169,244,.10); }
+        tr.today td.day { font-weight: 700; color: var(--primary-color, #03a9f4); background: color-mix(in srgb, var(--card-background-color, #fff) 88%, #03a9f4); }
+        tr.future td:not(.day) { opacity: .55; }
+        .chk { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border-radius: 8px;
+               border: 1px solid var(--divider-color, #ccc); background: transparent; font-size: 16px; }
+        .chk.on { background: #43a047; border-color: #43a047; color: #fff; }
+        .qty { display: inline-flex; align-items: center; gap: 4px; }
+        .qty input { width: 58px; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--divider-color, #ccc); text-align: right;
                      background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; }
-        .foot { display: flex; justify-content: space-between; margin-top: 12px; color: var(--secondary-text-color); font-size: 12px; flex-wrap: wrap; gap: 8px; }
+        .qty input.ok { border-color: #43a047; background: rgba(67,160,71,.12); }
+        .qty small { color: var(--secondary-text-color); }
+        .qty button { padding: 4px 8px; font-size: 13px; }
+        .sess { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; }
+        .chip { padding: 3px 8px; border-radius: 999px; background: #5e35b1; color: #fff; font-size: 12px; }
+        .chip::after { content: " ✕"; opacity: .7; }
+        .sess select { padding: 3px 4px; border-radius: 8px; border: 1px dashed var(--divider-color, #bbb); background: transparent;
+                       color: var(--primary-text-color); font: inherit; font-size: 13px; max-width: 110px; }
+        .bar { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; justify-content: space-between; }
+        form { background: var(--secondary-background-color, #f3f3f3); border-radius: 12px; padding: 12px; margin-bottom: 12px; display: grid; gap: 8px; }
+        form h3 { margin: 0; font-size: 16px; }
+        form label { display: grid; gap: 4px; font-size: 13px; color: var(--secondary-text-color); }
+        form input, form select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color, #ccc);
+                                  background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; }
+        form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        form .btns { display: flex; gap: 8px; flex-wrap: wrap; }
         label.copy { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 14px; }
+        .hint { font-size: 12px; color: var(--secondary-text-color); }
       </style>
       <ha-card>
         <div class="head">
@@ -144,10 +186,75 @@ class RoutinesCard extends HTMLElement {
     this._el = { who: $(".who"), month: $(".month"), msg: $(".msg"), body: $(".body") };
     $(".prev").onclick = () => this._go(-1);
     $(".next").onclick = () => this._go(1);
-    $(".today-btn").onclick = () => { const n = new Date(); this._y = n.getFullYear(); this._m = n.getMonth() + 1; this._refresh(); };
+    $(".today-btn").onclick = () => { const n = new Date(); this._y = n.getFullYear(); this._m = n.getMonth() + 1; this._scrolled = ""; this._form = null; this._refresh(); };
     this._el.body.addEventListener("click", (e) => this._onClick(e));
-    this._el.body.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".add input")) this._addRoutine(); });
+    this._el.body.addEventListener("change", (e) => this._onChange(e));
+    this._el.body.addEventListener("submit", (e) => { e.preventDefault(); this._submitForm(); });
     this._paint();
+  }
+
+  _stats(d, elapsed) {
+    return d.routines.map((r) => {
+      const entries = Object.entries(r.jours).filter(([j]) => Number(j) <= (elapsed || d.jours));
+      let main = "", sub = "";
+      if (r.type === "case") {
+        main = `${entries.length} / ${elapsed || d.jours} jours`;
+        sub = elapsed ? `${Math.round((entries.length / elapsed) * 100)} %` : "";
+      } else if (r.type === "quantite") {
+        const total = entries.reduce((s, [, v]) => s + (v || 0), 0);
+        const u = r.unite || "";
+        main = `${num(total, 1)} ${u} au total`;
+        const avg = elapsed ? total / elapsed : 0;
+        const hit = r.objectif ? entries.filter(([, v]) => v >= r.objectif).length : null;
+        sub = `moy. ${num(avg, 2)} ${u}/jour` + (hit != null ? ` · objectif ${num(r.objectif)} ${u} : ${hit}/${elapsed || d.jours} j` : "");
+      } else {
+        const all = entries.flatMap(([, v]) => v);
+        const by = {};
+        all.forEach((s) => (by[s] = (by[s] || 0) + 1));
+        main = `${all.length} séance${all.length > 1 ? "s" : ""} · ${entries.length} jour${entries.length > 1 ? "s" : ""}`;
+        sub = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} ${n}`).join(" · ");
+      }
+      return `<div class="stat"><b>${TYPE_ICON[r.type]} ${esc(r.nom)}</b><span class="big">${main}</span><br>${sub}</div>`;
+    }).join("");
+  }
+
+  _cell(r, j) {
+    const v = r.jours[j];
+    if (r.type === "case") {
+      return `<button class="chk ${v ? "on" : ""}" data-act="tick" data-rid="${r.id}" data-day="${j}" aria-pressed="${Boolean(v)}"
+        aria-label="${esc(r.nom)} le ${j}">${v ? "✓" : ""}</button>`;
+    }
+    if (r.type === "quantite") {
+      const ok = r.objectif && v >= r.objectif;
+      return `<span class="qty"><input type="number" inputmode="decimal" min="0" step="0.25" value="${v ?? ""}" placeholder="—"
+        class="${ok ? "ok" : ""}" data-rid="${r.id}" data-day="${j}" aria-label="${esc(r.nom)} le ${j}">
+        <small>${esc(r.unite || "")}</small><button data-act="inc" data-rid="${r.id}" data-day="${j}" title="Ajouter 0,25">+</button></span>`;
+    }
+    const list = Array.isArray(v) ? v : [];
+    return `<div class="sess">${list.map((s, i) => `<button class="chip" data-act="rmsess" data-rid="${r.id}" data-day="${j}" data-i="${i}"
+        title="Retirer ${esc(s)}">${esc(s)}</button>`).join("")}
+      <select data-act="addsess" data-rid="${r.id}" data-day="${j}" aria-label="Ajouter une séance le ${j}">
+        <option value="">＋ séance</option>${r.presets.map((p) => `<option>${esc(p)}</option>`).join("")}</select></div>`;
+  }
+
+  _formHtml() {
+    const f = this._form;
+    const r = f.mode === "edit" ? this._routine(f.id) : null;
+    const type = f.type || (r ? r.type : "case");
+    return `<form>
+      <h3>${r ? `Modifier « ${esc(r.nom)} »` : "Nouvelle routine"}</h3>
+      <label>Nom<input name="nom" value="${esc(r ? r.nom : "")}" maxlength="80" required placeholder="ex. Sport, Hydratation, Lecture"></label>
+      <label>Type<select name="type">
+        ${Object.entries(TYPE_LABEL).map(([k, l]) => `<option value="${k}" ${k === type ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      ${r && type !== r.type ? `<div class="hint" style="color:var(--error-color,#db4437)">⚠️ Changer de type efface les saisies de cette routine pour ce mois.</div>` : ""}
+      ${type === "quantite" ? `<div class="row"><label>Unité<input name="unite" value="${esc(r && r.type === "quantite" ? r.unite || "" : "L")}" maxlength="10"></label>
+        <label>Objectif par jour<input name="objectif" type="number" step="0.25" min="0" value="${r?.objectif ?? ""}" placeholder="ex. 2"></label></div>` : ""}
+      ${type === "seances" ? `<label>Presets (séparés par des virgules)<input name="presets" value="${esc(r && r.type === "seances" ? r.presets.join(", ") : "")}"
+        placeholder="CrossFit, Rugby, RPM"></label>` : ""}
+      <div class="btns"><button class="primary" data-act="save">${r ? "Enregistrer" : "Ajouter"}</button>
+        <button data-act="cancel">Annuler</button>
+        ${r ? `<button class="danger" data-act="delroutine">Supprimer la routine</button>` : ""}</div>
+    </form>`;
   }
 
   _paint() {
@@ -171,48 +278,79 @@ class RoutinesCard extends HTMLElement {
     const elapsed = isCurrent ? today : isPast ? d.jours : 0;
     const days = Array.from({ length: d.jours }, (_, i) => i + 1);
     const wd = (j) => new Date(d.annee, d.mois - 1, j).getDay();
-    const cls = (j) => [wd(j) === 0 || wd(j) === 6 ? "we" : "", j === today ? "today" : "", isCurrent && j > today ? "future" : ""].join(" ");
-    const head = `<tr><th class="name">Routine</th>${days.map((j) => `<th class="d ${cls(j)}">${j}<small>${DAYS[wd(j)]}</small></th>`).join("")}<th class="pct">%</th></tr>`;
-    const rows = d.routines.map((r) => {
-      const set = new Set(r.faits);
-      const doneElapsed = r.faits.filter((j) => j <= (elapsed || d.jours)).length;
-      const pct = elapsed ? Math.round((doneElapsed / elapsed) * 100) : null;
-      return `<tr data-rid="${r.id}"><td class="name"><div class="row"><span title="${esc(r.nom)}">${esc(r.nom)}</span>
-          <button class="icon" data-act="rename" title="Renommer">✏️</button><button class="icon" data-act="del" title="Supprimer">🗑</button></div></td>
-        ${days.map((j) => `<td class="c ${cls(j)}"><button class="${set.has(j) ? "on" : ""}" data-act="tick" data-day="${j}"
-          aria-label="${esc(r.nom)}, ${j} ${MONTHS[d.mois - 1]}" aria-pressed="${set.has(j)}">${set.has(j) ? "✓" : ""}</button></td>`).join("")}
-        <td class="pct">${pct == null ? "—" : `${pct} %`}</td></tr>`;
+    const head = `<tr><th class="day">Jour</th>${d.routines.map((r) => `<th data-act="edit" data-rid="${r.id}" title="Modifier">
+      ${TYPE_ICON[r.type]} ${esc(r.nom)}<small>${r.type === "quantite" && r.objectif ? `objectif ${num(r.objectif)} ${esc(r.unite || "")}` :
+        r.type === "seances" ? `${r.presets.length} presets` : "oui / non"} ✏️</small></th>`).join("")}</tr>`;
+    const rows = days.map((j) => {
+      const cls = [wd(j) === 0 || wd(j) === 6 ? "we" : "", j === today ? "today" : "", isCurrent && j > today ? "future" : ""].join(" ");
+      return `<tr class="${cls}" ${j === today ? 'id="today"' : ""}><td class="day">${WD[wd(j)]} ${j}</td>
+        ${d.routines.map((r) => `<td>${this._cell(r, j)}</td>`).join("")}</tr>`;
     }).join("");
-    const totals = d.routines.length ? `<tr class="total"><td class="name">Faites ce jour</td>${days.map((j) => {
-      const n = d.routines.filter((r) => r.faits.includes(j)).length;
-      return `<td class="${cls(j)}">${n ? `${n}/${d.routines.length}` : ""}</td>`;
-    }).join("")}<td class="pct"></td></tr>` : "";
-    const all = d.routines.reduce((s, r) => s + r.faits.filter((j) => j <= (elapsed || d.jours)).length, 0);
-    const global = elapsed && d.routines.length ? Math.round((all / (elapsed * d.routines.length)) * 100) : null;
     this._el.body.innerHTML = `
-      ${d.routines.length ? `<div class="wrap"><table>${head}${rows}${totals}</table></div>` :
-        `<div class="empty"><p>Ajoute ta première routine ci-dessous (ex. « Sport », « Lire 20 min », « Méditation »).</p></div>`}
-      <div class="add"><input placeholder="Nouvelle routine…" maxlength="80"><button class="primary" data-act="add">Ajouter</button></div>
-      <div class="foot"><span>${global == null ? "" : `Réussite du mois${isCurrent ? " jusqu'à aujourd'hui" : ""} : <b>${global} %</b>`}</span>
-        <button data-act="delmonth">Supprimer ce mois</button></div>`;
-    // faire défiler jusqu'au jour courant
-    const t = this._el.body.querySelector("th.today");
-    if (t) { const w = this._el.body.querySelector(".wrap"); w.scrollLeft = Math.max(0, t.offsetLeft - w.clientWidth / 2); }
+      ${this._form ? this._formHtml() : ""}
+      ${d.routines.length ? `<div class="stats">${this._stats(d, elapsed)}</div>
+        <div class="wrap"><table>${head}${rows}</table></div>` :
+        `<div class="empty"><p>Ajoute ta première routine : une case à cocher (Lecture), une quantité (Hydratation en L)
+          ou des séances avec presets (Sport : CrossFit, Rugby, RPM).</p></div>`}
+      <div class="bar"><button class="primary" data-act="add">＋ Nouvelle routine</button>
+        <button class="danger" data-act="delmonth">Supprimer ce mois</button></div>`;
+    const key = `${d.id}`;
+    if (today && this._scrolled !== key) {      // au premier affichage : faire défiler jusqu'à aujourd'hui
+      this._scrolled = key;
+      const wrap = this._el.body.querySelector(".wrap"), row = this._el.body.querySelector("#today");
+      if (wrap && row) wrap.scrollTop = Math.max(0, row.offsetTop - wrap.clientHeight / 2);
+    }
   }
 
-  async _addRoutine() {
-    const input = this._el.body.querySelector(".add input");
-    const nom = input.value.trim();
-    if (!nom) return;
-    await this._do(async () => { this._detail = await this._api("POST", `/mois/${this._detail.id}/routines`, { nom }); });
-    this._el.body.querySelector(".add input")?.focus();
+  // ── Actions ──────────────────────────────────────────────────────────────
+
+  async _submitForm() {
+    const form = this._el.body.querySelector("form");
+    const data = Object.fromEntries(new FormData(form).entries());
+    const body = { nom: data.nom };
+    if ("unite" in data) body.unite = data.unite;
+    if ("objectif" in data) body.objectif = data.objectif === "" ? null : data.objectif;
+    if ("presets" in data) body.presets = data.presets;
+    if (this._form.mode === "add") {
+      body.type = data.type || this._form.type || "case";
+      await this._do(async () => { this._detail = await this._api("POST", `/mois/${this._detail.id}/routines`, body); this._form = null; });
+    } else {
+      const r = this._routine(this._form.id);
+      if (data.type && data.type !== r.type) {
+        if (!confirm(`Changer « ${r.nom} » en « ${TYPE_LABEL[data.type]} » ? Ses saisies de ce mois seront effacées.`)) return;
+        body.type = data.type;
+      }
+      await this._do(async () => { this._detail = await this._api("PATCH", `/routines/${this._form.id}`, body); this._form = null; });
+    }
+  }
+
+  async _onChange(e) {
+    const t = e.target;
+    if (t.matches("form select[name=type]")) {      // le formulaire s'adapte au type choisi
+      const nom = this._el.body.querySelector("form input[name=nom]").value;
+      this._form = { ...this._form, type: t.value };
+      this._paint();
+      this._el.body.querySelector("form input[name=nom]").value = nom;
+      return;
+    }
+    const r = this._routine(t.dataset.rid);
+    if (!r) return;
+    const day = Number(t.dataset.day);
+    if (t.matches(".qty input")) {
+      const v = t.value === "" ? null : Number(t.value);
+      await this._save(r, day, { valeur: v }, v || null);
+    } else if (t.matches("select[data-act=addsess]") && t.value) {
+      const list = [...(r.jours[day] || []), t.value];
+      await this._save(r, day, { seances: list }, list);
+    }
   }
 
   async _onClick(e) {
-    const btn = e.target.closest("button[data-act]");
-    if (!btn) return;
-    const act = btn.dataset.act;
-    const rid = btn.closest("tr")?.dataset.rid;
+    const el = e.target.closest("[data-act]");
+    if (!el || el.tagName === "SELECT") return;
+    const act = el.dataset.act;
+    const r = this._routine(el.dataset.rid);
+    const day = Number(el.dataset.day);
     if (act === "create") {
       const copier = this._el.body.querySelector(".copyprev")?.checked ?? false;
       await this._do(async () => {
@@ -220,31 +358,31 @@ class RoutinesCard extends HTMLElement {
         this._months = (await this._api("GET", "/mois")).mois;
       });
     } else if (act === "add") {
-      await this._addRoutine();
+      this._form = { mode: "add", type: "case" }; this._paint();
+      this._el.body.querySelector("form input[name=nom]")?.focus();
+    } else if (act === "edit") {
+      this._form = { mode: "edit", id: el.dataset.rid }; this._paint();
+      this._el.body.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    } else if (act === "cancel") {
+      e.preventDefault(); this._form = null; this._paint();
+    } else if (act === "save") {
+      e.preventDefault(); await this._submitForm();
+    } else if (act === "delroutine") {
+      e.preventDefault();
+      const rr = this._routine(this._form.id);
+      if (confirm(`Supprimer la routine « ${rr.nom} » et toutes ses saisies de ce mois ?`)) {
+        await this._do(async () => { this._detail = await this._api("DELETE", `/routines/${rr.id}`); this._form = null; });
+      }
     } else if (act === "tick") {
-      const day = Number(btn.dataset.day);
-      const r = this._detail.routines.find((x) => String(x.id) === rid);
-      const on = !r.faits.includes(day);
-      r.faits = on ? [...r.faits, day].sort((a, b) => a - b) : r.faits.filter((j) => j !== day);   // affichage immédiat
-      this._paint();
-      try {
-        await this._api("PUT", `/routines/${rid}/jours/${day}`, { fait: on });
-      } catch (err) {
-        r.faits = on ? r.faits.filter((j) => j !== day) : [...r.faits, day];   // annulation si échec
-        this._msg = `Erreur : ${err.message}`;
-        this._paint();
-      }
-    } else if (act === "rename") {
-      const r = this._detail.routines.find((x) => String(x.id) === rid);
-      const nom = prompt("Nouveau nom de la routine :", r.nom);
-      if (nom && nom.trim() && nom.trim() !== r.nom) {
-        await this._do(async () => { this._detail = await this._api("PATCH", `/routines/${rid}`, { nom: nom.trim() }); });
-      }
-    } else if (act === "del") {
-      const r = this._detail.routines.find((x) => String(x.id) === rid);
-      if (confirm(`Supprimer la routine « ${r.nom} » et ses cases cochées de ce mois ?`)) {
-        await this._do(async () => { this._detail = await this._api("DELETE", `/routines/${rid}`); });
-      }
+      const on = !r.jours[day];
+      await this._save(r, day, { fait: on }, on);
+    } else if (act === "inc") {
+      const v = Math.round(((r.jours[day] || 0) + 0.25) * 100) / 100;
+      await this._save(r, day, { valeur: v }, v);
+    } else if (act === "rmsess") {
+      const list = [...(r.jours[day] || [])];
+      list.splice(Number(el.dataset.i), 1);
+      await this._save(r, day, { seances: list }, list);
     } else if (act === "delmonth") {
       if (confirm(`Supprimer tout le tableau de ${MONTHS[this._m - 1]} ${this._y} ? Cette action est définitive.`)) {
         await this._do(async () => { await this._api("DELETE", `/mois/${this._detail.id}`); this._detail = null; });
