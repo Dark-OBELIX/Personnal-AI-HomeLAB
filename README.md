@@ -268,10 +268,14 @@ Le firmware est dans [`firmware/led_web/`](firmware/led_web/README.md) : configu
      si le dossier `www` vient d'être créé ;
    - Paramètres → Tableaux de bord → ⋮ → **Ressources** → Ajouter : `/local/led-strip-card.js`, type
      « Module JavaScript » (menu visible avec le *mode avancé* activé dans ton profil) ;
+     si le menu est introuvable, l'ajouter côté serveur, Home Assistant arrêté : fichier
+     `homeassistant/.storage/lovelace_resources` avec l'élément
+     `{"id": "<hex aléatoire>", "url": "/local/led-strip-card.js?v=1", "type": "module"}`
+     (fait ainsi le 5 décembre 2026) ;
    - dans un tableau de bord, ajouter une carte « Manuel » :
      ```yaml
      type: custom:led-strip-card
-     entity: light.bandeau_chambre
+     entity: light.chambre_bandeau_chambre   # nom réel : l'appareil est dans la pièce « Chambre »
      transition: 0.5
      ```
    Sans carte personnalisée, la carte native *Tuile* avec la fonction « Luminosité » et la fenêtre de
