@@ -6,6 +6,7 @@
 #   adguardhome    filtrage DNS des publicités et pisteurs, réseau de l'hôte
 #   ollama         modèle local qwen3:4b sur le CPU
 #   postgres       repas, eau, poids, données Garmin
+#   wifi-info      appareils connectés à la Bbox, publiés dans Home Assistant (MQTT)
 #   assistant      bot Discord (profil "bot", à activer quand le code existe)
 #
 # Docker contourne ufw pour les ports publiés : rien n'est publié sur 0.0.0.0.
@@ -64,6 +65,33 @@ services:
     volumes:
       - ./adguardhome/conf:/opt/adguardhome/conf   # AdGuardHome.yaml (non versionné)
       - adguard_work:/opt/adguardhome/work         # statistiques, journal, listes
+
+  # ── Info Wi-Fi : appareils connectés à la Bbox → MQTT → Home Assistant ──
+  # Lecture seule de l'API locale de la box (mot de passe administrateur dans .env).
+  wifi-info:
+    build: ./services/wifi-info
+    image: wifi-info:local
+    container_name: wifi-info
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+      BBOX_URL: https://mabbox.bytel.fr
+      BBOX_PASSWORD: ${BBOX_PASSWORD:-}
+      MQTT_HOST: host.docker.internal   # Mosquitto est sur le réseau de l'hôte
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      POLL_INTERVAL: "60"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      # Le réseau Docker est en IPv4 seul, et mabbox.bytel.fr ne se résout qu'en IPv6 depuis la maison :
+      # on force l'IPv4 de la box. Le certificat HTTPS reste vérifié (il est valide pour ce nom).
+      - "mabbox.bytel.fr:192.168.1.254"
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
 
   # ── Modèle local (CPU) ──
   ollama:
