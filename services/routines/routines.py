@@ -24,11 +24,18 @@ API (port ROUTINES_PORT, 8098 ; réseau local et HTTPS via tailscale serve, port
            quantite {valeur: 1.5 | null}
            seances  {seances: ["CrossFit", "RPM"]}      (liste complète du jour)
   GET    /api/sante
+
+Commande interne, pour Home Assistant (Siri, HomeKit, automatisations) — en-tête
+« Authorization: Interne <ROUTINES_SECRET_INTERNE> », jamais depuis une page :
+  POST   /api/interne/aujourdhui   {utilisateur: <id HA>, routine: "Hydratation",
+                                    ajouter: 0.5 | etat: "oui"|"non" | seance: "CrossFit"}
+         → saisie du jour dans le mois en cours (quantité ajoutée au total du jour)
 """
 
 from __future__ import annotations
 
 import calendar
+import hmac
 import json
 import logging
 import os
@@ -36,9 +43,10 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -57,6 +65,7 @@ USER_ID_RE = re.compile(r"^[0-9a-f]{16,64}$")
 MAX_NAME = 80
 TYPES = ("case", "quantite", "seances")
 MAX_SESSIONS_PER_DAY = 10
+SECRET_INTERNE = os.getenv("ROUTINES_SECRET_INTERNE", "").strip()
 
 SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -358,6 +367,64 @@ def set_day(con, user: User, routine_id: int, jour: int, body: dict) -> dict:
     return {"routine": routine_id, "jour": jour, "valeur": value}
 
 
+# ── Commande interne (Home Assistant) ────────────────────────────────────────
+
+def _plain(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", s.casefold()) if unicodedata.category(c) != "Mn").strip()
+
+
+def fmt_num(v: float) -> str:
+    return f"{v:g}".replace(".", ",")
+
+
+def today_entry(con, body: dict) -> dict:
+    uid = str(body.get("utilisateur") or "")
+    if not USER_ID_RE.match(uid):
+        raise BadRequest("utilisateur : identifiant Home Assistant attendu")
+    user = User(uid, "")
+    today = date.today()
+    month = con.execute("SELECT id FROM mois WHERE utilisateur = ? AND annee = ? AND mois = ?",
+                        (uid, today.year, today.month)).fetchone()
+    if not month:
+        raise NotFound(f"pas de tableau pour {today.month:02d}/{today.year} : crée le mois dans la page Routines")
+    wanted = _plain(str(body.get("routine") or ""))
+    rows = con.execute("SELECT id, nom FROM routine WHERE mois_id = ?", (month["id"],)).fetchall()
+    match = next((r for r in rows if _plain(r["nom"]) == wanted), None) \
+        or next((r for r in rows if wanted and wanted in _plain(r["nom"])), None)
+    if not match:
+        raise NotFound(f"routine « {body.get('routine')} » absente de ce mois")
+    r = my_routine(con, user, match["id"])
+    jour = today.day
+    if r["type"] == "quantite":
+        add = clean_number(body.get("ajouter"), "ajouter")
+        if add is None:
+            raise BadRequest("ajouter : quantité attendue")
+        cur = con.execute("SELECT COALESCE(SUM(valeur), 0) v FROM entree WHERE routine_id = ? AND jour = ?",
+                          (r["id"], jour)).fetchone()["v"]
+        total = max(0.0, round(cur + add, 3))
+        set_day(con, user, r["id"], jour, {"valeur": total or None})
+        unit = f" {r['unite']}" if r["unite"] else ""
+        goal = f" sur {fmt_num(r['objectif'])}{unit}" if r["objectif"] else ""
+        message = f"{r['nom']} : {fmt_num(total)}{unit}{goal} aujourd'hui"
+        value = total
+    elif r["type"] == "case":
+        etat = body.get("etat", "oui")
+        set_day(con, user, r["id"], jour, {"etat": etat})
+        message = f"{r['nom']} : {'✓ fait' if etat == 'oui' else '✗ pas fait' if etat == 'non' else 'effacé'} aujourd'hui"
+        value = etat
+    else:
+        seance = clean_name(body.get("seance"), "séance")[:40]
+        presets = json.loads(r["presets"] or "[]")
+        seance = next((p for p in presets if _plain(p) == _plain(seance)), seance)
+        done = [e["libelle"] for e in con.execute(
+            "SELECT libelle FROM entree WHERE routine_id = ? AND jour = ? ORDER BY id", (r["id"], jour))]
+        set_day(con, user, r["id"], jour, {"seances": done + [seance]})
+        message = f"{r['nom']} : {', '.join(done + [seance])} aujourd'hui"
+        value = done + [seance]
+    log.info("Commande interne : %s", message)
+    return {"routine": r["nom"], "jour": jour, "valeur": value, "message": message}
+
+
 # ── HTTP ─────────────────────────────────────────────────────────────────────
 
 def delete_month(con, user: User, mois_id: int) -> dict:
@@ -414,6 +481,8 @@ def make_handler(users: Users):
             path = urlparse(self.path).path
             if path == "/api/sante":
                 return self._json(200, {"ok": True})
+            if path == "/api/interne/aujourdhui" and self.command == "POST":
+                return self._internal()
             for method, pattern, fn in ROUTES:
                 m = pattern.match(path)
                 if m and method == self.command:
@@ -436,6 +505,24 @@ def make_handler(users: Users):
                 with closing(db()) as con, con:
                     result = fn(con, user, m, body)
                 self._json(201 if self.command == "POST" else 200, result)
+            except NotFound as exc:
+                self._json(404, {"erreur": str(exc)})
+            except BadRequest as exc:
+                self._json(400, {"erreur": str(exc)})
+
+        def _internal(self) -> None:
+            given = self.headers.get("Authorization", "")
+            if not SECRET_INTERNE or not hmac.compare_digest(given.encode(), f"Interne {SECRET_INTERNE}".encode()):
+                return self._json(401, {"erreur": "réservé à Home Assistant"})
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 10_000:
+                return self._json(400, {"erreur": "requête invalide"})
+            try:
+                body = json.loads(self.rfile.read(length))
+                with closing(db()) as con, con:
+                    self._json(200, today_entry(con, body))
+            except ValueError:
+                self._json(400, {"erreur": "JSON invalide"})
             except NotFound as exc:
                 self._json(404, {"erreur": str(exc)})
             except BadRequest as exc:

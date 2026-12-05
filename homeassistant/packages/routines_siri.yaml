@@ -1,0 +1,102 @@
+# Routines à la voix : Siri (HomePod, iPhone) → HomeKit → scripts → service routines.
+#
+# rest_command.routines_aujourdhui appelle la commande interne du service routines
+# (POST /api/interne/aujourdhui, secret partagé : routines_auth dans secrets.yaml,
+# ROUTINES_SECRET_INTERNE dans .env). La saisie va dans le tableau du mois en cours,
+# au jour d'aujourd'hui ; une quantité s'ajoute au total du jour.
+#
+# Les scripts « Verre d'eau », « Bouteille d'eau », « Créatine » sont exposés à Apple Maison par
+# HomeKit Bridge (voir homekit ci-dessous) : « Dis Siri, active Verre d'eau », ou une scène
+# Maison « J'ai bu un verre » qui l'allume. Confirmation par notification sur l'iPhone.
+
+rest_command:
+  routines_aujourdhui:
+    url: http://127.0.0.1:8098/api/interne/aujourdhui
+    method: post
+    timeout: 10
+    headers:
+      Authorization: !secret routines_auth
+    content_type: "application/json; charset=utf-8"
+    payload: >-
+      {{ {"utilisateur": utilisateur, "routine": routine,
+          "ajouter": ajouter | default(none), "etat": etat | default("oui"),
+          "seance": seance | default(none)} | to_json }}
+
+script:
+  routine_aujourdhui:
+    alias: "Routines : saisie du jour"
+    description: "Saisie dans le tableau Routines d'un utilisateur, pour aujourd'hui."
+    icon: mdi:calendar-check
+    mode: queued
+    fields:
+      utilisateur:
+        description: "Identifiant Home Assistant de l'utilisateur"
+        example: d98af1534ae04e0d9e9a25b22767ef1a
+      routine:
+        description: "Nom de la routine (sans accents ni majuscules requis)"
+        example: Hydratation
+      ajouter:
+        description: "Quantité à ajouter (routine de type quantité)"
+        example: 0.5
+      etat:
+        description: "oui / non (routine à cocher)"
+      seance:
+        description: "Séance à ajouter (routine de type séances)"
+        example: CrossFit
+    sequence:
+      - action: rest_command.routines_aujourdhui
+        data:
+          utilisateur: "{{ utilisateur }}"
+          routine: "{{ routine }}"
+          ajouter: "{{ ajouter | default(none) }}"
+          etat: "{{ etat | default('oui') }}"
+          seance: "{{ seance | default(none) }}"
+        response_variable: reponse
+        continue_on_error: true
+      - action: notify.mobile_app_skywalker
+        data:
+          title: "Routines"
+          message: >-
+            {% if reponse is defined and reponse.status == 200 %}✅ {{ reponse.content.message }}
+            {% elif reponse is defined and reponse.content is mapping %}⚠️ {{ reponse.content.erreur }}
+            {% else %}⚠️ Service Routines injoignable{% endif %}
+
+  eau_25cl:
+    alias: "Verre d'eau"
+    description: "Hugo : +0,25 L dans Hydratation"
+    icon: mdi:cup-water
+    sequence:
+      - action: script.routine_aujourdhui
+        data: {utilisateur: d98af1534ae04e0d9e9a25b22767ef1a, routine: Hydratation, ajouter: 0.25}
+
+  eau_50cl:
+    alias: "Bouteille d'eau"
+    description: "Hugo : +0,5 L dans Hydratation"
+    icon: mdi:bottle-soda-classic
+    sequence:
+      - action: script.routine_aujourdhui
+        data: {utilisateur: d98af1534ae04e0d9e9a25b22767ef1a, routine: Hydratation, ajouter: 0.5}
+
+  creatine_prise:
+    alias: "Créatine"
+    description: "Hugo : Créatine cochée pour aujourd'hui"
+    icon: mdi:pill
+    sequence:
+      - action: script.routine_aujourdhui
+        data: {utilisateur: d98af1534ae04e0d9e9a25b22767ef1a, routine: Creatine, etat: "oui"}
+
+# Pont HomeKit : ces entités apparaissent dans l'app Maison d'Apple (code d'appairage :
+# notification dans Home Assistant). advertise_ip : sinon HA annonce aussi les IP des réseaux Docker.
+homekit:
+  - name: Serveurhome
+    port: 21064
+    advertise_ip: 192.168.1.112
+    filter:
+      include_entities:
+        - light.chambre_bandeau_chambre
+        - script.eau_25cl
+        - script.eau_50cl
+        - script.creatine_prise
+    entity_config:
+      light.chambre_bandeau_chambre:
+        name: Bandeau

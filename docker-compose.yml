@@ -209,6 +209,7 @@ services:
       TZ: ${TZ}
       HA_URL: http://host.docker.internal:8123
       ROUTINES_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123
+      ROUTINES_SECRET_INTERNE: ${ROUTINES_SECRET_INTERNE:-}   # commande interne pour HA (Siri, HomeKit)
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
