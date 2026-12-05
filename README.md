@@ -305,9 +305,17 @@ distance par Tailscale. Changer de résolution : modifier `video_size` et `frame
 
 ## Radar (avions autour de la maison)
 
-Page **« Radar »** dans la barre latérale : les avions autour de la position « Maison » de Home
-Assistant, rafraîchis toutes les 10 s. Deux réglages, mémorisés par navigateur : **Radar ⇄ Carte**
-(en haut à droite) et le **rayon**, de 5 à 100 km (curseur en bas à droite, 20 km par défaut).
+Page **« Radar »** dans la barre latérale : les avions autour de **l'appareil qui affiche la page**
+(📍 Ici) ou de la **maison** (🏠 Maison), rafraîchis toutes les 10 s. Réglages, mémorisés par navigateur :
+**Radar ⇄ Carte**, **📍 Ici ⇄ 🏠 Maison** (en haut à droite) et le **rayon**, de 5 à 100 km (curseur en bas
+à droite, 20 km par défaut).
+
+- **📍 Ici** : la carte demande la position au navigateur (autorisation de localisation) et interroge
+  l'API du service radar (`https://serveurhome.<tailnet>.ts.net:8444/api/avions?lat=…&lon=…`).
+  Les navigateurs n'autorisent la géolocalisation qu'en **HTTPS** : depuis l'adresse locale
+  `http://192.168.1.112:8123`, la carte se rabat sur la maison (ce qui revient au même à la maison) ;
+  hors de chez soi, l'app passe par l'adresse Tailscale en HTTPS et la position fonctionne. Sans position
+  (refus, erreur, API injoignable), retour sur la maison avec la raison affichée sous le compteur.
 Nord en haut dans les deux modes.
 
 - **Radar** : écran vert, cercles tous les 5 km, balayage animé, échos qui pâlissent après son passage.
@@ -325,8 +333,12 @@ Nord en haut dans les deux modes.
 
 ```
 services/radar (Python)  →  MQTT  →  sensor.radar_liste  →  homeassistant/www/radar-card.js
-  api.adsb.lol, 10 s                 (attribut « avions »)     page « Radar » (vue panneau)
+  adsb.fi, 10 s, maison               (attribut « avions »)     page « Radar » (🏠 Maison)
+          └── API HTTP 127.0.0.1:8095  ←  tailscale serve :8444  ←  carte en 📍 Ici (position de l'appareil)
 ```
+
+L'API n'accepte que la page Home Assistant servie par Tailscale (`RADAR_CORS_ORIGINS`) ; les positions
+reçues ne sont ni journalisées ni conservées, mais elles sont transmises à adsb.fi pour la recherche.
 
 | Entité | Contenu |
 |---|---|
@@ -334,8 +346,10 @@ services/radar (Python)  →  MQTT  →  sensor.radar_liste  →  homeassistant/
 | `sensor.radar_liste` | même nombre + liste détaillée jusqu'à 100 km (`RADAR_MAX_KM`, **exclue de l'historique**) |
 | `binary_sensor.radar_api` | l'API adsb.lol répond-elle ? |
 
-**Données** : [adsb.lol](https://adsb.lol), réseau communautaire de récepteurs ADS-B, gratuit et sans
-compte (licence ODbL). Les avions sans transpondeur ADS-B (certains ULM, hélicoptères militaires)
+**Données** : [adsb.fi](https://adsb.fi) (API opendata), réseau communautaire de récepteurs ADS-B,
+gratuit et sans compte, usage non commercial, environ 1 requête/s ; le service espace ses appels d'au
+moins 1,5 s, tous écrans confondus. adsb.lol, utilisé au début, plafonne à **500 requêtes par jour** :
+interrogé toutes les 10 s, il bloquait le service (erreurs 429). Les avions sans transpondeur ADS-B (certains ULM, hélicoptères militaires)
 n'apparaissent pas. Fond de carte © contributeurs OpenStreetMap.
 
 ### Mise en place
@@ -349,8 +363,9 @@ c = json.load(open("homeassistant/.storage/core.config"))["data"]
 t = re.sub(r"^RADAR_(LATITUDE|LONGITUDE)=.*\n?", "", open(".env").read(), flags=re.M)
 open(".env", "w").write(t.rstrip("\n") + "\nRADAR_LATITUDE=%s\nRADAR_LONGITUDE=%s\n" % (c["latitude"], c["longitude"]))
 PY
-# 2. Service
+# 2. Service, et son API pour le mode 📍 Ici (HTTPS via Tailscale)
 docker compose up -d --build radar
+tailscale serve --bg --https=8444 http://127.0.0.1:8095
 # 3. Ressource et page (Home Assistant arrêté pendant l'écriture)
 docker compose stop homeassistant
 python3 services/radar/make_dashboard.py homeassistant/.storage
