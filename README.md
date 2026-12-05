@@ -15,6 +15,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
+| `webcam` | go2rtc : webcam USB (Sony CEVCECM) → H.264 encodé par le GPU Intel → caméra Home Assistant | `127.0.0.1:1984` (API, image fixe) et `127.0.0.1:8554` (RTSP), local seulement |
 | `radar` | Service Python : avions à moins de 20 km de la maison (API publique adsb.lol) → MQTT → page « Radar » de HA | aucun port, connexion sortante vers api.adsb.lol |
 | `wifi-info` | Service Python : appareils connectés à la Bbox → MQTT → Home Assistant (page « Info Wi-Fi ») | aucun port, lecture de l'API locale de la Bbox |
 | `yuca` | Bot Discord Yuca Maison : score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca`) | aucun port, connexion sortante vers Discord |
@@ -245,6 +246,28 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 
 > Réseau : le réseau Docker est en IPv4 seul et `mabbox.bytel.fr` ne se résout qu'en IPv6 depuis la
 > maison ; le compose force `mabbox.bytel.fr:192.168.1.254` (le certificat HTTPS reste vérifié).
+
+## Webcam USB (go2rtc)
+
+Webcam **Sony CEVCECM** (UVC, `/dev/v4l/by-id/usb-Sony_CEVCECM-video-index0`), branchée sur le serveur.
+Elle ne fournit que de la vidéo brute (YUYV) : 1280×720 à 11 i/s, 768×480 à 20 i/s ou 640×480 à 30 i/s.
+Le service `webcam` ([go2rtc](https://github.com/AlexxIT/go2rtc), configuration
+[`go2rtc/go2rtc.yaml`](go2rtc/go2rtc.yaml)) l'encode en **H.264 avec le processeur graphique Intel**
+(VAAPI, `h264_vaapi`, environ un quart de cœur pendant qu'on regarde) et la diffuse **sur 127.0.0.1 seulement**.
+Le flux ne démarre que si quelqu'un regarde : la webcam reste éteinte le reste du temps.
+
+```bash
+docker compose up -d webcam
+curl -s -o /tmp/frame.jpg "http://127.0.0.1:1984/api/frame.jpeg?src=webcam"   # image 1280x720
+```
+
+**Dans Home Assistant** : *Paramètres → Appareils et services → Ajouter une intégration →* **Caméra générique**
+- URL de l'image fixe : `http://127.0.0.1:1984/api/frame.jpeg?src=webcam`
+- Source du flux : `rtsp://127.0.0.1:8554/webcam`, protocole RTSP **TCP**, sans identifiants.
+
+Home Assistant relaie ensuite le flux en WebRTC (son go2rtc intégré, ports 18554/18555), y compris à
+distance par Tailscale. Changer de résolution : modifier `video_size` et `framerate` dans
+`go2rtc/go2rtc.yaml`, puis `docker compose restart webcam`.
 
 ## Radar (avions autour de la maison)
 
