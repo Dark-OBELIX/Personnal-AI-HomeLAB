@@ -120,7 +120,7 @@ class User:
 
 
 class Users:
-    TTL_S = 300
+    TTL_S = 60          # un changement de nom dans HA est repris en moins d'une minute
 
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, User]] = {}

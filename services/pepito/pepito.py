@@ -69,7 +69,7 @@ class User:
 class Users:
     """Jeton HA → utilisateur, demandé à Home Assistant (WebSocket) et gardé 5 minutes."""
 
-    TTL_S = 300
+    TTL_S = 60          # un changement de nom dans HA est repris en moins d'une minute
 
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, User]] = {}

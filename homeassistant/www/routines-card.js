@@ -17,6 +17,7 @@
  */
 
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const WD = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const WD_LONG = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const TYPE_LABEL = { case: "Case à cocher (✓ / ✗)", quantite: "Quantité", seances: "Séances (presets)" };
@@ -55,7 +56,15 @@ class RoutinesCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    if (this._el && hass.user?.name && hass.user.name !== this._shownName) this._paintName();
     if (first) this._refresh();
+  }
+
+  // Nom affiché : celui que Home Assistant connaît maintenant (suit un renommage tout de suite)
+  _paintName() {
+    const name = this._hass?.user?.name || this._user || "";
+    this._shownName = name;
+    this._el.who.textContent = name ? `Routines — ${name}` : "Routines";
   }
 
   getCardSize() { return 12; }
@@ -129,7 +138,8 @@ class RoutinesCard extends HTMLElement {
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display: block; }
+        :host { display: block; -webkit-tap-highlight-color: transparent; }
+        button, input, select, tr { touch-action: manipulation; }   /* pas de délai ni de zoom au double appui */
         ha-card { display: block; padding: 14px; max-width: 1600px; margin: 0 auto; container-type: inline-size; }
         .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 10px; }
         .title { font-size: 21px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
@@ -220,6 +230,46 @@ class RoutinesCard extends HTMLElement {
         .presets { display: flex; gap: 6px; flex-wrap: wrap; }
         .presets button { border: 1px dashed #5e35b1; color: #5e35b1; background: transparent; }
         .sheet footer { padding: 12px 16px; display: flex; justify-content: flex-end; }
+        .sheet .grip { display: none; }
+        .sheet header .short { display: none; }
+
+        /* Téléphone (iPhone 12 : 390 px) */
+        @media (max-width: 600px) {
+          /* iOS zoome sur un champ dont le texte fait moins de 16 px */
+          input, select { font-size: 16px !important; }
+          .title { font-size: 19px; }
+          .nav b { min-width: 0; font-size: 15px; }
+          .nav button { padding: 7px 11px; }
+          /* statistiques : bandeau qu'on fait défiler de côté, pour garder le tableau visible */
+          .stats { display: flex; overflow-x: auto; gap: 8px; scroll-snap-type: x mandatory; padding-bottom: 2px; scrollbar-width: none; }
+          .stats::-webkit-scrollbar { display: none; }
+          .stat { flex: 0 0 auto; min-width: 150px; max-width: 70vw; scroll-snap-align: start; padding: 8px 10px; }
+          .stat .big { font-size: 16px; }
+          /* tableau : colonnes serrées, sous-titres masqués */
+          .wrap { max-height: calc(100vh - 290px); }
+          table { font-size: 13px; }
+          th { padding: 8px 4px; font-size: 13px; }
+          th small { display: none; }
+          th.day, td.day { padding: 6px 6px; font-size: 13px; }
+          td { padding: 6px 4px; height: 34px; }
+          .chip { font-size: 11px; padding: 2px 7px; }
+          .mark { width: 26px; height: 26px; }
+          /* fenêtre du jour : panneau qui monte du bas, pleine largeur, boutons de 44 px */
+          .overlay { align-items: flex-end; padding: 0; }
+          .sheet { width: 100%; border-radius: 18px 18px 0 0; max-height: 88vh;
+                   padding-bottom: env(safe-area-inset-bottom); }
+          .sheet.opening { animation: monte .18s ease-out; }
+          .sheet header .long { display: none; }
+          .sheet header .short { display: inline; }
+          .sheet .grip { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--divider-color, #ccc); margin: 8px auto 0; }
+          .sheet header { padding: 10px 12px; }
+          .sheet header button { min-width: 44px; min-height: 30px; text-align: center; }
+          .seg button, .presets button, .qty button, .sheet footer button { min-height: 30px; padding: 7px 12px; }
+          .seg button { padding: 10px 8px; }
+          .sheet .qty input { width: 90px; padding: 9px 10px; }
+          .sheet footer button { flex: 1; text-align: center; }
+        }
+        @keyframes monte { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
 
         @container (min-width: 720px) {
           .body, .head, .tools { padding: 0 8px; }
@@ -314,7 +364,7 @@ class RoutinesCard extends HTMLElement {
     }
     if (r.type === "quantite") {
       const ok = r.objectif && v >= r.objectif;
-      return `<span class="qty"><input type="number" inputmode="decimal" min="0" step="0.25" value="${v ?? ""}" placeholder="—"
+      return `<span class="qty"><input type="text" inputmode="decimal" autocomplete="off" value="${v == null ? "" : num(v)}" placeholder="—"
         class="${ok ? "ok" : ""}" data-rid="${r.id}" data-day="${j}" aria-label="${esc(r.nom)} le ${j}">
         <small>${esc(r.unite || "")}</small></span>`;
     }
@@ -361,7 +411,7 @@ class RoutinesCard extends HTMLElement {
           <button data-act="setcase" data-v="" data-rid="${r.id}" data-day="${j}">Effacer</button></div>`;
       } else if (r.type === "quantite") {
         const ok = r.objectif && v >= r.objectif;
-        ctrl = `<div class="qty"><input type="number" inputmode="decimal" min="0" step="0.25" value="${v ?? ""}" placeholder="—" class="${ok ? "ok" : ""}"
+        ctrl = `<div class="qty"><input type="text" inputmode="decimal" autocomplete="off" value="${v == null ? "" : num(v)}" placeholder="—" class="${ok ? "ok" : ""}"
             data-rid="${r.id}" data-day="${j}"><small>${esc(r.unite || "")}</small>
           <button data-act="inc" data-step="0.25" data-rid="${r.id}" data-day="${j}">+0,25</button>
           <button data-act="inc" data-step="0.5" data-rid="${r.id}" data-day="${j}">+0,5</button>
@@ -375,8 +425,11 @@ class RoutinesCard extends HTMLElement {
       const goal = r.type === "quantite" && r.objectif ? `objectif ${num(r.objectif)} ${esc(r.unite || "")}` : "";
       return `<div class="item"><div class="name">${TYPE_ICON[r.type]} ${esc(r.nom)}<small>${goal}</small></div>${ctrl}</div>`;
     }).join("");
-    return `<div class="overlay" data-act="closeday"><div class="sheet" role="dialog" aria-label="${this._dayTitle(j)}">
-      <header><button data-act="dayprev" ${j <= 1 ? 'style="visibility:hidden"' : ""}>◀</button><b>${this._dayTitle(j)}</b>
+    const opening = this._sheetDay !== j;      // animer seulement à l'ouverture ou au changement de jour
+    this._sheetDay = j;
+    const wdShort = WD[new Date(d.annee, d.mois - 1, j).getDay()];
+    return `<div class="overlay" data-act="closeday"><div class="sheet ${opening ? "opening" : ""}" role="dialog" aria-label="${this._dayTitle(j)}">
+      <div class="grip"></div><header><button data-act="dayprev" ${j <= 1 ? 'style="visibility:hidden"' : ""}>◀</button><b><span class="long">${this._dayTitle(j)}</span><span class="short">${cap(wdShort)} ${j} ${MONTHS_SHORT[d.mois - 1]}</span></b>
         <button data-act="daynext" ${j >= d.jours ? 'style="visibility:hidden"' : ""}>▶</button><button data-act="closeday">✕</button></header>
       ${items || `<div class="item hint">Aucune routine : passe en mode « ✏️ Modifier » pour en ajouter.</div>`}
       <footer><button class="primary" data-act="closeday">Terminé</button></footer></div></div>`;
@@ -384,7 +437,7 @@ class RoutinesCard extends HTMLElement {
 
   _paint() {
     if (!this._el) return;
-    this._el.who.textContent = this._user ? `Routines — ${this._user}` : "Routines";
+    this._paintName();
     this._el.month.textContent = `${cap(MONTHS[this._m - 1])} ${this._y}`;
     this._el.msg.textContent = this._msg;
     const d = this._detail;
@@ -433,6 +486,7 @@ class RoutinesCard extends HTMLElement {
       const row = this._el.body.querySelector("#today");
       if (row) w.scrollTop = Math.max(0, row.offsetTop - w.clientHeight / 2);
     }
+    if (!this._day) this._sheetDay = null;
     this._el.layer.innerHTML = this._day ? this._sheetHtml() : "";
   }
 
@@ -471,7 +525,9 @@ class RoutinesCard extends HTMLElement {
     if (!r) return;
     const day = Number(t.dataset.day);
     if (t.matches(".qty input")) {
-      const v = t.value === "" ? null : Number(t.value);
+      const raw = t.value.trim().replace(",", ".");
+      const v = raw === "" ? null : Number(raw);
+      if (v != null && (Number.isNaN(v) || v < 0)) { this._msg = "Quantité invalide (ex. 1,5)"; this._paint(); return; }
       await this._save(r, day, { valeur: v }, v || null);
     } else if (t.matches("select[data-act=addsess]") && t.value) {
       const list = [...(r.jours[day] || []), t.value];

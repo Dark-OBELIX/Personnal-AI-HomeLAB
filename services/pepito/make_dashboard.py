@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 CARD_URL = "/local/pepito-card.js"
-CARD_VERSION = 2
+CARD_VERSION = 3
 DASHBOARD_ID = "pepito"
 
 VIEW = {"title": "Pépito", "path": "pepito", "type": "panel",

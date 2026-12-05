@@ -310,6 +310,11 @@ cases ; à partir de 1 050 px (PC), statistiques dans une colonne à gauche et t
 - **✏️ Modifier** (en haut) : saisie directe dans le tableau (cases : 1er appui ✓, 2e ✗, 3e vide), ＋ Nouvelle
   routine, appui sur le nom d'une routine pour la modifier (nom, type, unité et objectif, presets, suppression),
   suppression du mois. **Changer de type** efface les saisies de cette routine pour le mois (confirmation).
+- **Téléphone** (testé au format iPhone 12) : statistiques en bandeau qu'on fait défiler, tableau sans
+  défilement de côté jusqu'à 4 routines, fenêtre du jour qui monte du bas de l'écran (boutons larges),
+  quantités saisies avec une virgule (« 1,75 »), champs en 16 px pour éviter le zoom automatique d'iOS.
+- **Nom affiché** : celui de l'utilisateur dans Home Assistant au moment de l'affichage. Les données sont liées
+  à l'**identifiant** HA de l'utilisateur, pas à son nom : un renommage ne change rien aux tableaux.
 - **Créer le mois** (bouton), en reprenant au choix les routines du mois précédent (avec leurs réglages :
   type, unité, objectif, presets ; sans les saisies) ; naviguer de mois en mois.
 - Chaque saisie est enregistrée tout de suite sur le serveur ; jour courant mis en évidence, week-ends grisés,

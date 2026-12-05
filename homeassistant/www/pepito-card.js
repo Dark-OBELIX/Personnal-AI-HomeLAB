@@ -293,7 +293,8 @@ class PepitoCard extends HTMLElement {
       const r = await this._api("/enregistrements");
       const data = await r.json();
       this._list = data.enregistrements;
-      if (data.utilisateur) this._el.title.textContent = `Mes enregistrements — ${data.utilisateur}`;
+      const name = this._hass?.user?.name || data.utilisateur;    // nom actuel dans Home Assistant
+      if (name) this._el.title.textContent = `Mes enregistrements — ${name}`;
     } catch (e) {
       this._el.list.innerHTML = `<div class="empty">Service Pépito injoignable (${esc(e.message)}).</div>`;
       return;
