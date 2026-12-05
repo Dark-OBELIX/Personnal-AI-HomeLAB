@@ -1,0 +1,15 @@
+[Unit]
+Description=Pare-feu du homelab (nftables, table inet homelab_pare_feu)
+Wants=network-pre.target
+Before=network-pre.target docker.service tailscaled.service ssh.service
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/homelab/pare-feu.nft
+ExecStop=/usr/sbin/nft delete table inet homelab_pare_feu
+
+[Install]
+WantedBy=multi-user.target

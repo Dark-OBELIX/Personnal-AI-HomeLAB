@@ -1,0 +1,33 @@
+#!/usr/sbin/nft -f
+# Pare-feu du homelab : seul le réseau local, Tailscale et Docker parlent au serveur.
+# Bloque surtout l IPv6 : le serveur a une adresse IPv6 publique, joignable depuis Internet
+# si le pare-feu IPv6 de la Bbox est désactivé. Ne touche pas aux règles de Docker ni de Tailscale.
+# Chargé au démarrage par homelab-pare-feu.service. Voir l état : nft list table inet homelab_pare_feu
+table inet homelab_pare_feu
+delete table inet homelab_pare_feu
+table inet homelab_pare_feu {
+	set local4 {
+		type ipv4_addr; flags interval
+		elements = { 127.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 }
+	}
+	set local6 {
+		type ipv6_addr; flags interval
+		elements = { ::1/128, fc00::/7, fe80::/10 }
+	}
+	chain entree {
+		type filter hook input priority filter - 10; policy accept;
+		iifname { "lo", "tailscale0" } accept
+		ct state established,related accept
+		meta l4proto ipv6-icmp accept
+		ip saddr @local4 accept
+		ip6 saddr @local6 accept
+		udp dport 41641 accept comment "Tailscale, connexions directes"
+		udp dport 546 accept comment "DHCPv6"
+		counter drop comment "Internet vers le serveur"
+	}
+	chain transfert {
+		type filter hook forward priority filter - 10; policy accept;
+		ct state established,related accept
+		iifname != "tailscale0" ct status dnat ip saddr != @local4 counter drop comment "Internet vers un conteneur"
+	}
+}

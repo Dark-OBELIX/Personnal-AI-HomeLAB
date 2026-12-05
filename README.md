@@ -9,7 +9,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Service | Rôle | Exposé |
 |---|---|---|
 | `homeassistant` | Domotique, réseau de l'hôte (mDNS, ESPHome, Matter) | réseau local :8123 et `tailscale serve` (TCP) |
-| `mosquitto` | Broker MQTT (bandeau LED, objets ESP32), avec mot de passe | réseau local :1883 (règle `ufw`) |
+| `mosquitto` | Broker MQTT (bandeau LED, objets ESP32), avec mot de passe | réseau local :1883 |
 | `adguardhome` | Blocage des publicités et pisteurs par DNS, pour la maison et le réseau Tailscale | DNS :53 (réseau local et Tailscale), administration :3000 via Tailscale |
 | `ollama` | Modèle `qwen3:4b` sur le CPU, contexte 4096, cache KV q8 | `127.0.0.1:11434` |
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
@@ -24,7 +24,8 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `yuca` | Bot Discord Yuca Maison : score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca`) | aucun port, connexion sortante vers Discord |
 | `yuca-api` | API de la page « Yuca » 🥕 (même image et même base que le bot, stack `/opt/stacks/yuca`) | `:8099` (réseau local) et `tailscale serve` (HTTPS :8448), sessions HA seulement |
 
-> Docker contourne `ufw` pour les ports publiés : aucun service n'est publié sur `0.0.0.0`.
+> Pare-feu (`securite/pare-feu.nft`) : seuls le réseau local, Tailscale et les conteneurs joignent le serveur ;
+> tout ce qui vient d'Internet (IPv6 public compris) est bloqué, y compris vers les ports publiés par Docker.
 
 ## État actuel (5 décembre 2026)
 
@@ -33,7 +34,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Debian 13.8, session `root`, accès SSH par clé | ✅ |
 | Wi-Fi (clé USB), IP `192.168.1.112` | ✅ (bail à réserver dans la Bbox) |
 | Docker et Docker Compose (dépôt officiel) | ✅ |
-| Tailscale (dépôt officiel), machine `serveurhome` | ✅ (*Disable key expiry* à vérifier) |
+| Tailscale (dépôt officiel), machine `serveurhome` | ✅ (*Disable key expiry* à faire : expire le 3 juin 2027) |
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
 | Dockge (interface Docker), accès Tailscale uniquement | ✅ |
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
@@ -45,11 +46,11 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
-| Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
+| Sauvegardes : chaque nuit à 2 h sur le disque dur (30 jours), redémarrage le dimanche | ✅ (copie hors site à faire) |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
 | Bandeau LED : firmware v2 flashé en USB (`led-chambre.local`, 192.168.1.9), connecté à MQTT | ✅ (presets à recréer) |
 | Home Assistant : intégration MQTT et carte `led-strip-card` | à faire dans l'interface |
-| Pare-feu `ufw` | à faire |
+| Pare-feu nftables, SSH par clé uniquement, mises à jour de sécurité automatiques | ✅ |
 | AdGuard Home, Ollama, PostgreSQL | à redéployer |
 
 ## Installation du serveur (Debian 13)
@@ -132,19 +133,10 @@ Dans la console Tailscale :
   sinon la nouvelle s'appelle `serveurhome-1` ; puis **Disable key expiry** sur la nouvelle ;
 - **DNS** : **MagicDNS** et **HTTPS Certificates** activés.
 
-### 5. Pare-feu (à faire)
+### 5. Pare-feu et durcissement
 
-`ufw` n'est pas encore installé sur Debian. Home Assistant (port 8123) est donc joignable depuis tout
-le réseau local, ce qui reste acceptable (il demande un identifiant). À installer avant Mosquitto
-et AdGuard Home, en autorisant SSH **avant** d'activer le pare-feu pour ne pas perdre l'accès :
-
-```bash
-apt install -y ufw
-ufw allow in on tailscale0
-ufw allow from 192.168.1.0/24 to any port 22 proto tcp
-ufw allow from 192.168.1.0/24 to any port 8123 proto tcp
-ufw enable
-```
+Voir la section [Sécurité](#sécurité) : pare-feu nftables (`securite/pare-feu.nft`), SSH par clé
+uniquement, mises à jour de sécurité automatiques.
 
 ### 6. Disque dur 1 To (données de l'ancien serveur effacées)
 
@@ -327,7 +319,7 @@ routines-card.js  →  http://192.168.1.112:8098/api/…  (page en HTTP)  ou  ht
                          └ services/routines (Python) → data/routines/routines.db (SQLite)
 ```
 
-- **Base SQLite** `data/routines/routines.db` (hors Git, à inclure dans les sauvegardes) : tables `mois`
+- **Base SQLite** `data/routines/routines.db` (hors Git, sauvegardé chaque nuit) : tables `mois`
   (utilisateur, année, mois), `routine` (nom, ordre, type, unité, objectif, presets en JSON) et `entree`
   (routine, jour, valeur ou libellé de séance ; pour une case : 1 = ✓ oui, 0 = ✗ non). Consultable avec `sqlite3 data/routines/routines.db`.
 - **Migration automatique** au démarrage du service : une base de la première version (cases seulement)
@@ -420,7 +412,7 @@ pepito-card.js (micro du navigateur, MediaRecorder : webm/opus ou m4a sur iPhone
   gardé allumé pendant l'enregistrement (Wake Lock) ; si l'envoi échoue, l'enregistrement reste sur
   l'appareil avec « Réessayer » et « Garder le fichier sur cet appareil ». Sur téléphone, garder la page
   au premier plan : un écran verrouillé ou une autre app peuvent couper le micro.
-- **Fichiers** : `/opt/stacks/homelab/data/pepito/` (hors Git, à inclure dans les sauvegardes), environ
+- **Fichiers** : `/opt/stacks/homelab/data/pepito/` (hors Git, sauvegardé chaque nuit), environ
   1 Mo par minute.
 
 ```bash
@@ -624,6 +616,122 @@ Tout est dans [`homeassistant/packages/imprimante.yaml`](homeassistant/packages/
 > Historique : avant l'antenne, l'imprimante était reliée en Ethernet direct au serveur
 > (`enp1s0` en 10.42.0.1/24 + `dnsmasq` en DHCP seul). Cette configuration a été retirée du serveur.
 
+## Sécurité
+
+Audit du 5 décembre 2026 (tout ce qui a été mis en place depuis l'installation).
+
+### Mesures en place
+
+| Mesure | Détail |
+|---|---|
+| **Pare-feu** nftables | `securite/pare-feu.nft`, chargé au démarrage par `homelab-pare-feu.service` (table à part : ne touche pas aux règles de Docker ni de Tailscale). Accepte le réseau local, Tailscale, les conteneurs ; **bloque Internet**, en particulier l'**IPv6 public** du serveur (la Bbox donne une adresse IPv6 joignable de l'extérieur si son pare-feu IPv6 est coupé) et les ports publiés par Docker. |
+| **SSH** | `securite/sshd-homelab.conf` → `/etc/ssh/sshd_config.d/10-homelab.conf` : **clé uniquement** (mots de passe refusés, y compris pour `superuser`), `root` par clé, 3 essais, pas de X11. Secours : clavier + écran sur le serveur. |
+| **Mises à jour** | `unattended-upgrades` : correctifs de sécurité Debian installés chaque jour ; le redémarrage éventuel est fait après la sauvegarde de 2 h. |
+| **Accès distant** | Tailscale uniquement (`tailscale serve`, « tailnet only ») : aucun port ouvert sur la Bbox, pas de Funnel. |
+| **Services maison** (radar, Pépito, routines, Yuca…) | chaque requête porte la session HA, vérifiée auprès de HA (WebSocket) ; CORS limité aux adresses de HA ; noms de fichiers et identifiants validés par expressions régulières ; données externes échappées dans les pages (pas d'injection de HTML). |
+| **Conteneurs** | services maison sans privilèges, avec un utilisateur non `root` ; mémoire limitée ; journaux Docker plafonnés (`securite/daemon.json` : 3 × 10 Mo). |
+| **Secrets** | `.env` en `600`, jamais dans Git (historique vérifié : aucun jeton ni mot de passe) ; mot de passe MQTT obligatoire. |
+| **Disques** | `smartmontools` (surveillance SMART). Disque dur sain au 5/12/2026 (31 000 h, 0 secteur réalloué). |
+
+```bash
+nft list table inet homelab_pare_feu          # règles et compteurs de paquets bloqués
+cp securite/pare-feu.nft /etc/homelab/ && cp securite/homelab-pare-feu.service /etc/systemd/system/
+cp securite/sshd-homelab.conf /etc/ssh/sshd_config.d/10-homelab.conf && sshd -t && systemctl reload ssh
+cp securite/daemon.json /etc/docker/ && dockerd --validate --config-file=/etc/docker/daemon.json
+systemctl daemon-reload && systemctl enable --now homelab-pare-feu
+apt install -y unattended-upgrades smartmontools rsync sqlite3
+```
+
+### Points de vigilance (à faire de ton côté)
+
+1. **Tailscale, ACL** : aujourd'hui tout appareil du tailnet joint tous les ports du serveur, dont
+   **Dockge** (contrôle total du serveur, protégé par son seul mot de passe) et **Fluidd** (imprimante
+   **sans mot de passe**). Avant d'ajouter le téléphone de Flo : ACL limitant ses appareils à `:443`
+   (et `:8444-8448` pour les pages). Dans la console Tailscale : *Disable key expiry* sur `serveurhome`
+   (sinon il sort du tailnet le 3 juin 2027).
+2. **Home Assistant** : activer l'**authentification à deux facteurs** (Profil → Sécurité → TOTP) pour le
+   compte administrateur. Ne pas créer de jeton longue durée inutile.
+3. **Réseau local en HTTP** : `http://192.168.1.112:8123` (et les ports 8097-8099) transmettent mot de passe
+   et session **en clair** sur le Wi-Fi. Depuis l'extérieur et de préférence aussi à la maison, utiliser
+   `https://serveurhome.tail935d3b.ts.net`. MQTT (1883) est aussi en clair, sur le réseau local seulement.
+4. **Imprimante 3D** : Moonraker/Fluidd sans authentification sur le réseau local : tout appareil connecté
+   au Wi-Fi peut lancer, arrêter ou chauffer l'imprimante. Ne pas laisser d'invités sur le Wi-Fi principal
+   (réseau invité de la Bbox).
+5. **Bbox** : changer son mot de passe d'administration (il a circulé dans une conversation) ; vérifier que
+   le **pare-feu IPv6** est actif, que l'**UPnP** est désactivé et qu'aucune redirection de port / DMZ
+   n'existe ; réserver les IP `.112` (serveur) et `.197` (imprimante).
+6. **Sauvegardes** : le disque dur est **dans le même PC** (vol, incendie, surtension, rançongiciel :
+   tout est perdu). Ajouter une copie hors site chiffrée (voir ci-dessous) et tester une restauration de
+   temps en temps. Les sauvegardes contiennent tous les secrets (`.env`, identité Tailscale, clés SSH,
+   clé Wi-Fi) : ne jamais les copier en clair ailleurs.
+7. **Dockge** monte `/var/run/docker.sock` : qui a son mot de passe a le contrôle total du serveur
+   (mot de passe long et unique).
+8. **Clé SSH du PC** : c'est le seul accès à distance ; la protéger par une phrase de passe, et garder
+   une seconde clé (autre appareil) dans `authorized_keys` en secours.
+9. **Images non épinglées** (`:latest`, `:stable`) : une mise à jour peut casser un service ; mettre à jour
+   à la main (`docker compose pull && docker compose up -d`) plutôt qu'automatiquement.
+
+## Sauvegardes et restauration
+
+`homelab-sauvegarde.timer` lance [`services/sauvegarde/sauvegarde.sh`](services/sauvegarde/sauvegarde.sh)
+**chaque nuit à 2 h** (ou au démarrage suivant si le serveur était éteint) :
+
+| Dossier sur le disque dur | Contenu |
+|---|---|
+| `/mnt/hdd/sauvegardes/quotidien/AAAA-MM-JJ/conf/` | **tout ce qu'il faut pour remonter le serveur** : `/opt/stacks` (stacks, `.env`, configuration et `.storage` de Home Assistant, Dockge, Yuca), Wi-Fi (`/etc/network`), clés SSH du serveur et autorisées, identité Tailscale, pare-feu, réglages Docker et APT, volumes Docker (MQTT, webcam) |
+| `…/bases/` | bases SQLite copiées **à chaud** de façon cohérente (`sqlite3 .backup`) puis **vérifiées** (`integrity_check`) : historique HA, routines, Yuca, Dockge |
+| `…/donnees/pepito/` | enregistrements Pépito |
+| `…/infos/` | paquets installés, conteneurs et images, ports `tailscale serve`, état des disques |
+| `/mnt/hdd/sauvegardes/dernier` | lien vers la plus récente ; `ETAT.txt` : résultat de la dernière |
+
+- **30 sauvegardes quotidiennes** gardées. Un fichier inchangé d'un jour à l'autre n'est pas recopié
+  (lien dur) : une nuit coûte ~6 Mo. Dossier `700`, lisible par `root` seulement.
+- **Redémarrage** après la sauvegarde : le **dimanche** et chaque fois qu'une mise à jour l'exige
+  (`/run/reboot-required`). Jamais si l'imprimante imprime, ni si le serveur vient de démarrer, ni si la
+  sauvegarde a échoué. Réglage dans `/etc/homelab/sauvegarde.conf` :
+  `REDEMARRAGE=dimanche | chaque-nuit | jamais`, `GARDER_JOURS=30`.
+- Redémarrage testé le 5/12/2026 : tout revient seul en ~1 min (pare-feu, Tailscale, conteneurs, HA).
+
+```bash
+cp services/sauvegarde/homelab-sauvegarde.{service,timer} /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now homelab-sauvegarde.timer
+systemctl start homelab-sauvegarde              # sauvegarde immédiate (+ redémarrage si c'est le jour)
+SANS_REDEMARRAGE=1 services/sauvegarde/sauvegarde.sh   # sauvegarde immédiate, sans redémarrage
+cat /mnt/hdd/sauvegardes/ETAT.txt ; journalctl -u homelab-sauvegarde -n 30
+systemctl list-timers homelab-sauvegarde.timer  # prochaine exécution
+```
+
+### Remonter le serveur à partir du disque dur
+
+Sur un Debian 13 neuf (Wi-Fi : étape 1 de l'installation), disque dur monté sur `/mnt/hdd` :
+
+```bash
+S=/mnt/hdd/sauvegardes/dernier
+cp $S/conf/etc/network/interfaces /etc/network/ && cp -a $S/conf/etc/ssh/ssh_host_* /etc/ssh/
+mkdir -p /root/.ssh && cp $S/conf/root/.ssh/authorized_keys /root/.ssh/
+# Docker et Tailscale : étapes 3 et 4, puis reprendre l'identité Tailscale (même nom, même IP)
+systemctl stop tailscaled && rsync -a $S/conf/var/lib/tailscale/ /var/lib/tailscale/ && systemctl start tailscaled
+rsync -a $S/conf/opt/stacks/ /opt/stacks/
+cp $S/bases/homelab_homeassistant_home-assistant_v2.db /opt/stacks/homelab/homeassistant/home-assistant_v2.db
+cp $S/bases/homelab_data_routines_routines.db           /opt/stacks/homelab/data/routines/routines.db
+cp $S/bases/homelab_dockge_data_dockge.db               /opt/stacks/homelab/dockge/data/dockge.db
+cp $S/bases/yuca_data_products.db                       /opt/stacks/yuca/data/products.db
+rsync -a $S/donnees/pepito/ /opt/stacks/homelab/data/pepito/
+rsync -a $S/conf/etc/homelab/ /etc/homelab/ && cp $S/conf/etc/systemd/system/homelab-* /etc/systemd/system/
+# puis la section Sécurité (sshd, daemon.json, paquets), et :
+systemctl daemon-reload && systemctl enable --now homelab-pare-feu homelab-sauvegarde.timer
+cd /opt/stacks/homelab && docker compose up -d --build
+cd /opt/stacks/homelab/dockge && docker compose up -d
+cd /opt/stacks/yuca && docker compose up -d --build
+cat $S/infos/tailscale-serve.txt                 # refaire les « tailscale serve --bg --https=… » listés
+```
+
+### Copie hors site (proposition, à décider)
+
+Le plus simple : `rclone` vers un stockage en ligne (Google Drive, OneDrive…) avec chiffrement
+(`rclone crypt`), lancé à la fin de la sauvegarde de 2 h, uniquement `conf/` et `bases/` (~20 Mo). Autre
+option sans cloud : un second disque USB gardé ailleurs, mis à jour une fois par mois.
+
 ## Autres stacks
 
 Chaque projet garde son propre repo, cloné dans `/opt/stacks/<nom>` pour apparaître dans Dockge.
@@ -641,7 +749,7 @@ mkdir -p data && chown 1000:1000 data
 docker compose up -d --build
 ```
 
-- Données : `/opt/stacks/yuca/data/products.db` (à inclure dans les sauvegardes).
+- Données : `/opt/stacks/yuca/data/products.db` (sauvegardé chaque nuit).
 - Mise à jour du code : `cd /opt/stacks/yuca && git pull && docker compose up -d --build`
   (ou bouton *Update* dans Dockge après le `git pull`).
 
@@ -759,7 +867,7 @@ Les requêtes autorisées partent vers Internet **chiffrées** (DNS over HTTPS).
 cd ~/homelab && git pull
 ss -lntup 'sport = :53'          # rien ne doit apparaître : le port 53 est libre sur Debian
 docker compose up -d adguardhome
-ufw allow from 192.168.1.0/24 to any port 53   # DNS pour le réseau local (TCP et UDP)
+# DNS : déjà autorisé depuis le réseau local et Tailscale par le pare-feu (securite/pare-feu.nft)
 ```
 
 Debian n'utilise pas `systemd-resolved` : le port 53 est libre. AdGuard Home écoute quand même
@@ -847,7 +955,6 @@ et des statistiques.
 Quand le dossier `assistant/` existe :
 
 ```bash
-ufw allow from 172.30.0.0/24 to any port 8123 proto tcp   # le bot joint Home Assistant
 docker compose --profile bot up -d --build
 ```
 

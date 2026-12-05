@@ -38,7 +38,7 @@ services:
     #   - /dev/serial/by-id/usb-XXXX:/dev/ttyUSB0
 
   # ── Broker MQTT (bandeau LED, objets ESP32) ──
-  # Réseau de l'hôte : joignable par les ESP sur 192.168.1.112:1883 (règle ufw dans le README),
+  # Réseau de l'hôte : joignable par les ESP sur 192.168.1.112:1883 (pare-feu : réseau local seulement, voir README),
   # et par Home Assistant sur localhost:1883.
   mosquitto:
     image: eclipse-mosquitto:2
@@ -49,8 +49,10 @@ services:
       MQTT_USER: ${MQTT_USER}
       MQTT_PASSWORD: ${MQTT_PASSWORD}
     # Le fichier de mots de passe est régénéré à chaque démarrage depuis le .env
+    # (supprimé d'abord : mosquitto_passwd -c refuse d'écraser un fichier existant)
     command: >
-      sh -c 'mosquitto_passwd -c -b /mosquitto/data/passwd "$$MQTT_USER" "$$MQTT_PASSWORD"
+      sh -c 'rm -f /mosquitto/data/passwd
+      && mosquitto_passwd -c -b /mosquitto/data/passwd "$$MQTT_USER" "$$MQTT_PASSWORD"
       && chown mosquitto:mosquitto /mosquitto/data/passwd
       && chmod 0700 /mosquitto/data/passwd
       && exec mosquitto -c /mosquitto/config/mosquitto.conf'
