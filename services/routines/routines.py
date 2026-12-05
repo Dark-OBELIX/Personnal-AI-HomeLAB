@@ -1,7 +1,7 @@
 """Routines : suivi mensuel des routines, propre à chaque utilisateur Home Assistant.
 
 Chaque utilisateur crée un « mois » (du 1er au dernier jour). Chaque routine a un type :
-  case      oui / non par jour                         (Lecture, Méditation…)
+  case      oui ✓ / non ✗ / non renseigné par jour      (Lecture, Méditation…)
   quantite  un nombre par jour, avec unité et objectif  (Hydratation : 1,5 L, objectif 2 L)
   seances   une ou plusieurs séances par jour, choisies dans des presets
             (Sport : CrossFit, Rugby, RPM…)
@@ -20,7 +20,7 @@ API (port ROUTINES_PORT, 8098 ; réseau local et HTTPS via tailscale serve, port
                                    (changer de type efface les saisies de la routine pour ce mois)
   DELETE /api/routines/<id>
   PUT    /api/routines/<id>/jours/<jour>
-           case     {fait: true|false}
+           case     {etat: "oui" | "non" | null}    (ancien format accepté : {fait: true|false})
            quantite {valeur: 1.5 | null}
            seances  {seances: ["CrossFit", "RPM"]}      (liste complète du jour)
   GET    /api/sante
@@ -234,7 +234,7 @@ def routine_dict(r: sqlite3.Row, entries: list[sqlite3.Row]) -> dict:
     for e in entries:
         key = str(e["jour"])
         if r["type"] == "case":
-            days[key] = True
+            days[key] = "oui" if (e["valeur"] or 0) >= 1 else "non"
         elif r["type"] == "quantite":
             days[key] = e["valeur"]
         else:
@@ -337,9 +337,13 @@ def set_day(con, user: User, routine_id: int, jour: int, body: dict) -> dict:
         raise BadRequest("jour hors du mois")
     con.execute("DELETE FROM entree WHERE routine_id = ? AND jour = ?", (routine_id, jour))
     if r["type"] == "case":
-        if body.get("fait"):
-            con.execute("INSERT INTO entree(routine_id, jour, valeur) VALUES (?, ?, 1)", (routine_id, jour))
-        value = bool(body.get("fait"))
+        etat = body.get("etat", "oui" if body.get("fait") else None)
+        if etat not in ("oui", "non", None):
+            raise BadRequest("etat : oui, non ou null")
+        if etat:
+            con.execute("INSERT INTO entree(routine_id, jour, valeur) VALUES (?, ?, ?)",
+                        (routine_id, jour, 1 if etat == "oui" else 0))
+        value = etat
     elif r["type"] == "quantite":
         value = clean_number(body.get("valeur"), "valeur")
         if value:

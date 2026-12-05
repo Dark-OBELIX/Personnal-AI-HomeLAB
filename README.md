@@ -299,15 +299,19 @@ cases ; à partir de 1 050 px (PC), statistiques dans une colonne à gauche et t
 
 | Type de routine | Exemple | Saisie du jour | Statistiques du mois |
 |---|---|---|---|
-| **Case à cocher** | Lecture, Méditation | ✓ oui / non | jours faits, % |
+| **Case à cocher** | Lecture, Méditation | ✓ oui (vert) / ✗ non (rouge) / vide | jours faits, %, nombre de ✗ |
 | **Quantité** (unité, objectif) | Hydratation en L, objectif 2 L | nombre, bouton « + » (+0,25), vert si l'objectif est atteint | total, moyenne par jour, jours à l'objectif |
 | **Séances** (presets) | Sport : CrossFit, Rugby, RPM | une ou plusieurs séances par jour, choisies dans les presets (✕ pour retirer) | nombre de séances, jours, détail par preset |
 
+- **Vue lecture** (par défaut) : le tableau n'affiche que les résultats (✓ ✗, quantités, séances), sans champs.
+- **Saisir un jour** : un appui sur la ligne du jour ouvre une fenêtre avec toutes les routines du jour en grand
+  (✓ Oui / ✗ Non / Effacer, quantité avec +0,25 et +0,5, un bouton par preset de séance) ; ◀ ▶ pour passer
+  au jour voisin.
+- **✏️ Modifier** (en haut) : saisie directe dans le tableau (cases : 1er appui ✓, 2e ✗, 3e vide), ＋ Nouvelle
+  routine, appui sur le nom d'une routine pour la modifier (nom, type, unité et objectif, presets, suppression),
+  suppression du mois. **Changer de type** efface les saisies de cette routine pour le mois (confirmation).
 - **Créer le mois** (bouton), en reprenant au choix les routines du mois précédent (avec leurs réglages :
   type, unité, objectif, presets ; sans les saisies) ; naviguer de mois en mois.
-- **＋ Nouvelle routine** ; un appui sur l'en-tête d'une colonne ouvre le formulaire : nom, type, unité et
-  objectif, presets, suppression. **Changer de type** est possible mais efface les saisies de cette routine
-  pour le mois (avertissement et confirmation).
 - Chaque saisie est enregistrée tout de suite sur le serveur ; jour courant mis en évidence, week-ends grisés,
   défilement jusqu'à aujourd'hui.
 
@@ -318,7 +322,7 @@ routines-card.js  →  http://192.168.1.112:8098/api/…  (page en HTTP)  ou  ht
 
 - **Base SQLite** `data/routines/routines.db` (hors Git, à inclure dans les sauvegardes) : tables `mois`
   (utilisateur, année, mois), `routine` (nom, ordre, type, unité, objectif, presets en JSON) et `entree`
-  (routine, jour, valeur ou libellé de séance). Consultable avec `sqlite3 data/routines/routines.db`.
+  (routine, jour, valeur ou libellé de séance ; pour une case : 1 = ✓ oui, 0 = ✗ non). Consultable avec `sqlite3 data/routines/routines.db`.
 - **Migration automatique** au démarrage du service : une base de la première version (cases seulement)
   est mise à jour sans perte (sauvegarde faite avant : `/root/sauvegardes-routines/routines-avant-types.db`).
 - **Accès** : chaque requête porte la session Home Assistant ; l'utilisateur est identifié par HA
