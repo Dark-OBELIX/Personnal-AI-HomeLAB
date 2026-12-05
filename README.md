@@ -34,7 +34,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
-| Imprimante 3D Neptune 4 Pro : liaison Ethernet directe, Fluidd via Tailscale | ✅ (intégration HA à faire) |
+| Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale | ✅ (IP à réserver dans la Bbox, intégration HA à faire) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
@@ -308,58 +308,46 @@ docker compose start homeassistant
 
 ## Imprimante 3D (Elegoo Neptune 4 Pro, Klipper)
 
-La Neptune 4 Pro embarque son propre ordinateur (carte **MKS Pi**, nom réseau `mkspi`) avec **Klipper,
-Moonraker et Fluidd** : le serveur n'a rien à faire tourner pour elle. Elle n'a pas de Wi-Fi et la box
-est trop loin pour un câble : elle est reliée **directement au port Ethernet du serveur**, sur un petit
-réseau privé isolé.
+La Neptune 4 Pro embarque son propre ordinateur (carte **MKS Pi**, Debian 10, nom réseau `mkspi`)
+avec **Klipper, Moonraker et Fluidd** : le serveur n'a rien à faire tourner pour elle.
 
 ```
-Box ⇄ Wi-Fi ⇄ serveur 192.168.1.112
-                 └ enp1s0 10.42.0.1 ── câble ── imprimante 10.42.0.10 (Moonraker :7125, Fluidd :80)
+Box ⇄ Wi-Fi ⇄ imprimante 192.168.1.197 (Moonraker :7125, Fluidd :80)   ← antenne USB Realtek RTL8188GU
+       ⇄ Wi-Fi ⇄ serveur 192.168.1.112 (Home Assistant, tailscale serve :8443 → Fluidd)
 ```
 
 > Le port USB de l'imprimante (puce CH340) ne donne accès qu'à sa carte électronique : il ne sert pas
 > ici (un second Klipper sur le serveur entrerait en conflit avec celui de l'imprimante).
+> **IP à réserver dans la Bbox** pour l'antenne Wi-Fi de l'imprimante (MAC `50:2b:73:e4:75:1c`).
 
-### Réseau (serveur)
+### Wi-Fi de l'imprimante (antenne USB)
 
-```bash
-cat > /etc/network/interfaces.d/enp1s0-imprimante <<'EOF2'
-auto enp1s0
-iface enp1s0 inet static
-    address 10.42.0.1/24
-EOF2
-ifup enp1s0
-
-apt install -y dnsmasq
-cat > /etc/dnsmasq.d/imprimante.conf <<'EOF2'
-port=0                      # DHCP seulement : le port 53 reste libre (AdGuard Home)
-interface=enp1s0
-bind-interfaces
-dhcp-range=10.42.0.10,10.42.0.50,255.255.255.0,12h
-dhcp-option=option:router   # pas de passerelle : imprimante isolée d'Internet
-dhcp-option=option:dns-server
-dhcp-authoritative
-log-dhcp
-dhcp-host=mkspi,10.42.0.10  # adresse fixe par nom (la MKS Pi peut changer de MAC)
-EOF2
-systemctl restart dnsmasq
-cat /var/lib/misc/dnsmasq.leases                     # « 10.42.0.10 mkspi »
-curl -s http://10.42.0.10:7125/server/info          # « klippy_state": "ready" »
-```
-
-La route par défaut reste le Wi-Fi : l'imprimante n'a pas accès à Internet (choix de sécurité ;
-ajouter une passerelle et une règle NAT si un jour elle doit se mettre à jour en ligne).
-
-### Fluidd à distance
+L'image MKS lance son propre `wpa_supplicant` sur `wlan0` (ifupdown et service `makerbase-wlan0`),
+ce qui empêche NetworkManager d'utiliser l'antenne et cache le Wi-Fi à l'écran
+(« wpa_supplicant couldn't grab this interface »). Le script
+[`services/imprimante/wifi-networkmanager.sh`](services/imprimante/wifi-networkmanager.sh) confie le Wi-Fi
+à NetworkManager seul : sauvegarde (`*.avant-nm`), arrêt et masquage de `makerbase-wlan0`,
+suppression des anciennes connexions, connexion au réseau (mot de passe demandé sans l'afficher).
 
 ```bash
-tailscale serve --bg --https=8443 http://10.42.0.10:80
+# sur l'imprimante (compte mks), depuis le serveur :
+scp services/imprimante/wifi-networkmanager.sh imprimante:
+ssh -t imprimante sudo bash wifi-networkmanager.sh "Chez les medocains"
 ```
 
-Interface de l'imprimante : `https://serveurhome.<tailnet>.ts.net:8443`, depuis un appareil Tailscale.
-Moonraker accepte sans clé les clients des réseaux privés (`trusted_clients` d'origine, dont `10.0.0.0/8`),
-donc le serveur et Home Assistant.
+Testé : après un redémarrage, l'imprimante revient seule sur le Wi-Fi en une quarantaine de secondes.
+
+### Accès
+
+- **SSH depuis le serveur** : `ssh imprimante` (clé `/root/.ssh/id_ed25519_imprimante`, alias dans
+  `/root/.ssh/config`). Les commandes `sudo` demandent le mot de passe du compte `mks`.
+- **Fluidd à distance** : `tailscale serve --bg --https=8443 http://192.168.1.197:80`, puis
+  `https://serveurhome.<tailnet>.ts.net:8443` depuis un appareil Tailscale.
+- Moonraker accepte sans clé les clients des réseaux privés (`trusted_clients` d'origine, dont
+  `192.168.0.0/16`), donc le serveur et Home Assistant.
+
+> Historique : avant l'antenne, l'imprimante était reliée en Ethernet direct au serveur
+> (`enp1s0` en 10.42.0.1/24 + `dnsmasq` en DHCP seul). Cette configuration a été retirée du serveur.
 
 ## Autres stacks
 
