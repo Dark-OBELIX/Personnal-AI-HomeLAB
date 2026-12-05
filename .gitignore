@@ -4,6 +4,7 @@
 # Données générées par Home Assistant (on ne versionne que la config)
 homeassistant/*
 !homeassistant/configuration.yaml
+!homeassistant/packages/
 !homeassistant/www/
 homeassistant/www/*
 !homeassistant/www/led-strip-card.js

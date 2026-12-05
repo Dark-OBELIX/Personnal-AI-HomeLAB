@@ -1,0 +1,104 @@
+# Imprimante 3D (Elegoo Neptune 4 Pro, Klipper) — intégration Moonraker
+#
+# - sensor.imprimante_fichiers      : fichiers G-code présents sur l'imprimante (API Moonraker)
+# - input_select.imprimante_fichier : choix du fichier à imprimer (liste mise à jour automatiquement)
+# - script.imprimante_lancer_impression : lance le fichier choisi (seulement si l'imprimante est libre)
+# - automatisations : liste des fichiers, notification iPhone en fin d'impression ou en cas d'incident
+#
+# Adresse de l'imprimante : 192.168.1.197 (bail à réserver dans la Bbox).
+
+rest:
+  - resource: http://192.168.1.197:7125/server/files/list?root=gcodes
+    scan_interval: 60
+    timeout: 10
+    sensor:
+      - name: "Imprimante fichiers"
+        unique_id: imprimante_fichiers
+        icon: mdi:file-document-multiple
+        unit_of_measurement: fichiers
+        value_template: "{{ value_json.result | length }}"
+        json_attributes_path: "$"
+        json_attributes:
+          - result
+
+input_select:
+  imprimante_fichier:
+    name: "Fichier à imprimer"
+    icon: mdi:file-cad
+    options:
+      - "Aucun fichier"
+
+script:
+  imprimante_lancer_impression:
+    alias: "Imprimante : lancer l'impression"
+    icon: mdi:printer-3d-nozzle
+    mode: single
+    sequence:
+      - variables:
+          fichier: "{{ states('input_select.imprimante_fichier') }}"
+          etat: "{{ states('sensor.bureau_neptune_4pro_current_print_state') }}"
+      - if:
+          - condition: template
+            value_template: "{{ etat in ['printing', 'paused'] or fichier in ['Aucun fichier', 'unknown', ''] }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              title: "Impression non lancée"
+              message: >
+                {% if etat in ['printing', 'paused'] %}L'imprimante est occupée ({{ etat }}).
+                {% else %}Aucun fichier sélectionné.{% endif %}
+          - stop: "Imprimante occupée ou fichier absent"
+      - action: moonraker.send_gcode
+        data:
+          device_id: "{{ device_id('sensor.bureau_neptune_4pro_current_print_state') }}"
+          gcode: 'SDCARD_PRINT_FILE FILENAME="{{ fichier }}"'
+          wait: false
+
+automation:
+  - id: imprimante_liste_fichiers
+    alias: "Imprimante : liste des fichiers à imprimer"
+    description: "Recopie dans le sélecteur les fichiers G-code de l'imprimante, les plus récents d'abord."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.imprimante_fichiers
+      - trigger: homeassistant
+        event: start
+    actions:
+      - delay: "00:00:02"
+      - action: input_select.set_options
+        target:
+          entity_id: input_select.imprimante_fichier
+        data:
+          options: >
+            {% set f = state_attr('sensor.imprimante_fichiers', 'result') or [] %}
+            {% set noms = (f | sort(attribute='modified', reverse=true) | map(attribute='path') | list)[:40] %}
+            {{ noms if noms | count > 0 else ['Aucun fichier'] }}
+
+  - id: imprimante_notification
+    alias: "Imprimante : notification de fin d'impression ou d'incident"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.bureau_neptune_4pro_current_print_state
+        from: printing
+        to:
+          - complete
+          - cancelled
+          - error
+          - paused
+    actions:
+      - action: notify.mobile_app_skywalker
+        data:
+          title: >
+            {{ {'complete': '✅ Impression terminée',
+                'cancelled': '⛔ Impression annulée',
+                'error': '❌ Erreur d’impression',
+                'paused': '⏸️ Impression en pause'}[trigger.to_state.state] }}
+          message: >
+            {{ states('sensor.bureau_neptune_4pro_filename') or 'Fichier inconnu' }}{%
+               if trigger.to_state.state == 'paused' %} — fin de filament ou pause demandée ?{% endif %}{%
+               if trigger.to_state.state == 'error' %} — {{ states('sensor.bureau_neptune_4pro_current_print_message') }}{% endif %}
+          data:
+            entity_id: camera.bureau_neptune_4pro_thumbnail
+            url: /imprimante-3d

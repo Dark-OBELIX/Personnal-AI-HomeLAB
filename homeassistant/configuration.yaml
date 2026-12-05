@@ -8,6 +8,15 @@
 
 default_config:
 
+# Configuration versionnée par sujet (homeassistant/packages/*.yaml, dans Git)
+homeassistant:
+  packages: !include_dir_named packages
+
+# Automatisations, scripts et scènes créés dans l'interface (fichiers gérés par HA, hors Git)
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
 # Historique : on n'enregistre pas les entités dont les attributs changent à chaque
 # relevé (la liste Info Wi-Fi change toutes les minutes avec le signal Wi-Fi).
 # Les compteurs (sensor.wifi_appareils…) restent dans l'historique.
