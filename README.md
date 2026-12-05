@@ -666,8 +666,9 @@ apt install -y unattended-upgrades smartmontools rsync sqlite3
    clé Wi-Fi) : ne jamais les copier en clair ailleurs.
 7. **Dockge** monte `/var/run/docker.sock` : qui a son mot de passe a le contrôle total du serveur
    (mot de passe long et unique).
-8. **Clé SSH du PC** : c'est le seul accès à distance ; la protéger par une phrase de passe, et garder
-   une seconde clé (autre appareil) dans `authorized_keys` en secours.
+8. **Clé SSH du PC** : seul accès à distance, protégée par une phrase de passe (5/12/2026). Pas de seconde
+   clé (choix assumé) : si le PC est perdu, secours = clavier + écran sur le serveur, puis ajouter la
+   nouvelle clé dans `/root/.ssh/authorized_keys`.
 9. **Images non épinglées** (`:latest`, `:stable`) : une mise à jour peut casser un service ; mettre à jour
    à la main (`docker compose pull && docker compose up -d`) plutôt qu'automatiquement.
 
