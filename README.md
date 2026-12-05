@@ -247,16 +247,20 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 
 ## Radar (avions autour de la maison)
 
-Page **« Radar »** dans la barre latérale : les avions à moins de **20 km** de la position « Maison »
-de Home Assistant, rafraîchis toutes les 10 s. Un seul réglage, en haut à droite : **Radar ⇄ Carte**
-(mémorisé par navigateur). Nord en haut dans les deux modes.
+Page **« Radar »** dans la barre latérale : les avions autour de la position « Maison » de Home
+Assistant, rafraîchis toutes les 10 s. Deux réglages, mémorisés par navigateur : **Radar ⇄ Carte**
+(en haut à droite) et le **rayon**, de 5 à 100 km (curseur en bas à droite, 20 km par défaut).
+Nord en haut dans les deux modes.
 
 - **Radar** : écran vert, cercles tous les 5 km, balayage animé, échos qui pâlissent après son passage.
-- **Carte** : même affichage sur un fond OpenStreetMap assombri.
+- **Carte** : même affichage sur le fond Esri « gris foncé » (OpenStreetMap refuse les tuiles demandées
+  depuis Home Assistant, qui n'envoie pas d'en-tête Referer : erreur 403).
 - Avions orientés selon leur route, avec indicatif, altitude (niveau de vol au-dessus de 6000 ft) et
   vitesse ; **jaune/rouge sous 3000 m** ; traînée des dernières positions.
-- **Clic sur un avion** : type, immatriculation, altitude, montée/descente, vitesse, distance,
-  lien « Suivre ce vol » (globe.adsb.lol).
+- **Clic sur un avion** : **départ → arrivée**, type, immatriculation, altitude, montée/descente,
+  vitesse, distance, lien « Suivre ce vol » (globe.adsb.lol). La route vient de
+  [adsbdb](https://www.adsbdb.com) d'après l'indicatif : c'est la route *habituelle* de ce numéro de vol,
+  parfois inexacte, et absente pour les vols privés. Mise en cache 6 h, 8 recherches au plus par cycle.
 
 ```
 services/radar (Python)  →  MQTT  →  sensor.radar_liste  →  homeassistant/www/radar-card.js
@@ -265,8 +269,8 @@ services/radar (Python)  →  MQTT  →  sensor.radar_liste  →  homeassistant/
 
 | Entité | Contenu |
 |---|---|
-| `sensor.radar_avions` | nombre d'avions dans le rayon (historique conservé) |
-| `sensor.radar_liste` | même nombre + liste détaillée (**exclue de l'historique**) |
+| `sensor.radar_avions` | nombre d'avions à moins de 20 km (`RADAR_RADIUS_KM`, historique conservé) |
+| `sensor.radar_liste` | même nombre + liste détaillée jusqu'à 100 km (`RADAR_MAX_KM`, **exclue de l'historique**) |
 | `binary_sensor.radar_api` | l'API adsb.lol répond-elle ? |
 
 **Données** : [adsb.lol](https://adsb.lol), réseau communautaire de récepteurs ADS-B, gratuit et sans
@@ -292,7 +296,8 @@ python3 services/radar/make_dashboard.py homeassistant/.storage
 docker compose start homeassistant
 ```
 
-- Changer de rayon : `RADAR_RADIUS_KM` dans `docker-compose.yml`, puis `docker compose up -d radar`.
+- Rayon par défaut (compteur) et rayon maximal (limite du curseur) : `RADAR_RADIUS_KM` et
+  `RADAR_MAX_KM` dans `docker-compose.yml`, puis `docker compose up -d radar`.
 - Après une modification de `radar-card.js` : incrémenter `CARD_VERSION` dans
   `services/radar/make_dashboard.py` et relancer l'étape 3 (sinon le navigateur garde l'ancienne carte).
 - Si la position « Maison » change dans Home Assistant : relancer l'étape 1, puis `docker compose up -d radar`.

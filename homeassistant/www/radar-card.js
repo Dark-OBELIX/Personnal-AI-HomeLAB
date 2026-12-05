@@ -277,7 +277,8 @@ class RadarCard extends HTMLElement {
       p.vario_m_min > 150 ? ` · ↗ ${p.vario_m_min} m/min` : p.vario_m_min < -150 ? ` · ↘ ${-p.vario_m_min} m/min` : " · en palier";
     const route = p.depart || p.arrivee
       ? `<div class="route">🛫 ${esc(p.depart || "?")} → 🛬 ${esc(p.arrivee || "?")}
-           <small>${esc([p.depart_aeroport, p.arrivee_aeroport].filter(Boolean).join(" → "))}</small></div>`
+           <small>${esc([p.depart_aeroport, p.arrivee_aeroport].filter(Boolean).join(" → "))}
+           · route habituelle de ce numéro de vol, parfois inexacte</small></div>`
       : `<div class="route"><small>Départ et arrivée inconnus (vol privé ou indicatif absent de la base)</small></div>`;
     this._info.innerHTML = `
       <span class="close" title="Fermer">✕</span>
