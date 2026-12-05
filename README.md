@@ -1,6 +1,6 @@
 # Personnal-AI-HomeLAB
 
-Serveur personnel auto-hébergé sur un PC i5 (7e gén., 8 Go, sans GPU), sous Ubuntu :
+Serveur personnel auto-hébergé sur un PC i5 (7e gén., 8 Go, sans GPU), sous Debian 13 :
 Home Assistant, un modèle local (Qwen3 4B via Ollama), une base nutrition et hydratation,
 et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tailscale.
 
@@ -17,17 +17,112 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 
 > Docker contourne `ufw` pour les ports publiés : aucun service n'est publié sur `0.0.0.0`.
 
-## Prérequis sur le serveur
+## État actuel (5 décembre 2026)
 
-Ubuntu, Docker, Tailscale et `ufw` déjà installés :
+| Élément | État |
+|---|---|
+| Debian 13.8, session `root`, accès SSH par clé | ✅ |
+| Wi-Fi (clé USB), IP `192.168.1.112` | ✅ (bail à réserver dans la Bbox) |
+| Docker et Docker Compose (dépôt officiel) | ✅ |
+| Tailscale (dépôt officiel), machine `serveurhome` | ✅ (*Disable key expiry* à vérifier) |
+| Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
+| Bandeau LED | à reflasher avec `MQTT_URI=mqtt://192.168.1.112:1883` (ancien serveur en `.111`) |
+| Pare-feu `ufw` | à faire |
+| Mosquitto, AdGuard Home, Ollama, PostgreSQL | à redéployer |
+
+## Installation du serveur (Debian 13)
+
+Le serveur a été réinstallé sous **Debian 13.8** (image *netinst* officielle), sans interface graphique.
+On travaille directement en **`root`** : `sudo` n'est pas installé, les commandes de ce README
+s'écrivent donc sans `sudo`.
+
+### 1. Wi-Fi (clé USB)
+
+L'installation s'est faite sans réseau : les outils Wi-Fi ont été installés depuis une clé USB
+(`wpasupplicant`, `iw` et leurs dépendances, téléchargés sur un autre PC).
 
 ```bash
-sudo ufw status            # actif : tailscale0 autorisé, 22 et 8123 depuis 192.168.1.0/24
-sudo ufw allow from 192.168.1.0/24 to any port 1883 proto tcp   # MQTT pour les ESP du réseau local
+ip -br link                                   # l'interface Wi-Fi : wlx70f11c492a66
+wpa_passphrase "NomDuWifi"                    # tape le mot de passe → ligne psk=<64 caractères>
+nano /etc/network/interfaces
 ```
 
-Dans la console Tailscale (page DNS) : **MagicDNS** et **HTTPS Certificates** activés,
-et **Disable key expiry** sur la machine `serveurhome`.
+```
+allow-hotplug wlx70f11c492a66
+iface wlx70f11c492a66 inet dhcp
+    wpa-ssid "NomDuWifi"
+    wpa-psk <la clé psk de 64 caractères>
+```
+
+```bash
+chmod 600 /etc/network/interfaces             # le fichier contient la clé Wi-Fi
+ifup wlx70f11c492a66
+```
+
+Sources de paquets officielles (l'installation hors ligne n'avait gardé que la clé USB) :
+
+```bash
+printf 'deb http://deb.debian.org/debian trixie main contrib non-free-firmware\ndeb http://deb.debian.org/debian trixie-updates main contrib non-free-firmware\ndeb http://security.debian.org/debian-security trixie-security main contrib non-free-firmware\n' > /etc/apt/sources.list
+apt update && apt upgrade -y
+```
+
+> **IP fixe** : le serveur est en `192.168.1.112`. Réserver ce bail dans la Bbox pour l'adresse MAC
+> de la clé Wi-Fi (`ip link show wlx70f11c492a66`). Le Wi-Fi suffit, mais un câble Ethernet (`enp1s0`)
+> serait plus fiable, surtout si le serveur devient le DNS de la maison (AdGuard Home).
+
+### 2. Accès SSH par clé
+
+Debian refuse la connexion `root` par mot de passe en SSH : on autorise la clé publiée sur GitHub.
+
+```bash
+apt install -y openssh-server curl
+mkdir -p /root/.ssh && chmod 700 /root/.ssh
+curl -fsSL https://github.com/Dark-OBELIX.keys >> /root/.ssh/authorized_keys
+chmod 600 /root/.ssh/authorized_keys
+```
+
+Ensuite, depuis le PC : `ssh root@192.168.1.112`. L'écran et le clavier ne sont plus nécessaires
+(redémarrage testé : Wi-Fi et SSH reviennent seuls en moins d'une minute).
+
+### 3. Docker (dépôt officiel)
+
+```bash
+apt install -y ca-certificates curl git
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+printf 'Types: deb\nURIs: https://download.docker.com/linux/debian\nSuites: trixie\nComponents: stable\nSigned-By: /etc/apt/keyrings/docker.asc\n' > /etc/apt/sources.list.d/docker.sources
+apt update && apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+docker run --rm hello-world
+```
+
+### 4. Tailscale (dépôt officiel)
+
+```bash
+curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list
+apt update && apt install -y tailscale
+tailscale up --hostname=serveurhome          # ouvrir le lien affiché et se connecter
+```
+
+Dans la console Tailscale :
+- **Machines** : supprimer l'ancienne machine `serveurhome` (installation Ubuntu) si elle existe encore,
+  sinon la nouvelle s'appelle `serveurhome-1` ; puis **Disable key expiry** sur la nouvelle ;
+- **DNS** : **MagicDNS** et **HTTPS Certificates** activés.
+
+### 5. Pare-feu (à faire)
+
+`ufw` n'est pas encore installé sur Debian. Home Assistant (port 8123) est donc joignable depuis tout
+le réseau local, ce qui reste acceptable (il demande un identifiant). À installer avant Mosquitto
+et AdGuard Home, en autorisant SSH **avant** d'activer le pare-feu pour ne pas perdre l'accès :
+
+```bash
+apt install -y ufw
+ufw allow in on tailscale0
+ufw allow from 192.168.1.0/24 to any port 22 proto tcp
+ufw allow from 192.168.1.0/24 to any port 8123 proto tcp
+ufw enable
+```
 
 ## Démarrage
 
@@ -36,9 +131,12 @@ git clone https://github.com/Dark-OBELIX/Personnal-AI-HomeLAB.git ~/homelab && c
 cp .env.example .env && chmod 600 .env
 sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
 sed -i "s|^MQTT_PASSWORD=.*|MQTT_PASSWORD=$(openssl rand -hex 16)|" .env
-docker compose up -d
-docker compose ps          # 5 services : running / healthy
+docker compose up -d homeassistant   # pour l'instant : Home Assistant seul
+docker compose ps
 ```
+
+Home Assistant : `http://192.168.1.112:8123` (premier démarrage : création du compte, 1 à 2 minutes).
+Plus tard, toute la pile : `docker compose up -d` (5 services : running / healthy).
 
 Télécharger le modèle (environ 2,5 Go) puis mesurer sa vitesse :
 
@@ -53,11 +151,11 @@ La réflexion se désactive par option (`--think=false`, ou `think: false` dans 
 ## Home Assistant à distance (Tailscale)
 
 ```bash
-sudo tailscale serve --bg --tls-terminated-tcp=443 tcp://localhost:8123
+tailscale serve --bg --tls-terminated-tcp=443 tcp://localhost:8123
 ```
 
 Home Assistant est alors joignable sur `https://serveurhome.<tailnet>.ts.net`, uniquement
-depuis tes appareils Tailscale. Sur le réseau local : `http://192.168.1.111:8123`.
+depuis tes appareils Tailscale. Sur le réseau local : `http://192.168.1.112:8123`.
 
 Tailscale gère le certificat HTTPS et transmet la connexion telle quelle, sans en-têtes de proxy :
 aucun réglage de « proxy de confiance » n'est nécessaire dans Home Assistant. Contrepartie :
@@ -78,7 +176,7 @@ Le firmware est dans [`firmware/led_web/`](firmware/led_web/README.md) : configu
 
 1. **Brancher Home Assistant sur Mosquitto** : Paramètres → Appareils et services → Ajouter une intégration
    → **MQTT** → broker `127.0.0.1`, port `1883`, utilisateur et mot de passe = `MQTT_USER` / `MQTT_PASSWORD` du `.env`.
-2. **Flasher le bandeau** (voir son README) avec `MQTT_URI=mqtt://192.168.1.111:1883` et les mêmes identifiants.
+2. **Flasher le bandeau** (voir son README) avec `MQTT_URI=mqtt://192.168.1.112:1883` et les mêmes identifiants.
    L'appareil apparaît tout seul dans l'intégration MQTT : lumière, preset, bouton « Enregistrer comme preset »,
    signal Wi-Fi, adresse IP.
 3. **Carte de tableau de bord** `led-strip-card` (couleur, luminosité, presets) :
@@ -101,28 +199,28 @@ AdGuard Home répond aux requêtes DNS de tes appareils et renvoie une adresse v
 de publicité et de pistage. Tout le réseau est protégé, sans rien installer sur les appareils.
 Les requêtes autorisées partent vers Internet **chiffrées** (DNS over HTTPS).
 
-> Prérequis : une **adresse IP fixe** pour le serveur (bail DHCP réservé dans la Bbox pour `192.168.1.111`).
+> Prérequis : une **adresse IP fixe** pour le serveur (bail DHCP réservé dans la Bbox pour `192.168.1.112`).
 > Un serveur DNS qui change d'adresse coupe Internet à toute la maison.
 
 ### 1. Démarrer le conteneur
 
 ```bash
 cd ~/homelab && git pull
-sudo ss -lntup 'sport = :53'          # seul systemd-resolved (127.0.0.53) doit apparaître
+ss -lntup 'sport = :53'          # rien ne doit apparaître : le port 53 est libre sur Debian
 docker compose up -d adguardhome
-sudo ufw allow from 192.168.1.0/24 to any port 53   # DNS pour le réseau local (TCP et UDP)
+ufw allow from 192.168.1.0/24 to any port 53   # DNS pour le réseau local (TCP et UDP)
 ```
 
-On garde `systemd-resolved` : AdGuard Home écoute seulement sur les IP locale et Tailscale du serveur,
-pas sur `127.0.0.53`, donc pas de conflit sur le port 53.
+Debian n'utilise pas `systemd-resolved` : le port 53 est libre. AdGuard Home écoute quand même
+seulement sur les IP locale et Tailscale du serveur (voir l'étape 3).
 
 ### 2. Assistant de configuration
 
 Depuis un appareil connecté à Tailscale, ouvrir `http://serveurhome:3000` :
 
 - **Interface d'administration** : toutes les interfaces, port **3000** (le port 80 reste libre) ;
-- **Serveur DNS** : l'interface Wi-Fi du serveur (`192.168.1.111`), port **53**.
-  Ne pas choisir « toutes les interfaces » : le port 53 de `127.0.0.53` est déjà pris ;
+- **Serveur DNS** : l'interface Wi-Fi du serveur (`192.168.1.112`), port **53**.
+  Éviter « toutes les interfaces » : le DNS n'a pas à être joignable par Docker ou d'autres réseaux ;
 - créer le compte administrateur (mot de passe solide, à garder dans ton gestionnaire).
 
 ### 3. Écouter aussi sur Tailscale
@@ -131,7 +229,7 @@ Pour que tes appareils Tailscale (iPhone en 4G, PC au travail) profitent aussi d
 
 ```bash
 tailscale ip -4                                         # ex. 100.106.133.114
-sudo nano ~/homelab/adguardhome/conf/AdGuardHome.yaml
+nano ~/homelab/adguardhome/conf/AdGuardHome.yaml
 ```
 
 Dans la section `dns:`, mettre les deux adresses :
@@ -139,7 +237,7 @@ Dans la section `dns:`, mettre les deux adresses :
 ```yaml
 dns:
   bind_hosts:
-    - 192.168.1.111
+    - 192.168.1.112
     - 100.106.133.114
 ```
 
@@ -162,14 +260,14 @@ docker compose restart adguardhome
 ### 5. Tester
 
 ```bash
-dig @192.168.1.111 doubleclick.net +short      # 0.0.0.0 : bloqué
-dig @192.168.1.111 wikipedia.org +short        # une vraie adresse : autorisé
+dig @192.168.1.112 doubleclick.net +short      # 0.0.0.0 : bloqué
+dig @192.168.1.112 wikipedia.org +short        # une vraie adresse : autorisé
 ```
 
 ### 6. L'utiliser sur le réseau
 
 1. **Bbox (recommandé)** : dans l'interface de la box, réglages DHCP ou DNS du réseau local, mettre
-   `192.168.1.111` comme **seul** serveur DNS distribué. Un DNS secondaire public ferait passer une partie
+   `192.168.1.112` comme **seul** serveur DNS distribué. Un DNS secondaire public ferait passer une partie
    des publicités. Vérifier aussi les réglages DNS IPv6 : en IPv6, les appareils peuvent recevoir le DNS de
    l'opérateur et contourner le filtre.
 2. **Si la Bbox ne permet pas de changer le DNS** : le régler appareil par appareil (Wi-Fi → DNS manuel),
@@ -198,7 +296,7 @@ et des statistiques.
 Quand le dossier `assistant/` existe :
 
 ```bash
-sudo ufw allow from 172.30.0.0/24 to any port 8123 proto tcp   # le bot joint Home Assistant
+ufw allow from 172.30.0.0/24 to any port 8123 proto tcp   # le bot joint Home Assistant
 docker compose --profile bot up -d --build
 ```
 
