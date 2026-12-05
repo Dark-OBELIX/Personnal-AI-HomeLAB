@@ -15,3 +15,4 @@ recorder:
   exclude:
     entities:
       - sensor.wifi_liste
+      - sensor.radar_liste      # positions des avions, toutes les 10 s

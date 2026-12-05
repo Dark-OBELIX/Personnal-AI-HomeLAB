@@ -7,6 +7,7 @@ homeassistant/*
 !homeassistant/www/
 homeassistant/www/*
 !homeassistant/www/led-strip-card.js
+!homeassistant/www/radar-card.js
 
 # AdGuard Home : configuration générée (contient le mot de passe administrateur)
 adguardhome/

@@ -1,0 +1,261 @@
+"""Radar : avions dans un rayon autour de la maison, publiés dans Home Assistant par MQTT.
+
+Source : API publique et gratuite adsb.lol (réseau communautaire ADS-B, données ODbL),
+interrogée toutes les 10 s. Position du centre : RADAR_LATITUDE / RADAR_LONGITUDE (.env du
+serveur, copiées de la position « Maison » de Home Assistant ; jamais dans Git).
+
+Entités (appareil « Radar ») :
+  sensor.radar_avions     nombre d'avions dans le rayon (historique conservé)
+  sensor.radar_liste      même nombre, avec le détail en attribut « avions » (hors historique)
+  binary_sensor.radar_api l'API répond-elle ?
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import signal
+import threading
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+
+import httpx
+import paho.mqtt.client as mqtt
+
+log = logging.getLogger("radar")
+
+FT_TO_M = 0.3048
+KT_TO_KMH = 1.852
+NM_TO_KM = 1.852
+EARTH_RADIUS_KM = 6371.0
+
+
+@dataclass(frozen=True)
+class Settings:
+    latitude: float
+    longitude: float
+    radius_km: float
+    interval_s: int
+    api_url: str
+    mqtt_host: str
+    mqtt_port: int
+    mqtt_user: str
+    mqtt_password: str
+    discovery_prefix: str
+    base_topic: str
+
+
+def load_settings() -> Settings:
+    return Settings(
+        latitude=float(os.environ["RADAR_LATITUDE"]),
+        longitude=float(os.environ["RADAR_LONGITUDE"]),
+        radius_km=float(os.getenv("RADAR_RADIUS_KM", "20")),
+        interval_s=int(os.getenv("POLL_INTERVAL", "10")),
+        api_url=os.getenv("ADSB_API_URL", "https://api.adsb.lol/v2/point").rstrip("/"),
+        mqtt_host=os.getenv("MQTT_HOST", "host.docker.internal"),
+        mqtt_port=int(os.getenv("MQTT_PORT", "1883")),
+        mqtt_user=os.environ["MQTT_USER"],
+        mqtt_password=os.environ["MQTT_PASSWORD"],
+        discovery_prefix=os.getenv("HA_DISCOVERY_PREFIX", "homeassistant"),
+        base_topic=os.getenv("MQTT_BASE_TOPIC", "radar"),
+    )
+
+
+# ── Géométrie ──────────────────────────────────────────────────────────────
+
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
+
+
+def bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Relèvement depuis le point 1 vers le point 2, en degrés depuis le nord."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    x = math.sin(dl) * math.cos(p2)
+    y = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(x, y)) + 360) % 360
+
+
+# ── Données ADS-B ──────────────────────────────────────────────────────────
+
+@dataclass
+class Aircraft:
+    id: str               # adresse OACI (hex)
+    indicatif: str        # indicatif de vol, sinon immatriculation, sinon hex
+    immat: str
+    type: str             # code OACI du modèle (A20N, B738…)
+    lat: float
+    lon: float
+    altitude_m: int | None
+    au_sol: bool
+    vitesse_kmh: int | None
+    cap: float | None     # route suivie, degrés depuis le nord
+    vario_m_min: int | None
+    distance_km: float
+    relevement: float     # direction de l'avion vue depuis la maison
+    squawk: str
+    vu_il_y_a_s: float
+
+
+def _num(value) -> float | None:
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+def parse_aircraft(a: dict, s: Settings) -> Aircraft | None:
+    lat, lon = _num(a.get("lat")), _num(a.get("lon"))
+    if lat is None or lon is None:
+        return None
+    dist = distance_km(s.latitude, s.longitude, lat, lon)
+    if dist > s.radius_km:
+        return None
+    alt = a.get("alt_baro")
+    on_ground = alt == "ground"
+    alt_ft = _num(alt) if not on_ground else 0.0
+    gs, rate = _num(a.get("gs")), _num(a.get("baro_rate"))
+    track = _num(a.get("track"))
+    if track is None:
+        track = _num(a.get("true_heading"))
+    hex_id = str(a.get("hex") or "").lower()
+    flight = str(a.get("flight") or "").strip()
+    reg = str(a.get("r") or "").strip()
+    return Aircraft(
+        id=hex_id,
+        indicatif=flight or reg or hex_id.upper(),
+        immat=reg,
+        type=str(a.get("t") or ""),
+        lat=round(lat, 5),
+        lon=round(lon, 5),
+        altitude_m=round(alt_ft * FT_TO_M) if alt_ft is not None else None,
+        au_sol=on_ground,
+        vitesse_kmh=round(gs * KT_TO_KMH) if gs is not None else None,
+        cap=round(track, 1) if track is not None else None,
+        vario_m_min=round(rate * FT_TO_M) if rate is not None else None,
+        distance_km=round(dist, 2),
+        relevement=round(bearing_deg(s.latitude, s.longitude, lat, lon), 1),
+        squawk=str(a.get("squawk") or ""),
+        vu_il_y_a_s=round(_num(a.get("seen_pos")) or _num(a.get("seen")) or 0.0, 1),
+    )
+
+
+def fetch_aircraft(http: httpx.Client, s: Settings) -> list[Aircraft]:
+    radius_nm = math.ceil(s.radius_km / NM_TO_KM) + 1  # marge, filtrage exact ensuite
+    r = http.get(f"{s.api_url}/{s.latitude:.4f}/{s.longitude:.4f}/{radius_nm}")
+    r.raise_for_status()
+    planes = [p for a in (r.json().get("ac") or []) if (p := parse_aircraft(a, s))]
+    return sorted(planes, key=lambda p: p.distance_km)
+
+
+# ── MQTT / Home Assistant ──────────────────────────────────────────────────
+
+class Publisher:
+    def __init__(self, s: Settings) -> None:
+        self._s = s
+        self.status_topic = f"{s.base_topic}/status"
+        self.state_topic = f"{s.base_topic}/state"
+        self.list_topic = f"{s.base_topic}/avions"
+        self.api_topic = f"{s.base_topic}/api"
+        self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="radar")
+        self._client.username_pw_set(s.mqtt_user, s.mqtt_password)
+        self._client.will_set(self.status_topic, "offline", retain=True)
+        self._client.on_connect = self._on_connect
+
+    def start(self) -> None:
+        self._client.connect_async(self._s.mqtt_host, self._s.mqtt_port, keepalive=60)
+        self._client.loop_start()
+
+    def stop(self) -> None:
+        self._client.publish(self.status_topic, "offline", retain=True).wait_for_publish(2)
+        self._client.loop_stop()
+        self._client.disconnect()
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
+        if reason_code.is_failure:
+            log.error("MQTT refusé : %s", reason_code)
+            return
+        log.info("Connecté à MQTT")
+        self._publish_discovery()
+        client.publish(self.status_topic, "online", retain=True)
+
+    def _publish_discovery(self) -> None:
+        p = self._s.discovery_prefix
+        device = {"identifiers": ["radar"], "name": "Radar", "manufacturer": "Homelab",
+                  "model": "adsb.lol → MQTT"}
+        common = {"availability_topic": self.status_topic, "device": device,
+                  "state_topic": self.state_topic, "value_template": "{{ value_json.avions }}",
+                  "unit_of_measurement": "avions"}
+        self._client.publish(f"{p}/sensor/radar/avions/config", json.dumps({
+            **common, "name": "Avions à proximité", "unique_id": "radar_avions",
+            "default_entity_id": "sensor.radar_avions", "icon": "mdi:airplane",
+            "state_class": "measurement",
+        }), retain=True)
+        self._client.publish(f"{p}/sensor/radar/liste/config", json.dumps({
+            **common, "name": "Liste des avions", "unique_id": "radar_liste",
+            "default_entity_id": "sensor.radar_liste", "icon": "mdi:radar",
+            "json_attributes_topic": self.list_topic,
+        }), retain=True)
+        self._client.publish(f"{p}/binary_sensor/radar/api/config", json.dumps({
+            "availability_topic": self.status_topic, "device": device,
+            "name": "API ADS-B", "unique_id": "radar_api", "default_entity_id": "binary_sensor.radar_api",
+            "state_topic": self.api_topic, "value_template": "{{ value_json.etat }}",
+            "json_attributes_topic": self.api_topic, "device_class": "connectivity",
+            "payload_on": "ON", "payload_off": "OFF",
+        }), retain=True)
+
+    def publish_aircraft(self, planes: list[Aircraft]) -> None:
+        self._client.publish(self.state_topic, json.dumps({"avions": len(planes)}), retain=True)
+        self._client.publish(self.list_topic, json.dumps({
+            "avions": [asdict(p) for p in planes],
+            "rayon_km": self._s.radius_km,
+            "mise_a_jour": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }, ensure_ascii=False), retain=True)
+
+    def publish_api(self, ok: bool, message: str) -> None:
+        self._client.publish(self.api_topic, json.dumps(
+            {"etat": "ON" if ok else "OFF", "message": message}, ensure_ascii=False), retain=True)
+
+
+# ── Boucle principale ──────────────────────────────────────────────────────
+
+def run() -> None:
+    s = load_settings()
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+
+    publisher = Publisher(s)
+    publisher.start()
+    http = httpx.Client(timeout=8, headers={"User-Agent": "homelab-radar/1.0 (Home Assistant)"})
+    last_count = -1
+    failures = 0
+    try:
+        while not stop.is_set():
+            wait = s.interval_s
+            try:
+                planes = fetch_aircraft(http, s)
+                publisher.publish_aircraft(planes)
+                publisher.publish_api(True, f"{len(planes)} avions dans {s.radius_km:g} km")
+                failures = 0
+                if len(planes) != last_count:
+                    log.info("%d avion(s) dans un rayon de %g km", len(planes), s.radius_km)
+                    last_count = len(planes)
+            except (httpx.HTTPError, ValueError) as exc:
+                failures += 1
+                wait = min(s.interval_s * 2 ** min(failures, 4), 300)  # recul progressif
+                publisher.publish_api(False, f"API injoignable : {exc}")
+                log.warning("API ADS-B : %s (nouvel essai dans %d s)", exc, wait)
+            stop.wait(wait)
+    finally:
+        http.close()
+        publisher.stop()
+        log.info("Arrêt")
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    run()
