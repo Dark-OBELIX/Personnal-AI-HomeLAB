@@ -15,6 +15,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
+| `radar` | Service Python : avions à moins de 20 km de la maison (API publique adsb.lol) → MQTT → page « Radar » de HA | aucun port, connexion sortante vers api.adsb.lol |
 | `wifi-info` | Service Python : appareils connectés à la Bbox → MQTT → Home Assistant (page « Info Wi-Fi ») | aucun port, lecture de l'API locale de la Bbox |
 | `yuca` | Bot Discord Yuca Maison : score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca`) | aucun port, connexion sortante vers Discord |
 
@@ -32,6 +33,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Dockge (interface Docker), accès Tailscale uniquement | ✅ |
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
+| Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
@@ -242,6 +244,58 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 
 > Réseau : le réseau Docker est en IPv4 seul et `mabbox.bytel.fr` ne se résout qu'en IPv6 depuis la
 > maison ; le compose force `mabbox.bytel.fr:192.168.1.254` (le certificat HTTPS reste vérifié).
+
+## Radar (avions autour de la maison)
+
+Page **« Radar »** dans la barre latérale : les avions à moins de **20 km** de la position « Maison »
+de Home Assistant, rafraîchis toutes les 10 s. Un seul réglage, en haut à droite : **Radar ⇄ Carte**
+(mémorisé par navigateur). Nord en haut dans les deux modes.
+
+- **Radar** : écran vert, cercles tous les 5 km, balayage animé, échos qui pâlissent après son passage.
+- **Carte** : même affichage sur un fond OpenStreetMap assombri.
+- Avions orientés selon leur route, avec indicatif, altitude (niveau de vol au-dessus de 6000 ft) et
+  vitesse ; **jaune/rouge sous 3000 m** ; traînée des dernières positions.
+- **Clic sur un avion** : type, immatriculation, altitude, montée/descente, vitesse, distance,
+  lien « Suivre ce vol » (globe.adsb.lol).
+
+```
+services/radar (Python)  →  MQTT  →  sensor.radar_liste  →  homeassistant/www/radar-card.js
+  api.adsb.lol, 10 s                 (attribut « avions »)     page « Radar » (vue panneau)
+```
+
+| Entité | Contenu |
+|---|---|
+| `sensor.radar_avions` | nombre d'avions dans le rayon (historique conservé) |
+| `sensor.radar_liste` | même nombre + liste détaillée (**exclue de l'historique**) |
+| `binary_sensor.radar_api` | l'API adsb.lol répond-elle ? |
+
+**Données** : [adsb.lol](https://adsb.lol), réseau communautaire de récepteurs ADS-B, gratuit et sans
+compte (licence ODbL). Les avions sans transpondeur ADS-B (certains ULM, hélicoptères militaires)
+n'apparaissent pas. Fond de carte © contributeurs OpenStreetMap.
+
+### Mise en place
+
+```bash
+cd /opt/stacks/homelab
+# 1. Centre du cercle : copie de la position « Maison » de Home Assistant dans .env (hors Git)
+python3 - <<'PY'
+import json, re
+c = json.load(open("homeassistant/.storage/core.config"))["data"]
+t = re.sub(r"^RADAR_(LATITUDE|LONGITUDE)=.*\n?", "", open(".env").read(), flags=re.M)
+open(".env", "w").write(t.rstrip("\n") + "\nRADAR_LATITUDE=%s\nRADAR_LONGITUDE=%s\n" % (c["latitude"], c["longitude"]))
+PY
+# 2. Service
+docker compose up -d --build radar
+# 3. Ressource et page (Home Assistant arrêté pendant l'écriture)
+docker compose stop homeassistant
+python3 services/radar/make_dashboard.py homeassistant/.storage
+docker compose start homeassistant
+```
+
+- Changer de rayon : `RADAR_RADIUS_KM` dans `docker-compose.yml`, puis `docker compose up -d radar`.
+- Après une modification de `radar-card.js` : incrémenter `CARD_VERSION` dans
+  `services/radar/make_dashboard.py` et relancer l'étape 3 (sinon le navigateur garde l'ancienne carte).
+- Si la position « Maison » change dans Home Assistant : relancer l'étape 1, puis `docker compose up -d radar`.
 
 ## Autres stacks
 
