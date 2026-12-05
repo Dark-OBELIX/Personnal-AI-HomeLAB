@@ -373,6 +373,26 @@ Appareil créé : `mkspi` (pièce « Bureau »), 183 entités, dont 129 boutons 
 `…_current_print_state`, `…_filename`, `button.bureau_neptune_4pro_pause_print` / `resume_print` /
 `cancel_print`, `number.bureau_neptune_4pro_extruder_target` / `bed_target`, `camera.bureau_neptune_4pro_thumbnail`.
 
+### Page « Imprimante 3D », lancement d'impression et notifications
+
+Tout est dans [`homeassistant/packages/imprimante.yaml`](homeassistant/packages/imprimante.yaml)
+(packages chargés par `configuration.yaml`) et la page est créée par
+[`services/imprimante/make_dashboard.py`](services/imprimante/make_dashboard.py) (Home Assistant arrêté) :
+
+- **Page « Imprimante 3D »** (barre latérale) : état, progression, temps restant, couche, aperçu de la
+  pièce, boutons Pause / Reprendre / Annuler (confirmation), températures et consignes, ventilateur,
+  vitesse, éclairage, graphique des températures.
+- **Lancer une impression** : choisir le fichier dans « Fichier à imprimer » (liste des G-code présents
+  sur l'imprimante, rafraîchie chaque minute, les plus récents d'abord), puis **Lancer l'impression**
+  (confirmation « plateau vide »). Le script `script.imprimante_lancer_impression` refuse si l'imprimante
+  imprime déjà ou est en pause, et envoie `SDCARD_PRINT_FILE` par l'action `moonraker.send_gcode`.
+  Les fichiers arrivent sur l'imprimante depuis le trancheur ou par Fluidd.
+- **Notifications iPhone** (`notify.mobile_app_skywalker`) quand une impression se termine, est
+  annulée, échoue ou se met en pause (fin de filament), avec l'aperçu de la pièce ; un appui ouvre la page.
+
+> `configuration.yaml` inclut aussi `automations.yaml`, `scripts.yaml` et `scenes.yaml` (créés vides) :
+> sans eux, les automatisations faites dans l'interface ne pouvaient pas être enregistrées.
+
 > Historique : avant l'antenne, l'imprimante était reliée en Ethernet direct au serveur
 > (`enp1s0` en 10.42.0.1/24 + `dnsmasq` en DHCP seul). Cette configuration a été retirée du serveur.
 
