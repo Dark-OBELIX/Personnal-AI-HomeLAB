@@ -2,9 +2,10 @@
 dans Home Assistant par MQTT, avec la découverte automatique.
 
 Entités créées (appareil « Info Wi-Fi ») :
-  sensor.wifi_appareils            nombre d'appareils connectés, liste complète en attribut
+  sensor.wifi_appareils            nombre d'appareils connectés
   sensor.wifi_appareils_wifi       nombre d'appareils en Wi-Fi
   sensor.wifi_appareils_filaires   nombre d'appareils en câble
+  sensor.wifi_liste                même nombre, avec la liste détaillée en attribut « appareils »
   binary_sensor.wifi_bbox          la Bbox répond-elle ?
 
 Lecture seule : le service ne modifie jamais un réglage de la box.
@@ -207,10 +208,14 @@ class Publisher:
             "model": "Bbox → MQTT",
         }
         common = {"availability_topic": self.status_topic, "device": device}
+        # Compteurs : historique conservé (graphiques).
+        # Liste : la seule entité qui porte le détail en attributs ; elle change à chaque
+        # relevé (signal), donc elle est exclue de l'historique (recorder, configuration.yaml).
         sensors = {
-            "appareils": ("Appareils connectés", "{{ value_json.total }}", "mdi:devices", True),
+            "appareils": ("Appareils connectés", "{{ value_json.total }}", "mdi:devices", False),
             "appareils_wifi": ("Appareils en Wi-Fi", "{{ value_json.wifi }}", "mdi:wifi", False),
             "appareils_filaires": ("Appareils en câble", "{{ value_json.filaires }}", "mdi:ethernet", False),
+            "liste": ("Liste des appareils", "{{ value_json.total }}", "mdi:format-list-bulleted", True),
         }
         for key, (name, template, icon, with_list) in sensors.items():
             config = {
@@ -221,11 +226,12 @@ class Publisher:
                 "state_topic": self.state_topic,
                 "value_template": template,
                 "icon": icon,
-                "state_class": "measurement",
                 "unit_of_measurement": "appareils",
             }
             if with_list:
                 config["json_attributes_topic"] = self.attr_topic
+            else:
+                config["state_class"] = "measurement"
             self._client.publish(f"{p}/sensor/wifi_info/{key}/config", json.dumps(config), retain=True)
 
         bbox = {
