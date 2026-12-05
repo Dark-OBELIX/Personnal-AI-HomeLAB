@@ -34,7 +34,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
-| Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale | ✅ (IP à réserver dans la Bbox, intégration HA à faire) |
+| Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
@@ -368,6 +368,10 @@ rm -rf $T && docker compose restart homeassistant
 Puis **Paramètres → Appareils et services → Ajouter une intégration → Moonraker** : hôte
 `192.168.1.197`, port `7125`, sans clé d'API. Entités : températures buse et plateau, progression,
 temps restant, fichier en cours, état, boutons pause / reprise / annulation, consignes de température.
+Appareil créé : `mkspi` (pièce « Bureau »), 183 entités, dont 129 boutons de macros Klipper ; principales :
+`sensor.bureau_neptune_4pro_extruder_temperature`, `…_bed_temperature`, `…_progress`, `…_print_time_left`,
+`…_current_print_state`, `…_filename`, `button.bureau_neptune_4pro_pause_print` / `resume_print` /
+`cancel_print`, `number.bureau_neptune_4pro_extruder_target` / `bed_target`, `camera.bureau_neptune_4pro_thumbnail`.
 
 > Historique : avant l'antenne, l'imprimante était reliée en Ethernet direct au serveur
 > (`enp1s0` en 10.42.0.1/24 + `dnsmasq` en DHCP seul). Cette configuration a été retirée du serveur.
