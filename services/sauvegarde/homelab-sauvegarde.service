@@ -1,0 +1,11 @@
+[Unit]
+Description=Sauvegarde du homelab sur le disque dur (puis redémarrage selon /etc/homelab/sauvegarde.conf)
+RequiresMountsFor=/mnt/hdd
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/stacks/homelab/services/sauvegarde/sauvegarde.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h
