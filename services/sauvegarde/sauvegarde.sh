@@ -9,7 +9,8 @@
 #       donnees/                   enregistrements Pépito
 #       infos/                     paquets installés, images Docker, ports Tailscale, état des disques
 #     dernier -> quotidien/…       la plus récente
-#     ETAT.txt                     résultat de la dernière sauvegarde
+#     ETAT.txt                     résultat de la dernière sauvegarde (et de la copie hors site)
+#   + archive chiffrée sur Google Drive (rclone, homelab-chiffre:archives/AAAA-MM-JJ.tar.gz) si configurée
 #
 # Réglages (facultatifs) dans /etc/homelab/sauvegarde.conf :
 #   GARDER_JOURS=30                nombre de sauvegardes quotidiennes conservées
@@ -68,6 +69,7 @@ CONF=(
   /etc/fstab /etc/hostname /etc/hosts
   /etc/ssh                                      # clés du serveur (évite l'alerte « host key changed »)
   /etc/docker /etc/homelab
+  /root/.config/rclone /root/rclone-cles-de-chiffrement.txt   # accès Google Drive et clés de la copie hors site
   /etc/apt/sources.list /etc/apt/sources.list.d /etc/apt/apt.conf.d/20auto-upgrades
   /root/.ssh                                    # clés autorisées
   /var/lib/tailscale                            # identité Tailscale du serveur (même nom, même IP)
@@ -108,7 +110,24 @@ printf 'OK le %s : %s (%s, %s s), %s sauvegardes gardées, %s libres sur le disq
   "$(date '+%F %T')" "$CIBLE" "$TAILLE" "$(( $(date +%s) - DEBUT ))" "$N" "$LIBRE" | tee "$DEST/ETAT.txt"
 trap - ERR
 
-# ── 6. Redémarrage ────────────────────────────────────────────────────────────
+# ── 6. Copie hors site chiffrée (Google Drive, rclone crypt) ──────────────────
+# Une archive par nuit : homelab-chiffre:archives/AAAA-MM-JJ.tar.gz (homelab-chiffre: =
+# gdrive:homelab-sauvegardes, contenus et noms chiffrés ; clés : voir README). Une archive plutôt
+# qu'un miroir : Google Drive est très lent pour des centaines de petits fichiers.
+if [[ ${SANS_HORS_SITE:-0} != 1 ]] && rclone listremotes 2>/dev/null | grep -qx 'homelab-chiffre:'; then
+  log "Copie hors site (Google Drive, chiffrée)"
+  ARCHIVE=$DEST/.archive-hors-site.tar.gz
+  if tar -C "$CIBLE" -czf "$ARCHIVE" . \
+     && timeout 30m rclone copyto "$ARCHIVE" "homelab-chiffre:archives/$JOUR.tar.gz" -q \
+     && timeout 10m rclone delete homelab-chiffre:archives --min-age "${HORS_SITE_JOURS:-30}d" -q; then
+    echo "Copie hors site OK le $(date '+%F %T') : archives/$JOUR.tar.gz ($(du -h "$ARCHIVE" | cut -f1), Google Drive, chiffrée)" | tee -a "$DEST/ETAT.txt"
+  else
+    echo "Copie hors site ÉCHEC le $(date '+%F %T') : voir journalctl -u homelab-sauvegarde" | tee -a "$DEST/ETAT.txt"
+  fi
+  rm -f "$ARCHIVE"
+fi
+
+# ── 7. Redémarrage ────────────────────────────────────────────────────────────
 [[ ${SANS_REDEMARRAGE:-0} == 1 ]] && { log "Redémarrage : désactivé pour ce lancement"; exit 0; }
 raison=""
 [[ -f /run/reboot-required ]] && raison="mise à jour du système à appliquer"

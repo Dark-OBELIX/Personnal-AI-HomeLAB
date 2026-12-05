@@ -46,7 +46,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
-| Sauvegardes : chaque nuit à 2 h sur le disque dur (30 jours), redémarrage le dimanche | ✅ (copie hors site à faire) |
+| Sauvegardes : chaque nuit à 2 h sur le disque dur + Google Drive chiffré (30 jours), redémarrage le dimanche | ✅ |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
 | Bandeau LED : firmware v2 flashé en USB (`led-chambre.local`, 192.168.1.9), connecté à MQTT | ✅ (presets à recréer) |
 | Home Assistant : intégration MQTT et carte `led-strip-card` | à faire dans l'interface |
@@ -660,9 +660,9 @@ apt install -y unattended-upgrades smartmontools rsync sqlite3
 5. **Bbox** : changer son mot de passe d'administration (il a circulé dans une conversation) ; vérifier que
    le **pare-feu IPv6** est actif, que l'**UPnP** est désactivé et qu'aucune redirection de port / DMZ
    n'existe ; réserver les IP `.112` (serveur) et `.197` (imprimante).
-6. **Sauvegardes** : le disque dur est **dans le même PC** (vol, incendie, surtension, rançongiciel :
-   tout est perdu). Ajouter une copie hors site chiffrée (voir ci-dessous) et tester une restauration de
-   temps en temps. Les sauvegardes contiennent tous les secrets (`.env`, identité Tailscale, clés SSH,
+6. **Sauvegardes** : le disque dur est **dans le même PC** ; la copie chiffrée sur Google Drive couvre
+   vol, incendie ou rançongiciel **à condition de garder ses deux clés hors du serveur** (gestionnaire de
+   mots de passe). Tester une restauration de temps en temps. Les sauvegardes contiennent tous les secrets (`.env`, identité Tailscale, clés SSH,
    clé Wi-Fi) : ne jamais les copier en clair ailleurs.
 7. **Dockge** monte `/var/run/docker.sock` : qui a son mot de passe a le contrôle total du serveur
    (mot de passe long et unique).
@@ -726,11 +726,43 @@ cd /opt/stacks/yuca && docker compose up -d --build
 cat $S/infos/tailscale-serve.txt                 # refaire les « tailscale serve --bg --https=… » listés
 ```
 
-### Copie hors site (proposition, à décider)
+### Copie hors site chiffrée (Google Drive)
 
-Le plus simple : `rclone` vers un stockage en ligne (Google Drive, OneDrive…) avec chiffrement
-(`rclone crypt`), lancé à la fin de la sauvegarde de 2 h, uniquement `conf/` et `bases/` (~20 Mo). Autre
-option sans cloud : un second disque USB gardé ailleurs, mis à jour une fois par mois.
+À la fin de chaque sauvegarde, la copie du jour part sur **Google Drive** en **une archive chiffrée**
+(`rclone crypt` : contenu et noms illisibles pour Google) : `archives/AAAA-MM-JJ.tar.gz`, environ 6 Mo,
+**30 jours** gardés (`HORS_SITE_JOURS` dans `/etc/homelab/sauvegarde.conf`). Une archive plutôt qu'un
+miroir : Drive met plus de 10 minutes pour quelques centaines de petits fichiers, contre environ 2 minutes
+pour une archive. Le résultat est ajouté à `ETAT.txt` ; un échec de l'envoi n'empêche ni la sauvegarde
+locale ni le redémarrage.
+
+- **Accès Google** : `rclone` avec la portée `drive.file` (il ne voit **que** les fichiers qu'il a créés,
+  dossier `homelab-sauvegardes`), distant `gdrive:` ; le distant chiffré est `homelab-chiffre:`.
+- **Clés de chiffrement** : `/root/rclone-cles-de-chiffrement.txt` (mot de passe + sel, générés au
+  hasard). **À recopier dans un gestionnaire de mots de passe** : si le serveur et son disque dur
+  disparaissent, la copie sur Drive est illisible sans elles.
+- Restauration testée le 5/12/2026 depuis Drive avec ces deux seules clés : archive identique au fichier près.
+
+Mise en place (autorisation Google faite dans le navigateur du PC, par un tunnel SSH) :
+
+```bash
+apt install -y rclone
+ssh -t -L 53682:127.0.0.1:53682 root@192.168.1.112 rclone config create gdrive drive scope drive.file
+rclone config create homelab-chiffre crypt remote gdrive:homelab-sauvegardes \
+  filename_encryption standard directory_name_encryption true password <mdp> password2 <sel>
+```
+
+Récupérer une archive sur une machine neuve (rclone installé, `gdrive` reconfiguré comme ci-dessus) :
+
+```bash
+rclone config create homelab-chiffre crypt remote gdrive:homelab-sauvegardes \
+  filename_encryption standard directory_name_encryption true password <mdp> password2 <sel>
+rclone ls homelab-chiffre:archives                       # archives disponibles
+rclone copyto homelab-chiffre:archives/AAAA-MM-JJ.tar.gz /root/restauration.tar.gz
+mkdir -p /mnt/hdd/sauvegardes/quotidien/restauree && tar -C $_ -xzf /root/restauration.tar.gz
+ln -sfn quotidien/restauree /mnt/hdd/sauvegardes/dernier    # puis « Remonter le serveur » ci-dessus
+```
+
+Les droits des fichiers sont conservés dans l'archive (`.env` et clés en `600`).
 
 ## Autres stacks
 
