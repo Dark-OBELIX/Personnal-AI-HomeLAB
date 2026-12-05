@@ -48,8 +48,6 @@ VIEW = {
                 {"type": "tile", "entity": f"sensor.{P}_current_layer", "name": "Couche"},
                 {"type": "tile", "entity": f"sensor.{P}_filename", "name": "Fichier",
                  "grid_options": {"columns": "full"}},
-                {"type": "picture-entity", "entity": f"camera.{P}_thumbnail", "name": "Aperçu",
-                 "show_state": False, "camera_view": "auto"},
                 press(f"button.{P}_pause_print", "Pause", "mdi:pause"),
                 press(f"button.{P}_resume_print", "Reprendre", "mdi:play"),
                 press(f"button.{P}_cancel_print", "Annuler", "mdi:stop",

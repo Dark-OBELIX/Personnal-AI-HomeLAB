@@ -395,7 +395,9 @@ temps restant, fichier en cours, état, boutons pause / reprise / annulation, co
 Appareil créé : `mkspi` (pièce « Bureau »), 183 entités, dont 129 boutons de macros Klipper ; principales :
 `sensor.bureau_neptune_4pro_extruder_temperature`, `…_bed_temperature`, `…_progress`, `…_print_time_left`,
 `…_current_print_state`, `…_filename`, `button.bureau_neptune_4pro_pause_print` / `resume_print` /
-`cancel_print`, `number.bureau_neptune_4pro_extruder_target` / `bed_target`, `camera.bureau_neptune_4pro_thumbnail`.
+`cancel_print`, `number.bureau_neptune_4pro_extruder_target` / `bed_target`. `camera.bureau_neptune_4pro_webcam`
+(webcam déclarée par la configuration d'origine de l'imprimante, qui n'en a pas) est **désactivée** ;
+`camera.bureau_neptune_4pro_thumbnail` (miniature du fichier, vide si le trancheur n'en intègre pas) n'est pas affichée.
 
 ### Page « Imprimante 3D », lancement d'impression et notifications
 
