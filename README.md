@@ -15,6 +15,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
+| `pepito` | Pépito 🍪 : enregistreur audio du micro (téléphone, PC) → MP3 nommé par date et heure de début | `127.0.0.1:8096`, via `tailscale serve` (HTTPS :8445), sessions HA seulement |
 | `webcam` | go2rtc : webcam USB (Sony CEVCECM) → H.264 encodé par le GPU Intel → caméra Home Assistant | `127.0.0.1:1984` (API, image fixe) et `127.0.0.1:8554` (RTSP), local seulement |
 | `radar` | Service Python : avions à moins de 20 km de la maison (API publique adsb.lol) → MQTT → page « Radar » de HA | aucun port, connexion sortante vers api.adsb.lol |
 | `wifi-info` | Service Python : appareils connectés à la Bbox → MQTT → Home Assistant (page « Info Wi-Fi ») | aucun port, lecture de l'API locale de la Bbox |
@@ -35,6 +36,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
+| Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito ») | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : redondance SSD → disque dur, copie hors site | à faire |
@@ -279,6 +281,41 @@ Home Assistant n'est **pas exposé sur Internet** : à l'extérieur, on passe pa
 - **Pour un autre utilisateur** (Flo) : partager seulement la machine `serveurhome` depuis la console
   Tailscale (*Machines → serveurhome → Share*), puis **limiter ses accès au port 443** (Home Assistant) dans
   la politique d'accès Tailscale : sinon elle atteindrait aussi Dockge (:5001, équivalent root) et Fluidd (:8443).
+
+## Pépito 🍪 (enregistreur audio)
+
+Page **« Pépito »** (icône cookie, réservée aux administrateurs) : depuis le téléphone ou le PC,
+**● Enregistrer**, **⏸ Pause / ▶ Reprendre**, **■ Arrêter**. L'enregistrement (pauses comprises) forme
+**un seul fichier**, converti en **MP3** (mono, 128 kb/s) et nommé d'après sa **date et heure de début** :
+`2026-12-05_17h45m12.mp3`. La page affiche un chronomètre, le niveau du micro et la liste des
+enregistrements (écouter, télécharger, supprimer).
+
+```
+pepito-card.js (micro du navigateur, MediaRecorder : webm/opus ou m4a sur iPhone)
+   → POST https://serveurhome.<tailnet>.ts.net:8445/api/enregistrements?debut=…   (jeton HA)
+      → services/pepito (Python + ffmpeg) → data/pepito/AAAA-MM-JJ_HHhMMmSS.mp3
+```
+
+- **HTTPS obligatoire** : les navigateurs n'ouvrent le micro qu'en HTTPS, donc par l'adresse Tailscale de
+  Home Assistant. Sur l'adresse locale `http://192.168.1.112:8123`, la carte l'indique. Sur l'iPhone, le plus
+  simple est d'utiliser l'adresse Tailscale aussi à la maison (Tailscale actif en permanence).
+- **Accès** : chaque requête porte le jeton de la session Home Assistant, que le service vérifie auprès de
+  HA (`/api/`) ; sans session valide, refus (401). CORS limité à la page HA servie par Tailscale.
+- **Fiabilité** : l'enregistrement est découpé en morceaux d'une seconde dans le navigateur ; l'écran est
+  gardé allumé pendant l'enregistrement (Wake Lock) ; si l'envoi échoue, l'enregistrement reste sur
+  l'appareil avec « Réessayer » et « Garder le fichier sur cet appareil ». Sur téléphone, garder la page
+  au premier plan : un écran verrouillé ou une autre app peuvent couper le micro.
+- **Fichiers** : `/opt/stacks/homelab/data/pepito/` (hors Git, à inclure dans les sauvegardes), environ
+  1 Mo par minute.
+
+```bash
+mkdir -p data/pepito && chown 1000:1000 data/pepito
+docker compose up -d --build pepito
+tailscale serve --bg --https=8445 http://127.0.0.1:8096
+docker compose stop homeassistant
+python3 services/pepito/make_dashboard.py homeassistant/.storage   # ressource + page « Pépito »
+docker compose start homeassistant
+```
 
 ## Webcam USB (go2rtc)
 
