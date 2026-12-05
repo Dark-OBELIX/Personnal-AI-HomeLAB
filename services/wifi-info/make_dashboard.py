@@ -82,7 +82,7 @@ def main(storage: Path) -> None:
         "title": "Info Wi-Fi",
         "url_path": "info-wifi",
         "mode": "storage",
-        "require_admin": False,
+        "require_admin": True,   # admins seulement (liste des appareils du réseau)
         "show_in_sidebar": True,
     })
     index["data"]["items"] = items

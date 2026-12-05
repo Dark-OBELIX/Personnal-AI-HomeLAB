@@ -247,6 +247,39 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 > Réseau : le réseau Docker est en IPv4 seul et `mabbox.bytel.fr` ne se résout qu'en IPv6 depuis la
 > maison ; le compose force `mabbox.bytel.fr:192.168.1.254` (le certificat HTTPS reste vérifié).
 
+## Utilisateurs et accès à distance
+
+### Comptes Home Assistant
+
+| Compte | Rôle | Pages visibles |
+|---|---|---|
+| `Home_hugo` | administrateur (propriétaire) | toutes |
+| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Carte, Maison, Radar |
+
+- **Créer un compte** : *Paramètres → Personnes → Ajouter une personne*, activer « Autoriser la connexion »,
+  laisser **« Administrateur » décoché**. Le mot de passe est choisi par la personne.
+- **Pages réservées aux administrateurs** (`require_admin` dans `.storage/lovelace_dashboards`, ou
+  *Paramètres → Tableaux de bord → page → « Administrateur seulement »*) : **Imprimante 3D** et **Info Wi-Fi**.
+  Les scripts `make_dashboard.py` de ces pages gardent ce réglage.
+- Un compte non administrateur n'a pas accès aux Paramètres (intégrations, utilisateurs, configuration).
+- Limite : Home Assistant n'a **pas de droits par entité**. Un compte non administrateur peut en théorie
+  lire n'importe quelle entité (par l'API ou une carte qu'il créerait sur une page à lui) ; masquer une page
+  ne suffit pas pour des données vraiment sensibles.
+
+### Accès hors de la maison (téléphones)
+
+Home Assistant n'est **pas exposé sur Internet** : à l'extérieur, on passe par **Tailscale**.
+
+- Home Assistant connaît ses deux adresses (*Paramètres → Système → Réseau*, ou `.storage/core.config`) :
+  URL locale `http://192.168.1.112:8123`, URL Internet `https://serveurhome.tail935d3b.ts.net`.
+- **iPhone** : installer l'app **Tailscale**, se connecter avec le même compte, activer **VPN On Demand**
+  (Tailscale reste actif hors Wi-Fi). Dans l'app **Home Assistant** : *Réglages → Application compagnon →
+  serveur* : URL interne `http://192.168.1.112:8123` associée au Wi-Fi « Chez les medocains », URL externe
+  `https://serveurhome.tail935d3b.ts.net`.
+- **Pour un autre utilisateur** (Flo) : partager seulement la machine `serveurhome` depuis la console
+  Tailscale (*Machines → serveurhome → Share*), puis **limiter ses accès au port 443** (Home Assistant) dans
+  la politique d'accès Tailscale : sinon elle atteindrait aussi Dockge (:5001, équivalent root) et Fluidd (:8443).
+
 ## Webcam USB (go2rtc)
 
 Webcam **Sony CEVCECM** (UVC, `/dev/v4l/by-id/usb-Sony_CEVCECM-video-index0`), branchée sur le serveur.

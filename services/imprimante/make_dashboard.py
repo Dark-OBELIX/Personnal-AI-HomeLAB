@@ -109,7 +109,7 @@ def main(storage: Path) -> None:
     index = json.loads(index_path.read_text(encoding="utf-8"))
     items = [i for i in index["data"]["items"] if i["id"] != DASHBOARD_ID]
     items.append({"id": DASHBOARD_ID, "icon": "mdi:printer-3d", "title": "Imprimante 3D",
-                  "url_path": "imprimante-3d", "mode": "storage", "require_admin": False,
+                  "url_path": "imprimante-3d", "mode": "storage", "require_admin": True,   # admins seulement
                   "show_in_sidebar": True})
     index["data"]["items"] = items
     write_json(index_path, index)
