@@ -661,6 +661,13 @@ Appareil créé : `mkspi` (pièce « Bureau »), 183 entités, dont 129 boutons 
 
 ### Page « Imprimante 3D », lancement d'impression et notifications
 
+**Alimentation** : l'imprimante est branchée sur la **prise Z-Wave Fibaro** (voir [Z-Wave](#z-wave-clé-aeotec-z-stick-gen5)).
+En haut de la page, au-dessus de la caméra : bouton **Allumer l'imprimante** / **Éteindre l'imprimante**
+(l'extinction demande confirmation) et la **consommation** en watts. Entités : `switch.imprimante_prise`,
+`sensor.imprimante_puissance` (W), `sensor.imprimante_energie` (kWh), renommées par
+[`services/imprimante/prise_registre.py`](services/imprimante/prise_registre.py) (HA arrêté, avant
+`make_dashboard.py`). Imprimante éteinte : Moonraker est injoignable, ses entités passent « indisponible ».
+
 Tout est dans [`homeassistant/packages/imprimante.yaml`](homeassistant/packages/imprimante.yaml)
 (packages chargés par `configuration.yaml`) et la page est créée par
 [`services/imprimante/make_dashboard.py`](services/imprimante/make_dashboard.py) (Home Assistant arrêté) :
