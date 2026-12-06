@@ -373,12 +373,9 @@ class RadarCard extends HTMLElement {
     if (!this._status) return;
     const n = this._planes.length;
     const time = this._updated ? this._updated.toLocaleTimeString("fr-FR") : "—";
-    const where = this._source === "ici"
-      ? `📍 autour de cet appareil${this._geo && this._geo.acc ? ` (± ${Math.round(this._geo.acc)} m)` : ""}`
-      : `🏠 autour de la maison${this._where === "ici" && this._geoMsg ? ` · ${esc(this._geoMsg)}` : ""}`;
     this._status.innerHTML = this._available
-      ? `<b>${n}</b> avion${n > 1 ? "s" : ""} · rayon ${this._radius || 20} km<br><small>mis à jour à ${time}</small><br><small class="where">${where}</small>`
-      : `Données indisponibles<br><small>service « radar » arrêté ?</small><br><small class="where">${where}</small>`;
+      ? `<b>${n}</b> avion${n > 1 ? "s" : ""} · rayon ${this._radius || 20} km<br><small>mis à jour à ${time}</small>`
+      : `Données indisponibles<br><small>service « radar » arrêté ?</small>`;
 
     const p = this._planes.find((x) => x.id === this._selected);
     this._info.classList.toggle("show", Boolean(p));
@@ -386,15 +383,12 @@ class RadarCard extends HTMLElement {
     const vario = p.vario_m_min == null ? "" :
       p.vario_m_min > 150 ? ` · ↗ ${p.vario_m_min} m/min` : p.vario_m_min < -150 ? ` · ↘ ${-p.vario_m_min} m/min` : " · en palier";
     const route = p.depart || p.arrivee
-      ? `<div class="route">🛫 ${esc(p.depart || "?")} → 🛬 ${esc(p.arrivee || "?")}
-           <small>${esc([p.depart_aeroport, p.arrivee_aeroport].filter(Boolean).join(" → "))}
-           · route habituelle de ce numéro de vol, parfois inexacte</small></div>`
+      ? `<div class="route">🛫 ${esc(p.depart || "?")} → 🛬 ${esc(p.arrivee || "?")}</div>`
       : `<div class="route"><small>Départ et arrivée inconnus (vol privé ou indicatif absent de la base)</small></div>`;
     this._info.innerHTML = `
       <span class="close" title="Fermer">✕</span>
       <h3>${esc(p.indicatif)}</h3>
       ${route}
-      ${esc([p.type, p.immat].filter(Boolean).join(" · ")) || "Type inconnu"}<br>
       Altitude : ${fmtAlt(p)}${p.altitude_m != null && !p.au_sol ? ` (${p.altitude_m.toLocaleString("fr-FR")} m)` : ""}${vario}<br>
       Vitesse : ${p.vitesse_kmh != null ? `${p.vitesse_kmh} km/h` : "?"} · cap ${p.cap != null ? `${Math.round(p.cap)}°` : "?"}<br>
       À ${p.distance_km.toLocaleString("fr-FR")} km, direction ${Math.round(p.relevement)}°${p.squawk ? ` · squawk ${esc(p.squawk)}` : ""}<br>
