@@ -55,6 +55,8 @@ VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_colu
     for e, titre in (("todo.liste_de_courses", "Liste de courses"), ("todo.todo_list", "To-do"))
 ]}
 MAISON = "dashboard_maison"
+# Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
+FAVORIS_ACCUEIL = ["switch.pause_des_pubs_5_min"]
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
@@ -147,6 +149,15 @@ def main(storage: Path) -> None:
         maison["data"]["config"]["views"] = vues + [copy.deepcopy(VUE_ENERGIE)]
         write_json(maison_path, maison)
         print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
+
+    # Vue d'ensemble : favoris ajoutés (ceux choisis dans l'interface sont gardés)
+    sys_path = storage / "frontend.system_data"
+    sysd = read_json(sys_path, {"version": 1, "minor_version": 1, "key": "frontend.system_data", "data": {}})
+    home = sysd.setdefault("data", {}).setdefault("home", {})
+    fav = home.get("favorite_entities") or []
+    home["favorite_entities"] = fav + [e for e in FAVORIS_ACCUEIL if e not in fav]
+    write_json(sys_path, sysd)
+    print("Vue d'ensemble : favoris " + ", ".join(home["favorite_entities"]))
 
     # Barre latérale de chaque utilisateur : panneaux natifs Calendrier et Énergie masqués, ordre
     for f in storage.glob("frontend.user_data_*"):
