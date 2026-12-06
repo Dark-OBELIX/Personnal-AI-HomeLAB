@@ -15,6 +15,26 @@ from pathlib import Path
 DASHBOARD_ID = "imprimante_3d"
 P = "bureau_neptune_4pro"   # préfixe des entités Moonraker (appareil « mkspi », pièce Bureau)
 CAMERA = "camera.bureau_cam_imprimante"   # webcam USB du serveur (go2rtc), caméra générique HA
+PRISE = "switch.imprimante_prise"         # prise Z-Wave Fibaro qui alimente l'imprimante
+PUISSANCE = "sensor.imprimante_puissance"  # consommation instantanée de la prise (W)
+
+
+def power_button() -> list[dict]:
+    """Allumer : un appui. Éteindre : avec confirmation (coupe une impression en cours)."""
+    common = {"type": "button", "entity": PRISE, "show_state": False, "show_icon": True,
+              "grid_options": {"columns": 6, "rows": 2}}
+    return [
+        {"type": "conditional", "conditions": [{"condition": "state", "entity": PRISE, "state_not": "on"}],
+         "card": {**common, "name": "Allumer l'imprimante", "icon": "mdi:power",
+                  "tap_action": {"action": "perform-action", "perform_action": "switch.turn_on",
+                                 "target": {"entity_id": PRISE}}}},
+        {"type": "conditional", "conditions": [{"condition": "state", "entity": PRISE, "state": "on"}],
+         "card": {**common, "name": "Éteindre l'imprimante", "icon": "mdi:power",
+                  "tap_action": {"action": "perform-action", "perform_action": "switch.turn_off",
+                                 "target": {"entity_id": PRISE},
+                                 "confirmation": {"text": "Couper l'alimentation de l'imprimante ? "
+                                                          "Une impression en cours serait perdue."}}}},
+    ]
 
 
 def press(entity: str, name: str, icon: str, confirm: str | None = None) -> dict:
@@ -39,6 +59,9 @@ VIEW = {
             "type": "grid",
             "cards": [
                 {"type": "heading", "heading": "Impression en cours", "icon": "mdi:printer-3d"},
+                *power_button(),
+                {"type": "tile", "entity": PUISSANCE, "name": "Consommation", "icon": "mdi:flash",
+                 "vertical": True, "grid_options": {"columns": 6, "rows": 2}},
                 {"type": "picture-entity", "entity": CAMERA, "name": "Caméra",
                  "show_state": False, "camera_view": "live",
                  "grid_options": {"columns": "full"}},
