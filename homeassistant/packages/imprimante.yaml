@@ -62,6 +62,14 @@ input_boolean:
     name: "Imprimante : impression en cours (d'après la prise)"
     icon: mdi:printer-3d-nozzle
 
+# Actif quand la prise de l'imprimante est coupée : colore en vert le bouton « Allumer » de la page.
+template:
+  - binary_sensor:
+      - name: "Imprimante éteinte"
+        unique_id: imprimante_eteinte
+        icon: mdi:power
+        state: "{{ is_state('switch.imprimante_prise', 'off') }}"
+
 automation:
   - id: imprimante_liste_fichiers
     alias: "Imprimante : liste des fichiers à imprimer"

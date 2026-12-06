@@ -17,22 +17,29 @@ P = "bureau_neptune_4pro"   # préfixe des entités Moonraker (appareil « mkspi
 CAMERA = "camera.bureau_cam_imprimante"   # webcam USB du serveur (go2rtc), caméra générique HA
 PRISE = "switch.imprimante_prise"         # prise Z-Wave Fibaro qui alimente l'imprimante
 PUISSANCE = "sensor.imprimante_puissance"  # consommation instantanée de la prise (W)
+ETEINTE = "binary_sensor.imprimante_eteinte"  # actif quand la prise est coupée (couleur verte du bouton)
 
 
 def power_button() -> list[dict]:
-    """Tuile compacte, même taille que « Consommation » : verte « Allumer » quand l'imprimante est éteinte,
-    rouge « Éteindre » quand elle est allumée (avec confirmation : coupe une impression en cours)."""
-    common = {"type": "tile", "entity": PRISE, "icon": "mdi:power", "vertical": False,
-              "grid_options": {"columns": 6, "rows": 1}}
+    """Bouton d'alimentation, même taille que « Consommation » et sur la même ligne :
+    vert « Allumer » quand l'imprimante est éteinte, rouge « Éteindre » quand elle est allumée
+    (avec confirmation : coupe une impression en cours).
+    Une tuile ne se colore que si son entité est active : le vert passe par binary_sensor.imprimante_eteinte
+    (actif quand la prise est coupée, packages/imprimante.yaml)."""
     allumer = {"action": "perform-action", "perform_action": "switch.turn_on", "target": {"entity_id": PRISE}}
     eteindre = {"action": "perform-action", "perform_action": "switch.turn_off", "target": {"entity_id": PRISE},
                 "confirmation": {"text": "Couper l'alimentation de l'imprimante ? Une impression en cours serait perdue."}}
+    taille = {"columns": 6, "rows": 1}
     return [
-        {"type": "conditional", "conditions": [{"condition": "state", "entity": PRISE, "state_not": "on"}],
-         "card": {**common, "name": "Allumer", "color": "green",
+        {"type": "conditional", "grid_options": taille,
+         "conditions": [{"condition": "state", "entity": PRISE, "state_not": "on"}],
+         "card": {"type": "tile", "entity": ETEINTE, "name": "Allumer", "icon": "mdi:power", "color": "green",
+                  "hide_state": True, "vertical": False, "grid_options": taille,
                   "tap_action": allumer, "icon_tap_action": allumer}},
-        {"type": "conditional", "conditions": [{"condition": "state", "entity": PRISE, "state": "on"}],
-         "card": {**common, "name": "Éteindre", "color": "red",
+        {"type": "conditional", "grid_options": taille,
+         "conditions": [{"condition": "state", "entity": PRISE, "state": "on"}],
+         "card": {"type": "tile", "entity": PRISE, "name": "Éteindre", "icon": "mdi:power", "color": "red",
+                  "hide_state": True, "vertical": False, "grid_options": taille,
                   "tap_action": eteindre, "icon_tap_action": eteindre}},
     ]
 
