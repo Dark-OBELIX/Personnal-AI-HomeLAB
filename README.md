@@ -425,6 +425,14 @@ HA avec un identifiant OAuth de **son propre projet Google Cloud** (`home-assist
 - **Ajouter un appareil** : HA → Z-Wave → *Ajouter un appareil* (ou l'interface Z-Wave), puis le geste
   d'inclusion de l'appareil (prise Fibaro : 3 appuis rapides). Un appareil venant d'un autre réseau
   doit d'abord être **exclu** (même geste, en mode exclusion).
+- **Mémoire de la clé (réseau Z-Wave)** sauvegardée le 6/12/2026 : `data/zwave-js-ui/sauvegarde-nvm/zstick-gen5-nvm-20261206.bin`
+  (aussi dans la sauvegarde de 2 h). À refaire après chaque ajout d'appareil, depuis l'interface Z-Wave
+  (*Controller → Backup NVM*).
+- **Micrologiciel de la clé (1.0)** : **non mis à jour, volontairement.** Aeotec propose une version 1.02
+  (celle de la Gen5+, SDK 6.81) mais seulement via un outil Windows, avec un risque de rendre la clé
+  inutilisable reconnu par Aeotec et sans correctif de sécurité annoncé ; Z-Wave JS ne propose aucune mise
+  à jour. À reconsidérer seulement si la clé pose des problèmes de stabilité (avec un PC Windows, après une
+  sauvegarde NVM).
 - Paramètres utiles de la prise : 40 (rapport immédiat si la puissance varie de 80 %), 42 (15 %), 43
   (intervalle 30 s), 61/62 (couleur de l'anneau), 16 (état après coupure : état précédent).
 
@@ -875,6 +883,30 @@ ln -sfn quotidien/restauree /mnt/hdd/sauvegardes/dernier    # puis « Remonter l
 
 Les droits des fichiers sont conservés dans l'archive (`.env` et clés en `600`).
 
+## Versions des images Docker
+
+Toutes les images sont **épinglées** sur une version précise (6/12/2026) : rien ne change tant qu'on ne
+modifie pas le numéro dans le compose. Les images construites ici (`*:local`) partent de `python:3.13-slim`,
+volontairement non figée au correctif près : chaque reconstruction récupère les correctifs de sécurité Python/Debian.
+
+| Service | Image |
+|---|---|
+| Home Assistant | `ghcr.io/home-assistant/home-assistant:2026.12.0` |
+| Mosquitto | `eclipse-mosquitto:2.1.4-alpine` |
+| Z-Wave JS UI | `zwavejs/zwave-js-ui:11.27.1` |
+| go2rtc (webcam) | `alexxit/go2rtc:1.10.0-hardware` |
+| Dockge | `louislam/dockge:1.5.0` |
+| AdGuard Home, Ollama, PostgreSQL | `v1.0.1`, `0.40.21`, `17.12-alpine` : **profil `a-venir`**, pas encore déployés (un simple `docker compose up -d` ne les lance pas ; à revérifier au déploiement) |
+
+**Mettre à jour un service** (une fois par mois environ, en lisant les notes de version, surtout pour HA) :
+
+```bash
+cd /opt/stacks/homelab
+# 1. changer le numéro de version dans docker-compose.yml (dans Git), puis sur le serveur :
+git pull && docker compose pull homeassistant && docker compose up -d --no-deps homeassistant
+# en cas de problème : remettre l'ancien numéro, git pull, même commande (la sauvegarde de 2 h précède)
+```
+
 ## Autres stacks
 
 Chaque projet garde son propre repo, cloné dans `/opt/stacks/<nom>` pour apparaître dans Dockge.
@@ -1098,7 +1130,7 @@ et des statistiques.
 Quand le dossier `assistant/` existe :
 
 ```bash
-docker compose --profile bot up -d --build
+docker compose --profile bot --profile a-venir up -d --build   # le bot dépend de PostgreSQL et Ollama
 ```
 
 ## Feuille de route
