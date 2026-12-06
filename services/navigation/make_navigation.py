@@ -47,6 +47,7 @@ VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards
     {"type": "energy-devices-graph"},
 ]}
 MAISON = "dashboard_maison"
+AUTRES_CARTES = {"/local/led-strip-card.js": 2}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy"]   # déjà dans Perso et Maison
 ORDRE_BARRE = ["lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "todo"]
 
@@ -113,6 +114,10 @@ def main(storage: Path) -> None:
         print(f"Page « {titre} » (/{gid}{', admins' if admin else ''}) : "
               + ", ".join(v.get("title", v["path"]) for v in vues))
 
+    for card_url, version in AUTRES_CARTES.items():
+        items = [i for i in res["data"]["items"] if not i["url"].startswith(card_url)]
+        items.append({"id": uuid.uuid4().hex, "url": f"{card_url}?v={version}", "type": "module"})
+        res["data"]["items"] = items
     index["data"]["items"] = dashboards
     write_json(index_path, index)
     write_json(res_path, res)

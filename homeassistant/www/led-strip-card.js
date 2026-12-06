@@ -73,6 +73,8 @@ class LedStripCard extends HTMLElement {
     }
     this.shadowRoot.innerHTML = `
       <style>
+        /* Typographie commune aux pages du homelab */
+        :host { font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
         ha-card { padding: 16px; }
         header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
         .name { font-size: 1.15em; font-weight: 500; color: var(--primary-text-color); }

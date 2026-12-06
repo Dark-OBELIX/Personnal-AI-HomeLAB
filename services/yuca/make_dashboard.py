@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 
 CARD_URL = "/local/yuca-card.js"
-CARD_VERSION = 1
+CARD_VERSION = 2
 DASHBOARD_ID = "yuca"
 
 VIEW = {"title": "Yuca", "path": "yuca", "type": "panel",

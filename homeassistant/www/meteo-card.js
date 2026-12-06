@@ -71,7 +71,8 @@ class MeteoCard extends HTMLElement {
     this._data = null;
     this._tiles = new Map();
     this._frame = 0;
-    this._playing = true;
+    this._playing = false;       // radar figé sur « maintenant » ; ▶ pour l'animer
+    this._touched = 0;           // dernier déplacement manuel du curseur (ms)
     this._motion = null;          // {vx, vy} en pixels zoom 7 par minute, ou null
     this._motionInfo = "";
   }
@@ -166,11 +167,13 @@ class MeteoCard extends HTMLElement {
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
+        /* Typographie commune aux pages du homelab */
+        :host { font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
         :host { display: block; }
         .page { max-width: 920px; margin: 0 auto; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
         .page > * { min-width: 0; }
         ha-card { padding: 16px; }
-        h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .5px; }
+        h2 { margin: 0 0 10px; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--primary-text-color); }
         .now { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
         .now .icon { font-size: 64px; line-height: 1; }
         .now .temp { font-size: 56px; font-weight: 300; line-height: 1; }
@@ -228,7 +231,7 @@ class MeteoCard extends HTMLElement {
         <ha-card><h2>10 jours</h2><div class="days"></div></ha-card>
         <ha-card><h2>Radar de pluie · −2 h → +2 h</h2>
           <div class="radarbox"><canvas class="radar"></canvas></div>
-          <div class="rctrl"><button class="play">⏸</button><input type="range" min="0" max="24" value="12"><span class="rtime">—</span></div>
+          <div class="rctrl"><button class="play" title="Animer">▶</button><input type="range" min="0" max="24" value="12"><span class="rtime">—</span><button class="nowbtn" title="Revenir à maintenant">Maintenant</button></div>
           <div class="motion sub"></div>
           <div class="legend">faible <b style="background:#a8d8ff"></b><b style="background:#5aa9f5"></b><b style="background:#2f6bdc"></b><b style="background:#f2c43a"></b><b style="background:#e0533a"></b> forte</div>
           <div class="attrib">Radar © RainViewer (projection calculée par cette page) · fond © Esri · prévisions Météo-France (AROME, pluie dans l'heure, vigilance) via Open-Meteo et meteofrance-api</div>
@@ -238,8 +241,12 @@ class MeteoCard extends HTMLElement {
     this._el = { now: $(".c-now"), vigi: $(".vigi"), rain: $(".c-rain"), chart: $("canvas.chart"),
       hours: $(".hours"), days: $(".days"), radar: $("canvas.radar"), play: $(".play"),
       slider: $(".rctrl input"), rtime: $(".rtime"), motion: $(".motion") };
-    this._el.play.onclick = () => { this._playing = !this._playing; this._el.play.textContent = this._playing ? "⏸" : "▶"; };
-    this._el.slider.oninput = () => { this._playing = false; this._el.play.textContent = "▶"; this._frame = Number(this._el.slider.value); this._drawRadar(); };
+    this._el.play.onclick = () => { this._playing = !this._playing; this._touched = Date.now();
+      this._el.play.textContent = this._playing ? "⏸" : "▶"; };
+    this._el.slider.oninput = () => { this._playing = false; this._touched = Date.now(); this._el.play.textContent = "▶";
+      this._frame = Number(this._el.slider.value); this._drawRadar(); };
+    this.shadowRoot.querySelector(".nowbtn").onclick = () => { this._playing = false; this._touched = 0;
+      this._el.play.textContent = "▶"; this._frame = this._nowIndex(); this._el.slider.value = String(this._frame); this._drawRadar(); };
     this._ro = new ResizeObserver(() => { this._drawChart(); this._drawRadar(); });
     this._ro.observe(this._el.chart);
     this._ro.observe(this._el.radar);
@@ -316,7 +323,8 @@ class MeteoCard extends HTMLElement {
     const key = (past[past.length - 1]?.chemin || "") + d._pos.lat.toFixed(2) + d._pos.lon.toFixed(2);
     if (key !== this._radarKey) {         // nouvelles images radar ou nouvelle position
       this._radarKey = key;
-      this._frame = Math.max(0, past.length - 1);   // on démarre sur « maintenant »
+      // retour sur « maintenant », sauf si le curseur a été déplacé à la main il y a moins de 3 min
+      if (!this._playing && Date.now() - this._touched > 180000) this._frame = Math.max(0, past.length - 1);
       this._estimateMotion(past, d._pos);
     }
     this._syncSlider();
@@ -344,7 +352,7 @@ class MeteoCard extends HTMLElement {
     const tMin = Math.min(...temps) - 1, tMax = Math.max(...temps) + 1;
     const css = getComputedStyle(this);
     const txt = css.getPropertyValue("--secondary-text-color").trim() || "#888";
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = '11px Roboto, "Noto Sans", sans-serif';
     ctx.fillStyle = txt;
     ctx.strokeStyle = "rgba(128,128,128,.2)";
     [0, 0.5, 1].forEach((f) => {
@@ -395,6 +403,11 @@ class MeteoCard extends HTMLElement {
           chemin: last.chemin, futur: true, min: (i + 1) * 10 }))
       : [];
     return past.map((p, i) => ({ ...p, maintenant: i === past.length - 1 })).concat(future);
+  }
+
+  _nowIndex() {
+    const i = this._timeline().findIndex((f) => f.maintenant);
+    return i < 0 ? 0 : i;
   }
 
   _syncSlider() {

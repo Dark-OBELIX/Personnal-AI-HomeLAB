@@ -77,11 +77,13 @@ class PepitoCard extends HTMLElement {
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
+        /* Typographie commune aux pages du homelab */
+        :host { font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
         :host { display: block; }
         ha-card { padding: 20px; }
         .head { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; }
         .rec { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 18px 0 10px; }
-        .clock { font: 600 46px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 1px; }
+        .clock { font: 600 46px/1 var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); letter-spacing: 1px; }
         .state { color: var(--secondary-text-color); min-height: 1.4em; text-align: center; }
         .state.err { color: var(--error-color, #db4437); }
         .meter { width: min(320px, 80%); height: 8px; border-radius: 4px; background: var(--divider-color, #ddd); overflow: hidden; }
@@ -98,7 +100,7 @@ class PepitoCard extends HTMLElement {
         .actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
         .actions button, .item button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px;
           background: var(--secondary-background-color, #eee); font-size: 14px; }
-        h3 { margin: 22px 0 8px; font-size: 16px; }
+        h3 { margin: 22px 0 8px; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--primary-text-color); }
         .item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--divider-color, #ddd); flex-wrap: wrap; }
         .item .name { flex: 1 1 200px; }
         .item .meta { color: var(--secondary-text-color); font-size: 12px; }

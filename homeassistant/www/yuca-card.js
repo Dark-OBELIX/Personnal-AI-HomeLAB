@@ -81,10 +81,12 @@ class YucaCard extends HTMLElement {
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
+        /* Typographie commune aux pages du homelab */
+        :host { font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
         :host { display: block; -webkit-tap-highlight-color: transparent; }
         button, input, select, label { touch-action: manipulation; }
         ha-card { display: block; padding: 16px; max-width: 760px; margin: 0 auto; }
-        .head { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; margin-bottom: 12px; }
+        .head { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; margin-bottom: 12px; }
         .head .logo { font-size: 28px; }
         .tabs { display: flex; gap: 6px; background: var(--secondary-background-color, #eee); border-radius: 12px; padding: 4px; margin-bottom: 14px; }
         .tabs button { flex: 1; text-align: center; padding: 10px 6px; border-radius: 9px; background: transparent; }
@@ -108,11 +110,11 @@ class YucaCard extends HTMLElement {
         .ring div { width: 78px; height: 78px; border-radius: 50%; background: var(--card-background-color, #fff); display: grid; place-items: center; text-align: center; }
         .ring b { font-size: 28px; line-height: 1; }
         .ring small { font-size: 11px; color: var(--secondary-text-color); }
-        .name { font-size: 19px; font-weight: 700; }
-        .label { font-weight: 700; font-size: 16px; }
+        .name { font-size: 19px; font-weight: 600; }
+        .label { font-weight: 600; font-size: 16px; }
         .meta { color: var(--secondary-text-color); font-size: 13px; margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
         .badge { padding: 2px 8px; border-radius: 999px; background: var(--secondary-background-color, #eee); font-size: 12px; }
-        .ns { color: #fff; font-weight: 700; }
+        .ns { color: #fff; font-weight: 600; }
         .bars { display: grid; gap: 8px; margin-top: 14px; }
         .bar { display: grid; grid-template-columns: 132px 1fr 44px; gap: 8px; align-items: center; font-size: 14px; }
         .bar .t { height: 8px; border-radius: 4px; background: var(--divider-color, #e0e0e0); overflow: hidden; }
@@ -127,7 +129,7 @@ class YucaCard extends HTMLElement {
         .r-élevé { background: #e53935; } .r-modéré { background: #fb8c00; } .r-faible { background: #fdd835; color: #333 !important; } .r-sans { background: #43a047; }
         /* Ajout */
         .step { border: 1px solid var(--divider-color, #e0e0e0); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-        .step h3 { margin: 0 0 10px; font-size: 16px; }
+        .step h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--primary-text-color); }
         .step.done h3::after { content: " ✓"; color: #2e7d32; }
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .grid label, .full label { display: grid; gap: 4px; font-size: 13px; color: var(--secondary-text-color); }
@@ -136,7 +138,7 @@ class YucaCard extends HTMLElement {
         .chk input { width: auto; }
         /* Base */
         .item { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--divider-color, #eee); cursor: pointer; }
-        .item .sc { width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 700; display: grid; place-items: center; flex: none; }
+        .item .sc { width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 600; display: grid; place-items: center; flex: none; }
         .item .n { flex: 1; } .item .n small { display: block; color: var(--secondary-text-color); }
         @media (max-width: 500px) { .grid { grid-template-columns: 1fr 1fr; } .bar { grid-template-columns: 128px 1fr 36px; font-size: 13px; } }
       </style>

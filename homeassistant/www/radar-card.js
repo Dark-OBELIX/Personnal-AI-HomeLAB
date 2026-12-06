@@ -229,6 +229,8 @@ class RadarCard extends HTMLElement {
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
+        /* Typographie commune aux pages du homelab */
+        :host { font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
         :host { display: block; }
         ha-card { overflow: hidden; height: 100%; background: #000; }
         .wrap { position: relative; width: 100%; height: var(--radar-height, calc(100vh - 140px));
@@ -236,7 +238,7 @@ class RadarCard extends HTMLElement {
         canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
         .top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex;
                justify-content: space-between; align-items: flex-start; pointer-events: none;
-               font: 500 13px/1.4 var(--paper-font-body1_-_font-family, system-ui, sans-serif); }
+               font: 500 13px/1.4 var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); }
         .status { color: #cfe; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 8px; }
         .status b { font-size: 16px; }
         .ctrls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -249,20 +251,20 @@ class RadarCard extends HTMLElement {
         :host([data-mode="map"]) .toggle button[aria-pressed="true"] { background: #e08a00; }
         .info { position: absolute; left: 12px; bottom: 12px; max-width: min(320px, 70%);
                 color: #fff; background: rgba(0,0,0,.72); border-radius: 10px; padding: 10px 12px;
-                font: 13px/1.5 system-ui, sans-serif; display: none; }
+                font: 13px/1.5 var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); display: none; }
         .info.show { display: block; }
-        .info h3 { margin: 0 0 4px; font-size: 16px; }
+        .info h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
         .info a { color: #8cf; }
         .info .close { float: right; cursor: pointer; opacity: .7; }
         .range { position: absolute; right: 12px; bottom: 22px; display: flex; flex-direction: column;
                  gap: 2px; color: #ddd; background: rgba(0,0,0,.6); border-radius: 10px; padding: 8px 12px;
-                 font: 12px system-ui, sans-serif; border: 1px solid rgba(255,255,255,.15); }
+                 font: 12px var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); border: 1px solid rgba(255,255,255,.15); }
         .range input { width: min(220px, 40vw); accent-color: #2e7d32; cursor: pointer; }
         :host([data-mode="map"]) .range input { accent-color: #e08a00; }
         .range b { color: #fff; }
         .info .route { font-size: 14px; margin: 2px 0 6px; }
         .info .route small { display: block; opacity: .75; font-size: 11px; }
-        .attrib { position: absolute; right: 6px; bottom: 4px; font: 10px system-ui, sans-serif;
+        .attrib { position: absolute; right: 6px; bottom: 4px; font: 10px var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif));
                   color: rgba(255,255,255,.6); display: none; }
         :host([data-mode="map"]) .attrib { display: block; }
         .attrib a { color: inherit; }
@@ -479,7 +481,7 @@ class RadarCard extends HTMLElement {
   _drawRings(ctx, v, th) {
     const step = ringStep(v.radius);
     ctx.lineWidth = 1;
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = '11px Roboto, "Noto Sans", sans-serif';
     const rings = [];
     for (let km = step; km < v.radius - 1e-6; km += step) rings.push(km);
     rings.push(v.radius);   // le cercle du rayon choisi est toujours tracé (trait plein)
@@ -514,7 +516,7 @@ class RadarCard extends HTMLElement {
       ctx.stroke();
     }
     ctx.fillStyle = th.ringLabel;
-    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.font = 'bold 14px Roboto, "Noto Sans", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const lab = R + 18;
@@ -592,10 +594,10 @@ class RadarCard extends HTMLElement {
       ctx.shadowColor = "rgba(0, 0, 0, 0.95)";   // contour sombre : lisible sur la carte
       ctx.shadowBlur = 3;
       ctx.fillStyle = th.label;
-      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.font = 'bold 12px Roboto, "Noto Sans", sans-serif';
       ctx.fillText(p.indicatif, pos.x + 14, pos.y - 3);
       if (!compact || selected) {
-        ctx.font = "11px system-ui, sans-serif";
+        ctx.font = '11px Roboto, "Noto Sans", sans-serif';
         ctx.fillStyle = color;
         ctx.fillText(`${fmtAlt(p)}${p.vitesse_kmh != null ? ` · ${p.vitesse_kmh} km/h` : ""}`, pos.x + 14, pos.y + 11);
       }
@@ -657,7 +659,7 @@ class RadarCard extends HTMLElement {
     ctx.arc(v.cx, v.cy, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = '11px Roboto, "Noto Sans", sans-serif';
     ctx.fillText(this._source === "ici" ? "Vous" : "Maison", v.cx + 7, v.cy + 14);
   }
 }

@@ -21,7 +21,6 @@ const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.",
 const WD = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const WD_LONG = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const TYPE_LABEL = { case: "Case à cocher (✓ / ✗)", quantite: "Quantité", seances: "Séances (presets)" };
-const TYPE_ICON = { case: "✓", quantite: "💧", seances: "🏋️" };
 const NEXT_STATE = { undefined: "oui", oui: "non", non: null };
 
 function esc(s) {
@@ -138,6 +137,8 @@ class RoutinesCard extends HTMLElement {
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
+        /* Typographie commune aux pages du homelab */
+        :host { font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif)); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
         :host { display: block; -webkit-tap-highlight-color: transparent; }
         button, input, select, tr { touch-action: manipulation; }   /* pas de délai ni de zoom au double appui */
         ha-card { display: block; padding: 14px; max-width: 1600px; margin: 0 auto; container-type: inline-size; }
@@ -176,14 +177,14 @@ class RoutinesCard extends HTMLElement {
         tr.we td { background: rgba(127,127,127,.05); }
         tr.we td.day { background: color-mix(in srgb, var(--card-background-color, #fff) 94%, #808080); }
         tr.today td { background: rgba(3,169,244,.10); }
-        tr.today td.day { font-weight: 700; color: var(--primary-color, #03a9f4); background: color-mix(in srgb, var(--card-background-color, #fff) 88%, #03a9f4); }
+        tr.today td.day { font-weight: 600; color: var(--primary-color, #03a9f4); background: color-mix(in srgb, var(--card-background-color, #fff) 88%, #03a9f4); }
         tr.future td:not(.day) { opacity: .5; }
         /* Vue lecture */
-        .mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 700; color: #fff; }
+        .mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 600; color: #fff; }
         .mark.oui { background: #43a047; }
         .mark.non { background: #e53935; }
         .val { font-variant-numeric: tabular-nums; }
-        .val.ok { color: #2e7d32; font-weight: 700; }
+        .val.ok { color: #2e7d32; font-weight: 600; }
         .dash { color: var(--secondary-text-color); opacity: .5; }
         .chips { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
         .chip { padding: 3px 9px; border-radius: 999px; background: #5e35b1; color: #fff; font-size: 12px; }
@@ -191,7 +192,7 @@ class RoutinesCard extends HTMLElement {
         button.chip::after { content: " ✕"; opacity: .7; }
         /* Saisie (mode Modifier et fenêtre du jour) */
         .chk { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; border-radius: 8px;
-               border: 1px solid var(--divider-color, #ccc); background: transparent; font-size: 17px; font-weight: 700; }
+               border: 1px solid var(--divider-color, #ccc); background: transparent; font-size: 17px; font-weight: 600; }
         .chk.oui { background: #43a047; border-color: #43a047; color: #fff; }
         .chk.non { background: #e53935; border-color: #e53935; color: #fff; }
         .qty { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -206,7 +207,7 @@ class RoutinesCard extends HTMLElement {
         .bottom { display: flex; justify-content: flex-end; margin-top: 12px; }
         /* Formulaire de routine */
         form { background: var(--secondary-background-color, #f3f3f3); border-radius: 12px; padding: 14px; margin-bottom: 12px; display: grid; gap: 10px; max-width: 720px; }
-        form h3 { margin: 0; font-size: 16px; }
+        form h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--primary-text-color); }
         form label { display: grid; gap: 4px; font-size: 13px; color: var(--secondary-text-color); }
         form input, form select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color, #ccc);
                                   background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; }
@@ -340,7 +341,7 @@ class RoutinesCard extends HTMLElement {
         main = `${all.length} séance${all.length > 1 ? "s" : ""} · ${entries.length} jour${entries.length > 1 ? "s" : ""}`;
         sub = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} ${n}`).join(" · ");
       }
-      return `<div class="stat"><b>${TYPE_ICON[r.type]} ${esc(r.nom)}</b><span class="big">${main}</span><br>${sub}</div>`;
+      return `<div class="stat"><b>${esc(r.nom)}</b><span class="big">${main}</span><br>${sub}</div>`;
     }).join("");
   }
 
@@ -423,7 +424,7 @@ class RoutinesCard extends HTMLElement {
           <div class="presets">${r.presets.map((p) => `<button data-act="addpreset" data-p="${esc(p)}" data-rid="${r.id}" data-day="${j}">＋ ${esc(p)}</button>`).join("")}</div>`;
       }
       const goal = r.type === "quantite" && r.objectif ? `objectif ${num(r.objectif)} ${esc(r.unite || "")}` : "";
-      return `<div class="item"><div class="name">${TYPE_ICON[r.type]} ${esc(r.nom)}<small>${goal}</small></div>${ctrl}</div>`;
+      return `<div class="item"><div class="name">${esc(r.nom)}<small>${goal}</small></div>${ctrl}</div>`;
     }).join("");
     const opening = this._sheetDay !== j;      // animer seulement à l'ouverture ou au changement de jour
     this._sheetDay = j;
@@ -463,8 +464,8 @@ class RoutinesCard extends HTMLElement {
     const days = Array.from({ length: d.jours }, (_, i) => i + 1);
     const wd = (j) => new Date(d.annee, d.mois - 1, j).getDay();
     const head = `<tr><th class="day">Jour</th>${d.routines.map((r) => `<th class="${this._edit ? "editable" : ""}" ${this._edit ? `data-act="edit" data-rid="${r.id}" title="Modifier la routine"` : ""}>
-      ${TYPE_ICON[r.type]} ${esc(r.nom)}${this._edit ? " ✏️" : ""}<small>${r.type === "quantite" && r.objectif ? `objectif ${num(r.objectif)} ${esc(r.unite || "")}` :
-        r.type === "seances" ? r.presets.map(esc).join(" · ") : "✓ / ✗"}</small></th>`).join("")}</tr>`;
+      ${esc(r.nom)}${this._edit ? " ✏️" : ""}<small>${r.type === "quantite" && r.objectif ? `objectif ${num(r.objectif)} ${esc(r.unite || "")}` :
+        r.type === "seances" ? r.presets.map(esc).join(" · ") : ""}</small></th>`).join("")}</tr>`;
     const rows = days.map((j) => {
       const cls = [wd(j) === 0 || wd(j) === 6 ? "we" : "", j === today ? "today" : "", isCurrent && j > today ? "future" : "", this._edit ? "" : "read"].join(" ");
       return `<tr class="${cls}" ${this._edit ? "" : `data-act="openday" data-day="${j}"`} ${j === today ? 'id="today"' : ""}><td class="day">${WD[wd(j)]} ${j}</td>
