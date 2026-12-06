@@ -262,10 +262,11 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
 | 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`) |
 | 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
+| 📋 **Listes** | `/listes` | tous | listes de tâches (Liste de courses, TODO-LIST, Shopping list), à la place du panneau natif « Listes de tâches » |
 
-Les panneaux natifs **Calendrier** et **Énergie** sont masqués de la barre latérale (réglage par utilisateur,
+Les panneaux natifs **Calendrier**, **Énergie** et **Listes de tâches** sont masqués de la barre latérale (réglage par utilisateur,
 `frontend.user_data_*`, appliqué par le script) puisqu'ils sont dans Perso et Maison ; l'ordre de la barre est
-fixé : Vue d'ensemble, Maison, Perso, Outils, Bureau, Activité, Listes de tâches. Un nouvel utilisateur (Flo)
+fixé : Vue d'ensemble, Maison, Perso, Outils, Bureau, Activité, Listes. Un nouvel utilisateur (Flo)
 aura la barre par défaut : relancer le script après sa première connexion.
 
 [`services/navigation/make_navigation.py`](services/navigation/make_navigation.py) compose ces deux pages à partir
