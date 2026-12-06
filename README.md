@@ -1047,6 +1047,7 @@ vers Internet **chiffrées** (DNS over HTTPS).
 | DNS en amont | `https://dns.quad9.net/dns-query` et `https://cloudflare-dns.com/dns-query`, en **parallèle** ; amorçage `9.9.9.9`, `1.1.1.1` ; **DNSSEC** |
 | Listes de blocage | AdGuard DNS filter + **HaGeZi Multi PRO** (≈ 234 000 domaines) |
 | Noms des appareils | résolution inverse par la Bbox (`192.168.1.254`) dans le journal des requêtes |
+| Noms locaux | réécriture `mabbox.bytel.fr` → `192.168.1.254` (interface de la Bbox, introuvable sur Internet) ; domaine `.lan` envoyé à la Bbox (`[/lan/]192.168.1.254`) |
 | Configuration | `adguardhome/conf/AdGuardHome.yaml` (hors Git : compte admin), sauvegardé chaque nuit |
 
 ### Qui l'utilise : les appareils Tailscale
