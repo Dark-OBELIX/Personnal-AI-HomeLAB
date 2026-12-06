@@ -1,7 +1,7 @@
 # Personnal-AI-HomeLAB
 
 Serveur personnel auto-hébergé sur un PC i5 (7e gén., 8 Go, sans GPU), sous Debian 13 :
-Home Assistant, un modèle local (Qwen3 4B via Ollama), une base nutrition et hydratation,
+Home Assistant, des services maison (météo, routines, Yuca…), une base nutrition et hydratation,
 et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tailscale.
 
 ## Services
@@ -11,7 +11,6 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `homeassistant` | Domotique, réseau de l'hôte (mDNS, ESPHome, Matter) | réseau local :8123 et `tailscale serve` (TCP) |
 | `mosquitto` | Broker MQTT (bandeau LED, objets ESP32), avec mot de passe | réseau local :1883 |
 | `adguardhome` | Blocage des publicités et pisteurs par DNS, pour la maison et le réseau Tailscale | DNS :53 (réseau local et Tailscale), administration :3000 via Tailscale |
-| `ollama` | Modèle `qwen3:4b` sur le CPU, contexte 4096, cache KV q8 | `127.0.0.1:11434` |
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
@@ -55,7 +54,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bandeau LED : firmware v2 flashé en USB (`led-chambre.local`, 192.168.1.9), connecté à MQTT | ✅ (presets à recréer) |
 | Home Assistant : intégration MQTT et carte `led-strip-card` | à faire dans l'interface |
 | Pare-feu nftables, SSH par clé uniquement, mises à jour de sécurité automatiques | ✅ |
-| AdGuard Home, Ollama, PostgreSQL | à redéployer |
+| AdGuard Home, PostgreSQL | à redéployer (Ollama retiré le 6/12/2026) |
 
 ## Installation du serveur (Debian 13)
 
@@ -896,7 +895,7 @@ volontairement non figée au correctif près : chaque reconstruction récupère 
 | Z-Wave JS UI | `zwavejs/zwave-js-ui:11.27.1` |
 | go2rtc (webcam) | `alexxit/go2rtc:1.10.0-hardware` |
 | Dockge | `louislam/dockge:1.5.0` |
-| AdGuard Home, Ollama, PostgreSQL | `v1.0.1`, `0.40.21`, `17.12-alpine` : **profil `a-venir`**, pas encore déployés (un simple `docker compose up -d` ne les lance pas ; à revérifier au déploiement) |
+| AdGuard Home, PostgreSQL | `v1.0.1`, `17.12-alpine` : **profil `a-venir`**, pas encore déployés (un simple `docker compose up -d` ne les lance pas ; à revérifier au déploiement) |
 
 **Mettre à jour un service** (une fois par mois environ, en lisant les notes de version, surtout pour HA) :
 
@@ -962,16 +961,6 @@ cd /opt/stacks/homelab && docker compose stop homeassistant
 python3 services/yuca/make_dashboard.py homeassistant/.storage   # ressource + page « Yuca » 🥕
 docker compose start homeassistant
 ```
-
-Télécharger le modèle (environ 2,5 Go) puis mesurer sa vitesse :
-
-```bash
-docker exec ollama ollama pull qwen3:4b
-docker exec -it ollama ollama run qwen3:4b --think=false --verbose "Bonjour, présente-toi en une phrase."
-```
-
-`eval rate` donne la vitesse de génération (mesuré : environ 5,7 tokens/s, RAM en simple canal).
-La réflexion se désactive par option (`--think=false`, ou `think: false` dans l'API), pas par `/no_think` dans le message.
 
 ## Home Assistant à distance (Tailscale)
 
@@ -1130,12 +1119,12 @@ et des statistiques.
 Quand le dossier `assistant/` existe :
 
 ```bash
-docker compose --profile bot --profile a-venir up -d --build   # le bot dépend de PostgreSQL et Ollama
+docker compose --profile bot --profile a-venir up -d --build   # le bot dépend de PostgreSQL
 ```
 
 ## Feuille de route
 
-1. ✅ Socle : Home Assistant, Ollama, PostgreSQL, accès Tailscale
+1. ✅ Socle : Home Assistant, accès Tailscale (Ollama retiré le 6/12/2026)
 2. Coach : bot Discord, `/eau`, `/repas` (table CIQUAL), `/poids`, `/bilan`
 3. Agenda : Google Agenda (`/agenda`, `/ajout`, `/creneau`)
 4. Garmin et automatisations (briefing 07:30, rappels d'eau, bilans)
@@ -1145,6 +1134,5 @@ docker compose --profile bot --profile a-venir up -d --build   # le bot dépend 
 
 ## Points d'attention
 
-- 8 Go de RAM : Ollama est limité à 5 Go (`mem_limit`) pour protéger Home Assistant et PostgreSQL.
-- Images `ollama`, `homeassistant` et `adguardhome` sur `latest` / `stable` : épingler des versions une fois validé.
+- Images Docker épinglées : voir « Versions des images Docker ».
 - Mails : lecture seule ; toute écriture dans l'agenda demande une confirmation dans Discord.
