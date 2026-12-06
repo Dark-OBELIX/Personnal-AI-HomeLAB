@@ -20,9 +20,11 @@ from pathlib import Path
 ANCIEN = "metered_wall_plug_switch"          # nom donné par Z-Wave JS au modèle FGWPE/F-101
 RENOMMAGES = {                                # ancien identifiant → (nouvel identifiant, nom, masqué)
     f"switch.{ANCIEN}": ("switch.imprimante_prise", "Imprimante 3D (prise)", False),
-    f"sensor.{ANCIEN}_electric_consumption_w": ("sensor.imprimante_puissance", "Imprimante 3D : consommation", False),
+    # « Power » (capteur) est envoyé dès que la puissance varie ; « Electric Consumption [W] » (compteur)
+    # seulement toutes les heures (paramètre 47) : c'est le capteur qu'on affiche.
+    f"sensor.{ANCIEN}_power": ("sensor.imprimante_puissance", "Imprimante 3D : consommation", False),
+    f"sensor.{ANCIEN}_electric_consumption_w": ("sensor.imprimante_puissance_compteur", "Imprimante 3D : puissance (compteur horaire)", True),
     f"sensor.{ANCIEN}_electric_consumption_kwh": ("sensor.imprimante_energie", "Imprimante 3D : énergie", False),
-    f"sensor.{ANCIEN}_power": ("sensor.imprimante_puissance_capteur", "Imprimante 3D : puissance (capteur)", True),
 }
 NOM_APPAREIL = "Prise imprimante 3D"
 PIECE = "Bureau"
