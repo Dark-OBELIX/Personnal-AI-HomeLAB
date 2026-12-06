@@ -258,7 +258,7 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | 🏠 Maison | `/dashboard-maison` | tous | Maison, **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) |
-| 👤 **Perso** | `/perso` | tous | Routines (`/perso/routines`), **Calendrier** (`/perso/calendrier`, agendas Google) |
+| 👤 **Perso** | `/perso` | tous | Routines (`/perso/routines`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
 | 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`) |
 | 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
