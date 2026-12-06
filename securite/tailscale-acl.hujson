@@ -1,0 +1,42 @@
+// Règles d'accès du tailnet (console Tailscale → Access controls → éditeur de fichier).
+// À coller à la place du contenu existant, puis « Save ».
+//   - Hugo (propriétaire) : accès complet à tout le tailnet, comme aujourd'hui.
+//   - Tout autre membre invité (Flo) : seulement Home Assistant (443) et les pages du homelab
+//     (8444 radar, 8445 Pépito, 8446 météo, 8447 routines, 8448 Yuca) sur serveurhome.
+//     Pas de Dockge (5001), ni Fluidd (8443), ni Z-Wave (8449), ni SSH.
+{
+  "hosts": {
+    "serveurhome": "100.115.184.5",
+  },
+
+  "grants": [
+    {
+      "src": ["hugolaplace33@gmail.com"],
+      "dst": ["*"],
+      "ip":  ["*"],
+    },
+    {
+      "src": ["autogroup:member"],
+      "dst": ["serveurhome"],
+      "ip":  ["tcp:443", "tcp:8444-8448"],
+    },
+  ],
+
+  // SSH Tailscale : chacun sur ses propres appareils seulement (règle par défaut de Tailscale).
+  "ssh": [
+    {
+      "action": "check",
+      "src":    ["autogroup:member"],
+      "dst":    ["autogroup:self"],
+      "users":  ["autogroup:nonroot", "root"],
+    },
+  ],
+
+  // Vérifiés à l'enregistrement : Tailscale refuse la règle si un test échoue.
+  "tests": [
+    {
+      "src":    "hugolaplace33@gmail.com",
+      "accept": ["serveurhome:22", "serveurhome:443", "serveurhome:5001", "serveurhome:8443", "serveurhome:8449"],
+    },
+  ],
+}

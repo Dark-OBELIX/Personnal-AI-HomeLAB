@@ -388,8 +388,9 @@ docker compose up -d --build routines && docker compose restart homeassistant
 - **Chaîne** : clé → conteneur `zwave-js-ui` (Z-Wave JS UI 11) → serveur WebSocket `ws://127.0.0.1:3000` →
   intégration **Z-Wave** de Home Assistant (ajoutée dans l'interface avec cette URL).
 - **Interface Z-Wave** (inclusion, exclusion, paramètres des appareils) :
-  `https://serveurhome.tail935d3b.ts.net:8449`, Tailscale uniquement, **sans mot de passe** pour l'instant
-  (à activer dans *Settings → General → Auth* avant d'ouvrir le tailnet à d'autres personnes).
+  `https://serveurhome.tail935d3b.ts.net:8449`, Tailscale uniquement, **identification activée** le 6/12/2026
+  (compte `admin` ; mot de passe par défaut `zwave` à changer à la première connexion). Le serveur
+  WebSocket utilisé par HA (`127.0.0.1:3000`) n'est pas concerné.
 - **Réglages et clés de sécurité Z-Wave** (S0, S2) : `data/zwave-js-ui/settings.json`, générés au hasard,
   hors Git, sauvegardés chaque nuit. Sans eux, les appareils inclus en mode sécurisé seraient à réinclure.
 - **Ajouter un appareil** : HA → Z-Wave → *Ajouter un appareil* (ou l'interface Z-Wave), puis le geste
@@ -720,19 +721,21 @@ apt install -y unattended-upgrades smartmontools rsync sqlite3
 
 ### Points de vigilance (à faire de ton côté)
 
-1. **Tailscale, ACL** : aujourd'hui tout appareil du tailnet joint tous les ports du serveur, dont
-   **Dockge** (contrôle total du serveur, protégé par son seul mot de passe) et **Fluidd** (imprimante
-   **sans mot de passe**). Avant d'ajouter le téléphone de Flo : ACL limitant ses appareils à `:443`
-   (et `:8444-8448` pour les pages). Dans la console Tailscale : *Disable key expiry* sur `serveurhome`
+1. **Tailscale, ACL** : règle prête dans [`securite/tailscale-acl.hujson`](securite/tailscale-acl.hujson)
+   (Hugo : tout ; autres membres : `:443` et `:8444-8448` seulement, ni Dockge, ni Fluidd, ni Z-Wave, ni SSH).
+   À coller dans la console Tailscale → *Access controls* **avant** d'inviter Flo. Dans la console Tailscale : *Disable key expiry* sur `serveurhome`
    (sinon il sort du tailnet le 3 juin 2027).
 2. **Home Assistant** : activer l'**authentification à deux facteurs** (Profil → Sécurité → TOTP) pour le
    compte administrateur. Ne pas créer de jeton longue durée inutile.
 3. **Réseau local en HTTP** : `http://192.168.1.112:8123` (et les ports 8097-8099) transmettent mot de passe
    et session **en clair** sur le Wi-Fi. Depuis l'extérieur et de préférence aussi à la maison, utiliser
    `https://serveurhome.tail935d3b.ts.net`. MQTT (1883) est aussi en clair, sur le réseau local seulement.
-4. **Imprimante 3D** : Moonraker/Fluidd sans authentification sur le réseau local : tout appareil connecté
-   au Wi-Fi peut lancer, arrêter ou chauffer l'imprimante. Ne pas laisser d'invités sur le Wi-Fi principal
-   (réseau invité de la Bbox).
+4. **Imprimante 3D** : depuis le 6/12/2026, Moonraker n'accepte plus que le serveur (`192.168.1.112` : HA,
+   Fluidd via Tailscale) et le laptop **Vador-2** (`192.168.1.36`, réservé dans la Bbox : envoi depuis
+   OrcaSlicer), réglage `trusted_clients` de `moonraker.conf` (copie d'origine sur l'imprimante :
+   `moonraker.conf.avant-restriction`). Limite : Moonraker croit l'en-tête `X-Real-IP`, donc un appareil du
+   réseau local qui le falsifie passe encore ; ça bloque l'accès ordinaire, pas une attaque ciblée. Les
+   invités restent à mettre sur le Wi-Fi invité de la Bbox.
 5. **Bbox** : changer son mot de passe d'administration (il a circulé dans une conversation) ; vérifier que
    le **pare-feu IPv6** est actif, que l'**UPnP** est désactivé et qu'aucune redirection de port / DMZ
    n'existe. Réservations DHCP faites le 6/12/2026 : serveur `.112` (`70:f1:1c:49:2a:66`), bandeau `.9`
