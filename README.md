@@ -47,7 +47,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Google Agenda : calendrier, rappels 30 min avant, résumé du matin | ✅ |
 | Z-Wave : clé Z-Stick Gen5 + prise Fibaro Wall Plug (nœud 3, mesure et commande) | ✅ |
-| Siri / HomeKit : pont HomeKit (bandeau, eau, créatine) | ✅ (appairage dans l'app Maison) |
+| Siri / HomeKit : pont HomeKit appairé (bandeau ; commandes Routines mises de côté) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : chaque nuit à 2 h sur le disque dur + Google Drive chiffré (30 jours), redémarrage le dimanche | ✅ |
@@ -351,9 +351,16 @@ le HomePod servant de concentrateur.
 | Dans Maison | Entité HA | Effet |
 |---|---|---|
 | Bandeau | `light.chambre_bandeau_chambre` | allumer, éteindre, luminosité, couleur |
-| Verre d'eau | `script.eau_25cl` | +0,25 L dans **Hydratation** (tableau Routines de Hugo, aujourd'hui) |
-| Bouteille d'eau | `script.eau_50cl` | +0,5 L dans Hydratation |
-| Créatine | `script.creatine_prise` | coche **Creatine** pour aujourd'hui |
+
+Pont **appairé** le 6/12/2026 (app Maison de Hugo). Les commandes Routines ci-dessous ont été **mises de côté**
+le même jour : les scripts existent toujours dans HA mais ne sont plus exposés à Maison. Pour les remettre,
+les ajouter à `homekit → filter → include_entities` et redémarrer HA (pas de nouvel appairage) :
+
+| Script HA (non exposé) | Effet |
+|---|---|
+| `script.eau_25cl` « Verre d'eau » | +0,25 L dans **Hydratation** (tableau Routines de Hugo, aujourd'hui) |
+| `script.eau_50cl` « Bouteille d'eau » | +0,5 L dans Hydratation |
+| `script.creatine_prise` « Créatine » | coche **Creatine** pour aujourd'hui |
 
 Chaque saisie envoie une notification de confirmation sur l'iPhone (« ✅ Hydratation : 1,5 L aujourd'hui »).
 
