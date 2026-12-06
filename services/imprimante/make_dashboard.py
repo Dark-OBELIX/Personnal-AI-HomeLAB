@@ -20,20 +20,20 @@ PUISSANCE = "sensor.imprimante_puissance"  # consommation instantanée de la pri
 
 
 def power_button() -> list[dict]:
-    """Allumer : un appui. Éteindre : avec confirmation (coupe une impression en cours)."""
-    common = {"type": "button", "entity": PRISE, "show_state": False, "show_icon": True,
-              "grid_options": {"columns": 6, "rows": 2}}
+    """Tuile compacte, même taille que « Consommation » : verte « Allumer » quand l'imprimante est éteinte,
+    rouge « Éteindre » quand elle est allumée (avec confirmation : coupe une impression en cours)."""
+    common = {"type": "tile", "entity": PRISE, "icon": "mdi:power", "vertical": False,
+              "grid_options": {"columns": 6, "rows": 1}}
+    allumer = {"action": "perform-action", "perform_action": "switch.turn_on", "target": {"entity_id": PRISE}}
+    eteindre = {"action": "perform-action", "perform_action": "switch.turn_off", "target": {"entity_id": PRISE},
+                "confirmation": {"text": "Couper l'alimentation de l'imprimante ? Une impression en cours serait perdue."}}
     return [
         {"type": "conditional", "conditions": [{"condition": "state", "entity": PRISE, "state_not": "on"}],
-         "card": {**common, "name": "Allumer l'imprimante", "icon": "mdi:power",
-                  "tap_action": {"action": "perform-action", "perform_action": "switch.turn_on",
-                                 "target": {"entity_id": PRISE}}}},
+         "card": {**common, "name": "Allumer", "color": "green",
+                  "tap_action": allumer, "icon_tap_action": allumer}},
         {"type": "conditional", "conditions": [{"condition": "state", "entity": PRISE, "state": "on"}],
-         "card": {**common, "name": "Éteindre l'imprimante", "icon": "mdi:power",
-                  "tap_action": {"action": "perform-action", "perform_action": "switch.turn_off",
-                                 "target": {"entity_id": PRISE},
-                                 "confirmation": {"text": "Couper l'alimentation de l'imprimante ? "
-                                                          "Une impression en cours serait perdue."}}}},
+         "card": {**common, "name": "Éteindre", "color": "red",
+                  "tap_action": eteindre, "icon_tap_action": eteindre}},
     ]
 
 
@@ -61,20 +61,24 @@ VIEW = {
                 {"type": "heading", "heading": "Impression en cours", "icon": "mdi:printer-3d"},
                 *power_button(),
                 {"type": "tile", "entity": PUISSANCE, "name": "Consommation", "icon": "mdi:flash",
-                 "vertical": True, "grid_options": {"columns": 6, "rows": 2}},
+                 "vertical": False, "grid_options": {"columns": 6, "rows": 1}},
                 {"type": "picture-entity", "entity": CAMERA, "name": "Caméra",
                  "show_state": False, "camera_view": "live",
                  "grid_options": {"columns": "full"}},
+                {"type": "history-graph", "title": "Températures (3 h)", "hours_to_show": 3,
+                 "entities": [{"entity": f"sensor.{P}_extruder_temperature", "name": "Buse"},
+                              {"entity": f"sensor.{P}_bed_temperature", "name": "Plateau"}],
+                 "grid_options": {"columns": "full"}},
+                press(f"button.{P}_pause_print", "Pause", "mdi:pause"),
+                press(f"button.{P}_resume_print", "Reprendre", "mdi:play"),
+                press(f"button.{P}_cancel_print", "Annuler", "mdi:stop",
+                      "Annuler l'impression en cours ? Elle ne pourra pas être reprise."),
                 {"type": "tile", "entity": f"sensor.{P}_current_print_state", "name": "État"},
                 {"type": "tile", "entity": f"sensor.{P}_progress", "name": "Progression"},
                 {"type": "tile", "entity": f"sensor.{P}_print_time_left", "name": "Temps restant"},
                 {"type": "tile", "entity": f"sensor.{P}_current_layer", "name": "Couche"},
                 {"type": "tile", "entity": f"sensor.{P}_filename", "name": "Fichier",
                  "grid_options": {"columns": "full"}},
-                press(f"button.{P}_pause_print", "Pause", "mdi:pause"),
-                press(f"button.{P}_resume_print", "Reprendre", "mdi:play"),
-                press(f"button.{P}_cancel_print", "Annuler", "mdi:stop",
-                      "Annuler l'impression en cours ? Elle ne pourra pas être reprise."),
             ],
         },
         {
@@ -115,8 +119,6 @@ VIEW = {
                     {"entity": f"number.{P}_speed_factor", "name": "Vitesse"},
                     {"entity": f"switch.{P}_output_pin_caselight", "name": "Éclairage"},
                 ]},
-                {"type": "history-graph", "title": "Températures (3 h)", "hours_to_show": 3,
-                 "entities": [f"sensor.{P}_extruder_temperature", f"sensor.{P}_bed_temperature"]},
             ],
         },
     ],
