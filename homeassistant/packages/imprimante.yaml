@@ -110,7 +110,7 @@ automation:
           data:
             # iPhone : image de la caméra de l'imprimante (appui long : vidéo en direct)
             entity_id: camera.bureau_cam_imprimante
-            url: /imprimante-3d
+            url: /bureau/imprimante
 
   - id: imprimante_impression_detectee_prise
     alias: "Imprimante : impression détectée (prise)"
@@ -164,7 +164,7 @@ automation:
                 L'imprimante consomme de nouveau {{ states('sensor.imprimante_puissance') | float(0) | round(0) | int }} W,
                 mais elle est injoignable en Wi-Fi : vérifie le résultat sur place.
               data:
-                url: /imprimante-3d
+                url: /bureau/imprimante
 
   - id: imprimante_injoignable_pendant_impression
     alias: "Imprimante : injoignable pendant une impression"
@@ -185,4 +185,4 @@ automation:
             ({{ states('sensor.imprimante_puissance') | float(0) | round(0) | int }} W). Tu seras prévenu de la fin
             grâce à la prise.
           data:
-            url: /imprimante-3d
+            url: /bureau/imprimante

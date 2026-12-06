@@ -128,6 +128,7 @@ def write_json(path: Path, data: dict) -> None:
 
 
 def main(storage: Path) -> None:
+    sys.exit("Cette page est un onglet d'Outils ou de Bureau : lancer services/navigation/make_navigation.py")
     index_path = storage / "lovelace_dashboards"
     index = json.loads(index_path.read_text(encoding="utf-8"))
     items = [i for i in index["data"]["items"] if i["id"] != DASHBOARD_ID]

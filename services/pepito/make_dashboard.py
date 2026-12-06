@@ -34,6 +34,7 @@ def write_json(path: Path, data: dict) -> None:
 
 
 def main(storage: Path) -> None:
+    sys.exit("Cette page est un onglet d'Outils ou de Bureau : lancer services/navigation/make_navigation.py")
     res_path = storage / "lovelace_resources"
     res = read_json(res_path, {"version": 1, "minor_version": 1, "key": "lovelace_resources",
                                "data": {"items": []}})
