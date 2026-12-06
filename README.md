@@ -699,6 +699,14 @@ Appareil créé : `mkspi` (pièce « Bureau »), 183 entités, dont 129 boutons 
 
 ### Page « Imprimante 3D », lancement d'impression et notifications
 
+**Si le Wi-Fi de l'imprimante décroche** (arrivé le 6/12/2026 en pleine impression : HA n'a pas vu la fin) :
+l'impression continue (elle lit le fichier en local). Deux automatisations de secours dans
+[`packages/imprimante.yaml`](homeassistant/packages/imprimante.yaml) : alerte « 📡 Imprimante injoignable »
+après 2 min sans réponse pendant une impression, et **fin détectée par la prise** (moins de 30 W pendant
+3 min après une impression ; `input_boolean.imprimante_impression_en_cours` mémorise qu'une impression
+tourne, état « printing » ou plus de 80 W pendant 5 min). Pour la remettre en ligne : Éteindre / Allumer
+sur la page Imprimante 3D.
+
 **Alimentation** : l'imprimante est branchée sur la **prise Z-Wave Fibaro** (voir [Z-Wave](#z-wave-clé-aeotec-z-stick-gen5)).
 En haut de la page, au-dessus de la caméra : bouton **Allumer l'imprimante** / **Éteindre l'imprimante**
 (l'extinction demande confirmation) et la **consommation** en watts. Entités : `switch.imprimante_prise`,
