@@ -44,7 +44,7 @@ automation:
             {%- if trigger.calendar_event.location %} · 📍 {{ trigger.calendar_event.location }}{% endif %}
           data:
             group: agenda
-            url: /calendar
+            url: /perso/calendrier
 
   - id: agenda_resume_du_matin
     alias: "Agenda : résumé du matin"
@@ -103,4 +103,4 @@ automation:
             {%- endif %}
           data:
             group: agenda
-            url: /calendar
+            url: /perso/calendrier

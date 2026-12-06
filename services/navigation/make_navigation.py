@@ -1,11 +1,15 @@
-"""Regroupe les pages du homelab en deux entrées de la barre latérale, avec des onglets :
+"""Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
-    🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Pépito, Yuca
+    🏠 Maison  (/dashboard-maison, tous)         : Maison, Énergie
+    👤 Perso   (/perso, tous)                     : Routines, Calendrier
+    🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi
+    + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier et Énergie sont
+      masqués de la barre latérale (ils sont dans Perso et Maison).
 
 Chaque onglet reprend la vue définie dans le make_dashboard.py de son service (VIEW, et la ressource
 de sa carte : CARD_URL / CARD_VERSION). Les anciennes pages séparées sont retirées de la barre latérale.
-Routines et Maison restent des pages à part.
+La page Maison (créée dans l'interface) reçoit seulement son onglet Énergie ; le reste n'est pas touché.
 
 À lancer sur le serveur, Home Assistant ARRÊTÉ (il réécrit ses fichiers en mémoire) :
 
@@ -28,13 +32,34 @@ from pathlib import Path
 SERVICES = Path(__file__).resolve().parent.parent
 
 # (id, titre, icône, admins seulement, onglets : (dossier du service, chemin de l'onglet))
+CALENDRIERS = [   # agendas Google (le calendrier « Numéros de semaine » est laissé de côté)
+    "calendar.perso", "calendar.sport", "calendar.pro", "calendar.anniversaires",
+    "calendar.jours_feries_et_autres_fetes_en_france", "calendar.maximelaplace75_gmail_com",
+    "calendar.jeromelaplace33_gmail_com", "calendar.valerielaplace75_gmail_com",
+]
+VUE_CALENDRIER = {"title": "Calendrier", "path": "calendrier", "type": "panel",
+                  "cards": [{"type": "calendar", "initial_view": "dayGridMonth", "entities": CALENDRIERS}]}
+VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards": [
+    {"type": "energy-date-selection"},
+    {"type": "energy-distribution", "link_dashboard": False},
+    {"type": "energy-usage-graph"},
+    {"type": "energy-sources-table"},
+    {"type": "energy-devices-graph"},
+]}
+MAISON = "dashboard_maison"
+PANNEAUX_MASQUES = ["calendar", "energy"]   # déjà dans Perso et Maison
+ORDRE_BARRE = ["lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "todo"]
+
+# Un onglet : (dossier du service, chemin) pour une vue définie par un make_dashboard.py, ou une vue toute faite.
 GROUPES = [
+    ("perso", "Perso", "mdi:account-heart", False,
+     [("routines", "routines"), VUE_CALENDRIER]),
     ("outils", "Outils", "mdi:toolbox", False,
-     [("meteo", "meteo"), ("radar", "radar"), ("pepito", "pepito"), ("yuca", "yuca")]),
+     [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
      [("imprimante", "imprimante"), ("wifi-info", "wifi")]),
 ]
-ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi"}
+ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
 
 
 def charger(service: str):
@@ -65,7 +90,11 @@ def main(storage: Path) -> None:
 
     for gid, titre, icone, admin, onglets in GROUPES:
         vues = []
-        for service, chemin in onglets:
+        for onglet in onglets:
+            if isinstance(onglet, dict):
+                vues.append(copy.deepcopy(onglet))
+                continue
+            service, chemin = onglet
             mod = charger(service)
             vue = copy.deepcopy(mod.VIEW)
             vue["path"] = chemin
@@ -92,6 +121,26 @@ def main(storage: Path) -> None:
         if f.exists():
             f.unlink()
     print("Anciennes pages retirées : " + ", ".join(sorted(ANCIENNES_PAGES)))
+
+    # Maison : onglet Énergie (ajouté ou remplacé), première vue nommée pour que les onglets soient lisibles
+    maison_path = storage / f"lovelace.{MAISON}"
+    if maison_path.exists():
+        maison = read_json(maison_path, {})
+        vues = [v for v in maison["data"]["config"]["views"] if v.get("path") != VUE_ENERGIE["path"]]
+        vues[0].setdefault("title", "Maison")
+        vues[0].setdefault("path", "maison")
+        maison["data"]["config"]["views"] = vues + [copy.deepcopy(VUE_ENERGIE)]
+        write_json(maison_path, maison)
+        print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
+
+    # Barre latérale de chaque utilisateur : panneaux natifs Calendrier et Énergie masqués, ordre
+    for f in storage.glob("frontend.user_data_*"):
+        u = read_json(f, {})
+        side = u.setdefault("data", {}).setdefault("sidebar", {"panelOrder": [], "hiddenPanels": []})
+        side["hiddenPanels"] = sorted(set(side.get("hiddenPanels", [])) | set(PANNEAUX_MASQUES))
+        side["panelOrder"] = ORDRE_BARRE
+        write_json(f, u)
+        print(f"Barre latérale ({f.name.split('_')[-1][:8]}…) : masqués {side['hiddenPanels']}")
 
 
 if __name__ == "__main__":
