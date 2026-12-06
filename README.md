@@ -1058,6 +1058,14 @@ tailscale serve --bg --https=8450 http://127.0.0.1:3003
 tailscale set --accept-dns=false
 ```
 
+### Dans Home Assistant
+
+Intégration **AdGuard Home** (ajoutée dans l'interface le 6/12/2026) : hôte `127.0.0.1`, port `3003`, sans SSL,
+compte `Hugo`. Interrupteur `switch.bureau_adguard_home_protection` (couper le filtrage quelques minutes si
+un site casse), statistiques (`sensor.bureau_adguard_home_requetes_dns`, `…_requetes_dns_bloquees`,
+`…_taux_de_requetes_dns_bloquees`). L'interrupteur **« Serveur DHCP »** est **désactivé dans HA** : l'activer
+lancerait un DHCP concurrent de celui de la Bbox.
+
 ### Tester
 
 ```bash
