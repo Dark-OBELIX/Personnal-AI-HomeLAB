@@ -1121,6 +1121,13 @@ un site casse), statistiques (`sensor.bureau_adguard_home_requetes_dns`, `…_re
 `…_taux_de_requetes_dns_bloquees`). L'interrupteur **« Serveur DHCP »** est **désactivé dans HA** : l'activer
 lancerait un DHCP concurrent de celui de la Bbox.
 
+**Pause des pubs (5 min)** : interrupteur `switch.pause_des_pubs_5_min` dans les **Favoris de la Vue d'ensemble**
+([`packages/adguard.yaml`](homeassistant/packages/adguard.yaml)). Activé : protection coupée, rétablie toute seule
+au bout de 5 min (un nouvel appui relance les 5 min) ; désactivé : protection rétablie tout de suite. Si HA
+redémarre pendant une pause, la protection est rétablie au démarrage. Les favoris de la Vue d'ensemble (panneau
+`home`, générée par HA) sont dans `frontend.system_data` → `home.favorite_entities`, écrits par
+`make_navigation.py` (`FAVORIS_ACCUEIL`).
+
 ### Tester
 
 ```bash
