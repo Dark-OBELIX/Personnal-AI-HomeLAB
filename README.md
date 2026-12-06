@@ -1083,6 +1083,7 @@ vers Internet **chiffrées** (DNS over HTTPS).
 | Interface d'administration | `127.0.0.1:3003` (le 3000 est pris par Z-Wave JS), via `tailscale serve` : `https://serveurhome.tail935d3b.ts.net:8450` ; compte `Hugo` |
 | DNS en amont | `https://dns.quad9.net/dns-query` et `https://cloudflare-dns.com/dns-query`, en **parallèle** ; amorçage `1.1.1.1`, `1.0.0.1`, `192.168.1.254` ; **secours** : Bbox puis `1.1.1.1` ; **cache optimiste** (réponse immédiate depuis le cache si l'amont hésite) ; **DNSSEC**. ⚠️ Quad9 en DNS classique (port 53 : `9.9.9.9`, `149.112.112.112`) est **bloqué** sur cette ligne Bouygues (constaté le 6/12/2026, cause des ratés) ; Quad9 en DNS chiffré fonctionne |
 | Listes de blocage | AdGuard DNS filter + **HaGeZi Multi PRO** (≈ 234 000 domaines) |
+| Limite de débit | **désactivée** (`ratelimit: 0`) : la limite par défaut (20 requêtes/s par sous-réseau) ignorait en silence les rafales d'un navigateur ou d'une appli (X qui ne charge pas, `github.com` introuvable, 6/12/2026) ; le DNS n'est joignable que du réseau local et de Tailscale |
 | Noms des appareils | résolution inverse par la Bbox (`192.168.1.254`) dans le journal des requêtes |
 | Noms locaux | réécriture `mabbox.bytel.fr` → `192.168.1.254` (interface de la Bbox, introuvable sur Internet) ; domaine `.lan` envoyé à la Bbox (`[/lan/]192.168.1.254`) |
 | Configuration | `adguardhome/conf/AdGuardHome.yaml` (hors Git : compte admin), sauvegardé chaque nuit |
