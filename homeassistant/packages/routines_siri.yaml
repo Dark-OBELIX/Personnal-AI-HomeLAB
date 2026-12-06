@@ -5,9 +5,10 @@
 # ROUTINES_SECRET_INTERNE dans .env). La saisie va dans le tableau du mois en cours,
 # au jour d'aujourd'hui ; une quantité s'ajoute au total du jour.
 #
-# Les scripts « Verre d'eau », « Bouteille d'eau », « Créatine » sont exposés à Apple Maison par
-# HomeKit Bridge (voir homekit ci-dessous) : « Dis Siri, active Verre d'eau », ou une scène
-# Maison « J'ai bu un verre » qui l'allume. Confirmation par notification sur l'iPhone.
+# Les scripts « Verre d'eau », « Bouteille d'eau », « Créatine » restent disponibles dans HA (et pour des
+# automatisations) mais ne sont plus exposés à Apple Maison depuis le 6/12/2026 (mis de côté par Hugo).
+# Pour les remettre : les ajouter à homekit → filter → include_entities ci-dessous, redémarrer HA ;
+# ils réapparaissent dans Maison sans nouvel appairage.
 
 rest_command:
   routines_aujourdhui:
@@ -94,9 +95,6 @@ homekit:
     filter:
       include_entities:
         - light.chambre_bandeau_chambre
-        - script.eau_25cl
-        - script.eau_50cl
-        - script.creatine_prise
     entity_config:
       light.chambre_bandeau_chambre:
         name: Bandeau
