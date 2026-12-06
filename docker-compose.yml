@@ -23,7 +23,7 @@ services:
 
   # ── Domotique ──
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:stable
+    image: ghcr.io/home-assistant/home-assistant:2026.12.0   # version épinglée (voir README « Versions »)
     container_name: homeassistant
     restart: unless-stopped
     network_mode: host            # découverte mDNS, ESPHome, Matter
@@ -41,7 +41,7 @@ services:
   # Réseau de l'hôte : joignable par les ESP sur 192.168.1.112:1883 (pare-feu : réseau local seulement, voir README),
   # et par Home Assistant sur localhost:1883.
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2.1.4-alpine
     container_name: mosquitto
     restart: unless-stopped
     network_mode: host
@@ -65,7 +65,7 @@ services:
   # voir README), pas sur toutes les interfaces.
   # Interface d'administration : http://serveurhome:3000 depuis un appareil Tailscale.
   adguardhome:
-    image: adguard/adguardhome:latest   # épingle une version précise une fois validée
+    image: adguard/adguardhome:v1.0.1   # pas encore déployé : vérifier la version au déploiement
     container_name: adguardhome
     restart: unless-stopped
     network_mode: host
@@ -226,7 +226,7 @@ services:
   # serveur WebSocket sur ws://127.0.0.1:3000. Réglages et clés de sécurité Z-Wave dans
   # data/zwave-js-ui/settings.json (hors Git, sauvegardé chaque nuit). Voir README.
   zwave-js-ui:
-    image: zwavejs/zwave-js-ui:latest   # épingle une version précise une fois validée
+    image: zwavejs/zwave-js-ui:11.27.1
     container_name: zwave-js-ui
     restart: unless-stopped
     stop_signal: SIGINT
@@ -250,7 +250,7 @@ services:
 
   # ── Modèle local (CPU) ──
   ollama:
-    image: ollama/ollama:latest   # épingle une version précise une fois validée
+    image: ollama/ollama:0.40.21   # pas encore déployé : vérifier la version au déploiement
     container_name: ollama
     restart: unless-stopped
     ports:
@@ -273,7 +273,7 @@ services:
 
   # ── Base de données ──
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine
     container_name: postgres
     restart: unless-stopped
     environment:
