@@ -4,8 +4,9 @@
     👤 Perso   (/perso, tous)                     : Routines, Calendrier
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi
-    + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier et Énergie sont
-      masqués de la barre latérale (ils sont dans Perso et Maison).
+    📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
+    + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
+      tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
 
 Chaque onglet reprend la vue définie dans le make_dashboard.py de son service (VIEW, et la ressource
 de sa carte : CARD_URL / CARD_VERSION). Les anciennes pages séparées sont retirées de la barre latérale.
@@ -46,10 +47,14 @@ VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards
     {"type": "energy-sources-table"},
     {"type": "energy-devices-graph"},
 ]}
+VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_columns": 3, "sections": [
+    {"type": "grid", "cards": [{"type": "todo-list", "entity": e, "grid_options": {"columns": "full"}}]}
+    for e in ("todo.liste_de_courses", "todo.todo_list", "todo.shopping_list")
+]}
 MAISON = "dashboard_maison"
 AUTRES_CARTES = {"/local/led-strip-card.js": 2}   # cartes hors onglets : URL → version (cache des navigateurs)
-PANNEAUX_MASQUES = ["calendar", "energy"]   # déjà dans Perso et Maison
-ORDRE_BARRE = ["lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "todo"]
+PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
+ORDRE_BARRE = ["lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "listes"]
 
 # Un onglet : (dossier du service, chemin) pour une vue définie par un make_dashboard.py, ou une vue toute faite.
 GROUPES = [
@@ -59,6 +64,7 @@ GROUPES = [
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
      [("imprimante", "imprimante"), ("wifi-info", "wifi")]),
+    ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
 
