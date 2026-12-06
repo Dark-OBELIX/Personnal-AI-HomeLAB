@@ -262,7 +262,7 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
 | 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`) |
 | 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
-| 📋 **Listes** | `/listes` | tous | listes de tâches (Liste de courses, TODO-LIST, Shopping list), à la place du panneau natif « Listes de tâches » |
+| 📋 **Listes** | `/listes` | tous | listes de tâches (Liste de courses, To-do ; « Shopping list » supprimée le 6/12/2026), à la place du panneau natif « Listes de tâches » |
 
 Les panneaux natifs **Calendrier**, **Énergie** et **Listes de tâches** sont masqués de la barre latérale (réglage par utilisateur,
 `frontend.user_data_*`, appliqué par le script) puisqu'ils sont dans Perso et Maison ; l'ordre de la barre est

@@ -52,8 +52,7 @@ VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards
 ]}
 VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_columns": 3, "sections": [
     {"type": "grid", "cards": [{"type": "todo-list", "entity": e, "title": titre, "grid_options": {"columns": "full"}}]}
-    for e, titre in (("todo.liste_de_courses", "Liste de courses"), ("todo.todo_list", "To-do"),
-                     ("todo.shopping_list", "Shopping list"))
+    for e, titre in (("todo.liste_de_courses", "Liste de courses"), ("todo.todo_list", "To-do"))
 ]}
 MAISON = "dashboard_maison"
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
