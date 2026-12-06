@@ -1,8 +1,11 @@
-# AdGuard Home : pause du blocage des pubs pendant 5 minutes (bouton sur la Vue d'ensemble).
+# AdGuard Home : bouton « Bloqueur de pub » sur la Vue d'ensemble (Favoris).
 #
-# switch.pause_des_pubs_5_min (Favoris de la Vue d'ensemble) :
-#   activer   → protection AdGuard coupée, rétablie automatiquement au bout de 5 minutes
-#   désactiver → protection rétablie tout de suite
+# lock.bloqueur_de_pub (entité « verrou » : seul type dont la tuile de la Vue d'ensemble passe du vert à
+# l'orange, les couleurs de ces tuiles étant fixées par Home Assistant) :
+#   Verrouillé (vert)         → blocage des pubs actif
+#   « Déverrouiller »         → blocage suspendu 5 minutes, tuile orange (état « déverrouillage »)
+#   « Verrouiller » (pendant la pause) → blocage rétabli tout de suite
+#   fin des 5 minutes         → blocage rétabli + notification sur l'iPhone
 # L'interrupteur « Protection » vient de l'intégration AdGuard Home (ajoutée dans l'interface).
 
 script:
@@ -18,19 +21,27 @@ script:
       - action: switch.turn_on
         target:
           entity_id: switch.bureau_adguard_home_protection
+      - action: notify.mobile_app_skywalker
+        data:
+          title: "🛡️ Bloqueur de pub réactivé"
+          message: "La pause de 5 minutes est terminée : les pubs sont de nouveau bloquées."
+          data:
+            group: adguard
+            url: /home
 
 template:
-  - switch:
-      - name: "Pause des pubs (5 min)"
-        unique_id: pause_des_pubs_5_min
+  - lock:
+      - name: "Bloqueur de pub"
+        unique_id: bloqueur_de_pub
+        # vert = actif ; orange (« déverrouillage ») = en pause
+        state: "{{ 'unlocking' if is_state('switch.bureau_adguard_home_protection', 'off') else 'locked' }}"
         icon: >-
           {{ 'mdi:shield-off-outline' if is_state('switch.bureau_adguard_home_protection', 'off') else 'mdi:shield-check' }}
-        state: "{{ is_state('switch.bureau_adguard_home_protection', 'off') }}"
-        turn_on:
+        unlock:
           - action: script.turn_on
             target:
               entity_id: script.adguard_pause_5_min
-        turn_off:
+        lock:
           - action: script.turn_off
             target:
               entity_id: script.adguard_pause_5_min
