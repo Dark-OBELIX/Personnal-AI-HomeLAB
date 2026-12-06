@@ -35,7 +35,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Debian 13.8, session `root`, accès SSH par clé | ✅ |
 | Wi-Fi (clé USB), IP `192.168.1.112` | ✅ (réservée dans la Bbox le 6/12/2026) |
 | Docker et Docker Compose (dépôt officiel) | ✅ |
-| Tailscale (dépôt officiel), machine `serveurhome` | ✅ (*Disable key expiry* à faire : expire le 3 juin 2027) |
+| Tailscale (dépôt officiel), machine `serveurhome` | ✅ (expiration de clé désactivée, règle d'accès Tailscale appliquée le 6/12/2026) |
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
 | Dockge (interface Docker), accès Tailscale uniquement | ✅ |
 | Bot Discord Yuca Maison (stack `yuca`) | ✅ |
