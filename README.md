@@ -241,7 +241,7 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
    ```bash
    cd /opt/stacks/homelab
    docker compose stop homeassistant
-   python3 services/wifi-info/make_dashboard.py homeassistant/.storage
+   python3 services/navigation/make_navigation.py homeassistant/.storage   # pages « Outils » et « Bureau »
    docker compose start homeassistant
    ```
 4. **Ordre de la barre latérale** : appui long sur « Home Assistant » en haut de la barre latérale
@@ -250,6 +250,27 @@ garde « actifs » avec le lien `Offline` (bail DHCP encore valide, appareil par
 
 > Réseau : le réseau Docker est en IPv4 seul et `mabbox.bytel.fr` ne se résout qu'en IPv6 depuis la
 > maison ; le compose force `mabbox.bytel.fr:192.168.1.254` (le certificat HTTPS reste vérifié).
+
+## Barre latérale (pages regroupées)
+
+Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de sous-menus dans la barre latérale) :
+
+| Entrée | Adresse | Visible par | Onglets |
+|---|---|---|---|
+| 🏠 Maison | `/dashboard-maison` | tous | — |
+| 📅 Routines | `/routines` | tous | — |
+| 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Pépito (`/outils/pepito`), Yuca (`/outils/yuca`) |
+| 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`) |
+
+[`services/navigation/make_navigation.py`](services/navigation/make_navigation.py) compose ces deux pages à partir
+de la vue (`VIEW`) et de la carte (`CARD_URL`, `CARD_VERSION`) définies dans le `make_dashboard.py` de chaque
+service ; ces scripts-là ne créent plus de page séparée. Après une modification d'une carte ou d'une vue :
+
+```bash
+cd /opt/stacks/homelab && docker compose stop homeassistant
+python3 services/navigation/make_navigation.py homeassistant/.storage
+docker compose start homeassistant
+```
 
 ## Utilisateurs et accès à distance
 
@@ -485,7 +506,7 @@ meteo-card.js  →  https://serveurhome.<tailnet>.ts.net:8446/api/meteo?lat=…&
 docker compose up -d --build meteo
 tailscale serve --bg --https=8446 http://127.0.0.1:8097
 docker compose stop homeassistant
-python3 services/meteo/make_dashboard.py homeassistant/.storage   # ressource + page « Météo »
+python3 services/navigation/make_navigation.py homeassistant/.storage   # pages « Outils » et « Bureau »
 docker compose start homeassistant
 ```
 
@@ -526,7 +547,7 @@ mkdir -p data/pepito && chown 1000:1000 data/pepito
 docker compose up -d --build pepito
 tailscale serve --bg --https=8445 http://127.0.0.1:8096
 docker compose stop homeassistant
-python3 services/pepito/make_dashboard.py homeassistant/.storage   # ressource + page « Pépito »
+python3 services/navigation/make_navigation.py homeassistant/.storage   # pages « Outils » et « Bureau »
 docker compose start homeassistant
 ```
 
@@ -618,14 +639,14 @@ docker compose up -d --build radar
 tailscale serve --bg --https=8444 http://127.0.0.1:8095
 # 3. Ressource et page (Home Assistant arrêté pendant l'écriture)
 docker compose stop homeassistant
-python3 services/radar/make_dashboard.py homeassistant/.storage
+python3 services/navigation/make_navigation.py homeassistant/.storage   # pages « Outils » et « Bureau »
 docker compose start homeassistant
 ```
 
 - Rayon par défaut (compteur) et rayon maximal (limite du curseur) : `RADAR_RADIUS_KM` et
   `RADAR_MAX_KM` dans `docker-compose.yml`, puis `docker compose up -d radar`.
 - Après une modification de `radar-card.js` : incrémenter `CARD_VERSION` dans
-  `services/radar/make_dashboard.py` et relancer l'étape 3 (sinon le navigateur garde l'ancienne carte).
+  `services/radar/make_dashboard.py` et relancer `services/navigation/make_navigation.py` (sinon le navigateur garde l'ancienne carte).
 - Si la position « Maison » change dans Home Assistant : relancer l'étape 1, puis `docker compose up -d radar`.
 
 ## Imprimante 3D (Elegoo Neptune 4 Pro, Klipper)
@@ -723,8 +744,9 @@ En haut de la page, au-dessus de la caméra : bouton **Allumer l'imprimante** / 
 `make_dashboard.py`). Imprimante éteinte : Moonraker est injoignable, ses entités passent « indisponible ».
 
 Tout est dans [`homeassistant/packages/imprimante.yaml`](homeassistant/packages/imprimante.yaml)
-(packages chargés par `configuration.yaml`) et la page est créée par
-[`services/imprimante/make_dashboard.py`](services/imprimante/make_dashboard.py) (Home Assistant arrêté) :
+(packages chargés par `configuration.yaml`) et la page est définie dans
+[`services/imprimante/make_dashboard.py`](services/imprimante/make_dashboard.py) et installée comme onglet de
+« Bureau » par [`services/navigation/make_navigation.py`](services/navigation/make_navigation.py) (Home Assistant arrêté) :
 
 - **Page « Imprimante 3D »** (barre latérale) : **caméra en direct** (`camera.bureau_cam_imprimante`, webcam USB du
   serveur, voir « Webcam USB »), état, progression, temps restant, couche, aperçu de la
@@ -976,7 +998,7 @@ echo "YUCA_CORS_ORIGINS=https://serveurhome.tail935d3b.ts.net,http://192.168.1.1
 docker compose up -d --build                          # bot + yuca-api
 tailscale serve --bg --https=8448 http://127.0.0.1:8099
 cd /opt/stacks/homelab && docker compose stop homeassistant
-python3 services/yuca/make_dashboard.py homeassistant/.storage   # ressource + page « Yuca » 🥕
+python3 services/navigation/make_navigation.py homeassistant/.storage   # pages « Outils » et « Bureau »
 docker compose start homeassistant
 ```
 
