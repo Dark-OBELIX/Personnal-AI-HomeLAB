@@ -55,6 +55,13 @@ script:
           gcode: 'SDCARD_PRINT_FILE FILENAME="{{ fichier }}"'
           wait: false
 
+# Filet de sécurité : savoir qu'une impression est en cours même si l'imprimante perd son Wi-Fi
+# (6/12/2026 : antenne Wi-Fi décrochée en pleine impression, notification de fin ratée).
+input_boolean:
+  imprimante_impression_en_cours:
+    name: "Imprimante : impression en cours (d'après la prise)"
+    icon: mdi:printer-3d-nozzle
+
 automation:
   - id: imprimante_liste_fichiers
     alias: "Imprimante : liste des fichiers à imprimer"
@@ -103,4 +110,79 @@ automation:
           data:
             # iPhone : image de la caméra de l'imprimante (appui long : vidéo en direct)
             entity_id: camera.bureau_cam_imprimante
+            url: /imprimante-3d
+
+  - id: imprimante_impression_detectee_prise
+    alias: "Imprimante : impression détectée (prise)"
+    description: "Mémorise qu'une impression tourne : état « printing » ou plus de 80 W pendant 5 min."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.bureau_neptune_4pro_current_print_state
+        to: printing
+      - trigger: numeric_state
+        entity_id: sensor.imprimante_puissance
+        above: 80
+        for: "00:05:00"
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.imprimante_impression_en_cours
+
+  - id: imprimante_fin_detectee_prise
+    alias: "Imprimante : fin d'impression détectée par la prise"
+    description: >-
+      Si l'imprimante est injoignable (Wi-Fi), la fin est détectée par la consommation de la prise Z-Wave :
+      moins de 30 W pendant 3 min après une impression. Sinon, c'est la notification Moonraker qui prévient.
+    mode: single
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.imprimante_puissance
+        below: 30
+        for: "00:03:00"
+      - trigger: state
+        entity_id: sensor.bureau_neptune_4pro_current_print_state
+        to: [complete, cancelled, error]
+    conditions:
+      - condition: state
+        entity_id: input_boolean.imprimante_impression_en_cours
+        state: "on"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.imprimante_impression_en_cours
+      - if:
+          - condition: template
+            value_template: >-
+              {{ trigger.platform == 'numeric_state'
+                 and states('sensor.bureau_neptune_4pro_current_print_state') in ['unavailable', 'unknown'] }}
+        then:
+          - action: notify.mobile_app_skywalker
+            data:
+              title: "✅ Impression terminée (d'après la prise)"
+              message: >-
+                L'imprimante consomme de nouveau {{ states('sensor.imprimante_puissance') | float(0) | round(0) | int }} W,
+                mais elle est injoignable en Wi-Fi : vérifie le résultat sur place.
+              data:
+                url: /imprimante-3d
+
+  - id: imprimante_injoignable_pendant_impression
+    alias: "Imprimante : injoignable pendant une impression"
+    description: "Prévient si le Wi-Fi de l'imprimante décroche pendant une impression (elle continue d'imprimer)."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.bureau_neptune_4pro_current_print_state
+        from: printing
+        to: unavailable
+        for: "00:02:00"
+    actions:
+      - action: notify.mobile_app_skywalker
+        data:
+          title: "📡 Imprimante injoignable"
+          message: >-
+            Elle a perdu le Wi-Fi pendant l'impression mais continue d'imprimer
+            ({{ states('sensor.imprimante_puissance') | float(0) | round(0) | int }} W). Tu seras prévenu de la fin
+            grâce à la prise.
+          data:
             url: /imprimante-3d
