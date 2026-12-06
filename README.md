@@ -706,6 +706,14 @@ après 2 min sans réponse pendant une impression, et **fin détectée par la pr
 3 min après une impression ; `input_boolean.imprimante_impression_en_cours` mémorise qu'une impression
 tourne, état « printing » ou plus de 80 W pendant 5 min). Pour la remettre en ligne : Éteindre / Allumer
 sur la page Imprimante 3D.
+Cause probable corrigée le 6/12/2026 : **économie d'énergie Wi-Fi désactivée** sur l'imprimante
+(connexion NetworkManager « Wi-Fi maison », `802-11-wireless.powersave 2`, réglage permanent) :
+
+```bash
+ssh mks@192.168.1.197
+C=$(nmcli -t -f NAME,TYPE connection show --active | grep wireless | cut -d: -f1)
+sudo nmcli connection modify "$C" 802-11-wireless.powersave 2 && sudo nmcli connection up "$C"
+```
 
 **Alimentation** : l'imprimante est branchée sur la **prise Z-Wave Fibaro** (voir [Z-Wave](#z-wave-clé-aeotec-z-stick-gen5)).
 En haut de la page, au-dessus de la caméra : bouton **Allumer l'imprimante** / **Éteindre l'imprimante**
