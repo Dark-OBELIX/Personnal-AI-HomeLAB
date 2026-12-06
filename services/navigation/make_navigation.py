@@ -54,7 +54,8 @@ VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_colu
 MAISON = "dashboard_maison"
 AUTRES_CARTES = {"/local/led-strip-card.js": 2}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
-ORDRE_BARRE = ["lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "listes"]
+# « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
+ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "listes"]
 
 # Un onglet : (dossier du service, chemin) pour une vue définie par un make_dashboard.py, ou une vue toute faite.
 GROUPES = [
