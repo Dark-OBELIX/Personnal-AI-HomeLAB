@@ -32,7 +32,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Élément | État |
 |---|---|
 | Debian 13.8, session `root`, accès SSH par clé | ✅ |
-| Wi-Fi (clé USB), IP `192.168.1.112` | ✅ (bail à réserver dans la Bbox) |
+| Wi-Fi (clé USB), IP `192.168.1.112` | ✅ (réservée dans la Bbox le 6/12/2026) |
 | Docker et Docker Compose (dépôt officiel) | ✅ |
 | Tailscale (dépôt officiel), machine `serveurhome` | ✅ (*Disable key expiry* à faire : expire le 3 juin 2027) |
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
@@ -45,7 +45,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Siri / HomeKit : pont HomeKit (bandeau, eau, créatine) | ✅ (appairage dans l'app Maison) |
-| Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP à réserver dans la Bbox) |
+| Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
 | Sauvegardes : chaque nuit à 2 h sur le disque dur + Google Drive chiffré (30 jours), redémarrage le dimanche | ✅ |
 | Mosquitto (broker MQTT, mot de passe) | ✅ |
@@ -698,7 +698,9 @@ apt install -y unattended-upgrades smartmontools rsync sqlite3
    (réseau invité de la Bbox).
 5. **Bbox** : changer son mot de passe d'administration (il a circulé dans une conversation) ; vérifier que
    le **pare-feu IPv6** est actif, que l'**UPnP** est désactivé et qu'aucune redirection de port / DMZ
-   n'existe ; réserver les IP `.112` (serveur) et `.197` (imprimante).
+   n'existe. Réservations DHCP faites le 6/12/2026 : serveur `.112` (`70:f1:1c:49:2a:66`), bandeau `.9`
+   (`c8:f0:9e:9c:2a:80`), imprimante `.197` (`50:2b:73:e4:75:1c`). Sans elles, le serveur est revenu en `.111`
+   après le redémarrage du dimanche : HA en local et le bandeau (MQTT sur `.112`) ne le trouvaient plus.
 6. **Sauvegardes** : le disque dur est **dans le même PC** ; la copie chiffrée sur Google Drive couvre
    vol, incendie ou rançongiciel **à condition de garder ses deux clés hors du serveur** (gestionnaire de
    mots de passe). Tester une restauration de temps en temps. Les sauvegardes contiennent tous les secrets (`.env`, identité Tailscale, clés SSH,
