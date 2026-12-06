@@ -257,10 +257,16 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
-| 🏠 Maison | `/dashboard-maison` | tous | — |
-| 📅 Routines | `/routines` | tous | — |
-| 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Pépito (`/outils/pepito`), Yuca (`/outils/yuca`) |
+| 🏠 Maison | `/dashboard-maison` | tous | Maison, **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) |
+| 👤 **Perso** | `/perso` | tous | Routines (`/perso/routines`), **Calendrier** (`/perso/calendrier`, agendas Google) |
+| 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
 | 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`) |
+| 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
+
+Les panneaux natifs **Calendrier** et **Énergie** sont masqués de la barre latérale (réglage par utilisateur,
+`frontend.user_data_*`, appliqué par le script) puisqu'ils sont dans Perso et Maison ; l'ordre de la barre est
+fixé : Vue d'ensemble, Maison, Perso, Outils, Bureau, Activité, Listes de tâches. Un nouvel utilisateur (Flo)
+aura la barre par défaut : relancer le script après sa première connexion.
 
 [`services/navigation/make_navigation.py`](services/navigation/make_navigation.py) compose ces deux pages à partir
 de la vue (`VIEW`) et de la carte (`CARD_URL`, `CARD_VERSION`) définies dans le `make_dashboard.py` de chaque
@@ -1066,7 +1072,7 @@ vers Internet **chiffrées** (DNS over HTTPS).
 |---|---|
 | DNS (port 53) | écoute sur `192.168.1.112` (réseau local) et `100.115.184.5` (Tailscale) seulement ; pare-feu : réseau local et Tailscale |
 | Interface d'administration | `127.0.0.1:3003` (le 3000 est pris par Z-Wave JS), via `tailscale serve` : `https://serveurhome.tail935d3b.ts.net:8450` ; compte `Hugo` |
-| DNS en amont | `https://dns.quad9.net/dns-query` et `https://cloudflare-dns.com/dns-query`, en **parallèle** ; amorçage `9.9.9.9`, `1.1.1.1` ; **DNSSEC** |
+| DNS en amont | `https://dns.quad9.net/dns-query` et `https://cloudflare-dns.com/dns-query`, en **parallèle** ; amorçage `9.9.9.9`, `149.112.112.112`, `1.1.1.1`, `1.0.0.1` ; **secours** (si les deux ne répondent pas, raté du 6/12/2026) : `1.1.1.1`, `9.9.9.9` en DNS classique ; **DNSSEC** |
 | Listes de blocage | AdGuard DNS filter + **HaGeZi Multi PRO** (≈ 234 000 domaines) |
 | Noms des appareils | résolution inverse par la Bbox (`192.168.1.254`) dans le journal des requêtes |
 | Noms locaux | réécriture `mabbox.bytel.fr` → `192.168.1.254` (interface de la Bbox, introuvable sur Internet) ; domaine `.lan` envoyé à la Bbox (`[/lan/]192.168.1.254`) |
