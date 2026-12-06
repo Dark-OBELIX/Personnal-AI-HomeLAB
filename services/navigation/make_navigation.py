@@ -38,8 +38,11 @@ CALENDRIERS = [   # agendas Google (le calendrier « Numéros de semaine » est 
     "calendar.jours_feries_et_autres_fetes_en_france", "calendar.maximelaplace75_gmail_com",
     "calendar.jeromelaplace33_gmail_com", "calendar.valerielaplace75_gmail_com",
 ]
+# Carte maison (homeassistant/www/agenda-card.js) : mois / liste, agendas affichés au choix de chaque
+# utilisateur (mémorisés dans HA), glisser pour changer de mois. Par défaut : Perso, Sport, Pro.
 VUE_CALENDRIER = {"title": "Calendrier", "path": "calendrier", "type": "panel",
-                  "cards": [{"type": "calendar", "initial_view": "dayGridMonth", "entities": CALENDRIERS}]}
+                  "cards": [{"type": "custom:agenda-card",
+                             "default": ["calendar.perso", "calendar.sport", "calendar.pro"]}]}
 VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards": [
     {"type": "energy-date-selection"},
     {"type": "energy-distribution", "link_dashboard": False},
@@ -52,7 +55,7 @@ VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_colu
     for e in ("todo.liste_de_courses", "todo.todo_list", "todo.shopping_list")
 ]}
 MAISON = "dashboard_maison"
-AUTRES_CARTES = {"/local/led-strip-card.js": 2}   # cartes hors onglets : URL → version (cache des navigateurs)
+AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "listes"]
