@@ -1,0 +1,106 @@
+# Google Agenda : rappels avant les événements et résumé du matin (notifications sur l'iPhone).
+#
+# Les agendas viennent de l'intégration Google Calendar (ajoutée dans l'interface, compte de Hugo,
+# lecture et écriture). Agendas « à moi » : Perso, Sport, Pro. Les agendas partagés de la famille
+# restent visibles dans la page Calendrier, sans notification.
+# Météo du résumé : service maison « meteo » (même source que la page Météo), position de la maison.
+
+rest_command:
+  meteo_maison:
+    url: >-
+      http://127.0.0.1:8097/api/meteo?lat={{ state_attr('zone.home', 'latitude') }}&lon={{ state_attr('zone.home', 'longitude') }}
+    method: get
+    timeout: 30
+
+automation:
+  - id: agenda_rappel_avant_evenement
+    alias: "Agenda : rappel 30 min avant un événement"
+    description: "Notification sur l'iPhone 30 min avant chaque événement (Perso, Sport, Pro), sauf « toute la journée »."
+    mode: parallel
+    triggers:
+      - trigger: calendar
+        event: start
+        offset: "-0:30:0"
+        entity_id: calendar.perso
+      - trigger: calendar
+        event: start
+        offset: "-0:30:0"
+        entity_id: calendar.sport
+      - trigger: calendar
+        event: start
+        offset: "-0:30:0"
+        entity_id: calendar.pro
+    conditions:
+      - condition: template
+        value_template: "{{ not trigger.calendar_event.all_day }}"
+    actions:
+      - action: notify.mobile_app_skywalker
+        data:
+          title: "📅 Dans 30 min : {{ trigger.calendar_event.summary }}"
+          message: >-
+            {% set debut = as_datetime(trigger.calendar_event.start) | as_local %}
+            {% set fin = as_datetime(trigger.calendar_event.end) | as_local %}
+            {{ debut.strftime('%H:%M') }} – {{ fin.strftime('%H:%M') }}
+            {%- if trigger.calendar_event.location %} · 📍 {{ trigger.calendar_event.location }}{% endif %}
+          data:
+            group: agenda
+            url: /calendar
+
+  - id: agenda_resume_du_matin
+    alias: "Agenda : résumé du matin"
+    description: "À 7 h : événements du jour (Perso, Sport, Pro, anniversaires, jours fériés) et météo de la maison."
+    mode: single
+    triggers:
+      - trigger: time
+        at: "07:00:00"
+    actions:
+      - action: calendar.get_events
+        target:
+          entity_id:
+            - calendar.perso
+            - calendar.sport
+            - calendar.pro
+            - calendar.anniversaires
+            - calendar.jours_feries_et_autres_fetes_en_france
+        data:
+          start_date_time: "{{ today_at('00:00') }}"
+          end_date_time: "{{ today_at('23:59') }}"
+        response_variable: agenda
+      - action: rest_command.meteo_maison
+        response_variable: meteo
+        continue_on_error: true
+      - action: notify.mobile_app_skywalker
+        data:
+          title: >-
+            {% set jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'] %}
+            {% set mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août',
+                           'septembre', 'octobre', 'novembre', 'décembre'] %}
+            ☀️ Bonjour Hugo, {{ jours[now().weekday()] }} {{ now().day }} {{ mois[now().month - 1] }}
+          message: >-
+            {% set ns = namespace(l=[]) %}
+            {% for cal, rep in agenda.items() %}{% for e in rep.events %}
+              {% set ns.l = ns.l + [{'debut': e.start, 'titre': e.summary}] %}
+            {% endfor %}{% endfor %}
+            {% set evts = ns.l | sort(attribute='debut') %}
+            {% if evts %}
+            {%- for e in evts %}
+            {%- if 'T' in e.debut %}• {{ (as_datetime(e.debut) | as_local).strftime('%H:%M') }} {{ e.titre }}
+            {% else %}• Toute la journée : {{ e.titre }}
+            {% endif %}
+            {%- endfor %}
+            {%- else %}Rien au programme aujourd'hui.
+            {% endif %}
+            {%- if meteo is defined and meteo.status == 200 and meteo.content is mapping %}
+            {%- set m = meteo.content %}
+            {%- set j = (m.jours or [none])[0] %}
+            {%- if j %}🌡️ {{ j.min | round(0) | int }} → {{ j.max | round(0) | int }} °C
+            {%- if j.pluie_mm and j.pluie_mm > 0 %}, 🌧️ {{ j.pluie_mm }} mm ({{ j.proba }} %){% else %}, pas de pluie prévue{% endif %}
+            {% endif %}
+            {%- if m.pluie_heure and m.pluie_heure.resume %}☔ {{ m.pluie_heure.resume }}
+            {% endif %}
+            {%- if m.vigilance and m.vigilance.couleur in ['jaune', 'orange', 'rouge'] %}⚠️ Vigilance {{ m.vigilance.couleur }}
+            {% endif %}
+            {%- endif %}
+          data:
+            group: agenda
+            url: /calendar
