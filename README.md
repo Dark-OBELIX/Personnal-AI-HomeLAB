@@ -17,6 +17,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
 | `routines` | Suivi mensuel des routines, un tableau par mois et par utilisateur (SQLite) | `:8098` (réseau local) et `tailscale serve` (HTTPS :8447), sessions HA seulement |
 | `meteo` | Météo très locale : pluie dans l'heure (5 min), AROME 15 min, 10 jours, vigilance, radar | `:8097` (réseau local, prévisions publiques) et `tailscale serve` (HTTPS :8446) |
+| `zwave-js-ui` | Z-Wave : clé Aeotec Z-Stick Gen5 (USB 2) → Z-Wave JS UI → intégration Z-Wave de HA | interface `127.0.0.1:8091` via `tailscale serve` (HTTPS :8449), serveur HA `127.0.0.1:3000` |
 | `pepito` | Pépito 🍪 : enregistreur audio du micro (téléphone, PC) → MP3 nommé par date et heure de début | `127.0.0.1:8096`, via `tailscale serve` (HTTPS :8445), sessions HA seulement |
 | `webcam` | go2rtc : webcam USB (Sony CEVCECM) → H.264 encodé par le GPU Intel → caméra Home Assistant | `127.0.0.1:1984` (API, image fixe) et `127.0.0.1:8554` (RTSP), local seulement |
 | `radar` | Service Python : avions à moins de 20 km de la maison (API publique adsb.lol) → MQTT → page « Radar » de HA | aucun port, connexion sortante vers api.adsb.lol |
@@ -44,6 +45,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito »), un dossier par utilisateur | ✅ |
 | Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
+| Z-Wave : clé Z-Stick Gen5 + prise Fibaro Wall Plug (nœud 3, mesure et commande) | ✅ |
 | Siri / HomeKit : pont HomeKit (bandeau, eau, créatine) | ✅ (appairage dans l'app Maison) |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
 | Disque dur 1 To : ancien Ubuntu effacé (remplissage par des zéros) | ✅ (formaté en ext4, monté sur `/mnt/hdd`) |
@@ -373,6 +375,34 @@ S=$(openssl rand -hex 32)
 echo "ROUTINES_SECRET_INTERNE=$S" >> .env
 echo "routines_auth: \"Interne $S\"" >> homeassistant/secrets.yaml && chmod 600 .env homeassistant/secrets.yaml
 docker compose up -d --build routines && docker compose restart homeassistant
+```
+
+## Z-Wave (clé Aeotec Z-Stick Gen5)
+
+| Matériel | État |
+|---|---|
+| **Aeotec Z-Stick Gen5** (ZW090, série 500, micrologiciel 1.0) | contrôleur, sur un port **USB 2** (la Gen5 non « + » est connue pour mal fonctionner en USB 3), `/dev/serial/by-id/usb-0658_0200-if00` |
+| **Fibaro Wall Plug** FGWPE/F-101 (micrologiciel 22.22) | nœud 3 « Prise Fibaro », sans sécurité (modèle ancien) : relais commandable (`'Always On' Mode` désactivé), puissance (W), énergie (kWh) |
+| Aeon Z-Stick S2 (série 300) | **inutilisable** : Z-Wave JS ne gère que les séries 500 et plus |
+
+- **Chaîne** : clé → conteneur `zwave-js-ui` (Z-Wave JS UI 11) → serveur WebSocket `ws://127.0.0.1:3000` →
+  intégration **Z-Wave** de Home Assistant (ajoutée dans l'interface avec cette URL).
+- **Interface Z-Wave** (inclusion, exclusion, paramètres des appareils) :
+  `https://serveurhome.tail935d3b.ts.net:8449`, Tailscale uniquement, **sans mot de passe** pour l'instant
+  (à activer dans *Settings → General → Auth* avant d'ouvrir le tailnet à d'autres personnes).
+- **Réglages et clés de sécurité Z-Wave** (S0, S2) : `data/zwave-js-ui/settings.json`, générés au hasard,
+  hors Git, sauvegardés chaque nuit. Sans eux, les appareils inclus en mode sécurisé seraient à réinclure.
+- **Ajouter un appareil** : HA → Z-Wave → *Ajouter un appareil* (ou l'interface Z-Wave), puis le geste
+  d'inclusion de l'appareil (prise Fibaro : 3 appuis rapides). Un appareil venant d'un autre réseau
+  doit d'abord être **exclu** (même geste, en mode exclusion).
+- Paramètres utiles de la prise : 40 (rapport immédiat si la puissance varie de 80 %), 42 (15 %), 43
+  (intervalle 30 s), 61/62 (couleur de l'anneau), 16 (état après coupure : état précédent).
+
+```bash
+docker compose up -d zwave-js-ui
+tailscale serve --bg --https=8449 http://127.0.0.1:8091
+# Premier démarrage : data/zwave-js-ui/settings.json (port /dev/zwave, clés S0/S2 aléatoires,
+# serveur WebSocket 3000 activé, MQTT désactivé), voir l'historique Git du 6/12/2026.
 ```
 
 ## Météo (précision « à 5 minutes près »)
