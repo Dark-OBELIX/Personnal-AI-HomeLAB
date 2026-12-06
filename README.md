@@ -45,6 +45,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Pépito 🍪 : enregistreur audio (service `pepito` + page « Pépito »), un dossier par utilisateur | ✅ |
 | Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
+| Google Agenda : calendrier, rappels 30 min avant, résumé du matin | ✅ |
 | Z-Wave : clé Z-Stick Gen5 + prise Fibaro Wall Plug (nœud 3, mesure et commande) | ✅ |
 | Siri / HomeKit : pont HomeKit (bandeau, eau, créatine) | ✅ (appairage dans l'app Maison) |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
@@ -376,6 +377,27 @@ echo "ROUTINES_SECRET_INTERNE=$S" >> .env
 echo "routines_auth: \"Interne $S\"" >> homeassistant/secrets.yaml && chmod 600 .env homeassistant/secrets.yaml
 docker compose up -d --build routines && docker compose restart homeassistant
 ```
+
+## Google Agenda
+
+Intégration officielle **Google Calendar** (compte de Hugo, lecture et écriture), ajoutée dans l'interface de
+HA avec un identifiant OAuth de **son propre projet Google Cloud** (`home-assistant-516907`).
+
+- **Projet Google Cloud** : API Google Calendar activée ; Google Auth Platform : application **Externe**,
+  **en production** (sinon l'accès est coupé tous les 7 jours) ; client OAuth « Téléviseurs et appareils à
+  entrée limitée ». Pour publier, Google exige une page d'accueil et des règles de confidentialité :
+  le dépôt GitHub et [`CONFIDENTIALITE.md`](CONFIDENTIALITE.md). L'écran « application non validée » est
+  normal (usage personnel) : *Paramètres avancés → Accéder à Home Assistant*.
+- **Agendas** : Perso, Sport 🏅, Pro (à Hugo) ; agendas partagés de la famille ; Anniversaires, Jours
+  fériés, Numéros de semaine. Tous visibles dans la page **Calendrier** de HA (par tous les comptes HA :
+  pas de droits par utilisateur dans HA).
+- **Automatisations** ([`packages/agenda.yaml`](homeassistant/packages/agenda.yaml)), notifications sur l'iPhone :
+  - **rappel 30 min avant** chaque événement de Perso, Sport et Pro (pas les « toute la journée ») ;
+  - **résumé à 7 h** : événements du jour (Perso, Sport, Pro, anniversaires, jours fériés) et météo de la
+    maison (min/max, pluie, pluie dans l'heure, vigilance) via le service `meteo`.
+- **Modifier** : délai (`offset`), heure (`at`) ou agendas (`entity_id`) dans le package, puis redémarrer HA.
+- **Si l'accès expire** (mot de passe Google changé, accès révoqué) : HA affiche une réparation
+  « Réauthentifier » dans Paramètres.
 
 ## Z-Wave (clé Aeotec Z-Stick Gen5)
 
