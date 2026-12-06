@@ -278,6 +278,14 @@ python3 services/navigation/make_navigation.py homeassistant/.storage
 docker compose start homeassistant
 ```
 
+### Apparence commune des pages
+
+Toutes les cartes maison (`homeassistant/www/*-card.js`) partagent la même typographie (6/12/2026) : police de
+Home Assistant (`--ha-font-family-body`), texte 14 px, titres de section 16 px semi-gras, chiffres à chasse fixe,
+pas de gras au-delà de 600. Les dessins sur canevas (graphique météo, radar) utilisent Roboto. Après une
+modification d'une carte, incrémenter son `CARD_VERSION` (ou `AUTRES_CARTES` dans `make_navigation.py` pour le
+bandeau) et relancer `make_navigation.py`.
+
 ## Utilisateurs et accès à distance
 
 ### Comptes Home Assistant
@@ -484,7 +492,7 @@ la page.
 | Heure par heure | 1 h, 36 h | Open-Meteo AROME/ARPEGE |
 | 10 jours (min/max, pluie, probabilité) | 1 jour | Open-Meteo (meilleur modèle) |
 | Vigilance du département (si jaune, orange ou rouge) | — | Météo-France |
-| **Radar de pluie animé, −2 h → +2 h** | 10 min, ~1 km | passé : RainViewer (zoom 7 maximum en gratuit) ; avenir : **projection du radar** calculée par la page |
+| **Radar de pluie, −2 h → +2 h** (figé sur « maintenant », curseur à déplacer à la main, ▶ pour animer, bouton « Maintenant ») | 10 min, ~1 km | passé : RainViewer (zoom 7 maximum en gratuit) ; avenir : **projection du radar** calculée par la page |
 
 ```
 meteo-card.js  →  https://serveurhome.<tailnet>.ts.net:8446/api/meteo?lat=…&lon=…   (page en HTTPS)
