@@ -221,6 +221,33 @@ services:
         max-size: 5m
         max-file: "2"
 
+  # ── Z-Wave : clé Aeotec Z-Stick Gen5 (USB 2) → Z-Wave JS UI → intégration Z-Wave de HA ──
+  # Interface : https://serveurhome.<tailnet>.ts.net:8449 (tailscale serve). HA se connecte au
+  # serveur WebSocket sur ws://127.0.0.1:3000. Réglages et clés de sécurité Z-Wave dans
+  # data/zwave-js-ui/settings.json (hors Git, sauvegardé chaque nuit). Voir README.
+  zwave-js-ui:
+    image: zwavejs/zwave-js-ui:latest   # épingle une version précise une fois validée
+    container_name: zwave-js-ui
+    restart: unless-stopped
+    stop_signal: SIGINT
+    environment:
+      TZ: ${TZ}
+      ZWAVE_PORT: /dev/zwave
+      SESSION_SECRET: ${ZWAVE_SESSION_SECRET:?ZWAVE_SESSION_SECRET manquant dans .env}
+    devices:
+      - /dev/serial/by-id/usb-0658_0200-if00:/dev/zwave   # Aeotec Z-Stick Gen5 (ZW090)
+    ports:
+      - "127.0.0.1:8091:8091"   # interface web (via tailscale serve)
+      - "127.0.0.1:3000:3000"   # serveur Z-Wave JS pour Home Assistant
+    volumes:
+      - ./data/zwave-js-ui:/usr/src/app/store
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
   # ── Modèle local (CPU) ──
   ollama:
     image: ollama/ollama:latest   # épingle une version précise une fois validée
