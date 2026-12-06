@@ -10,7 +10,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 |---|---|---|
 | `homeassistant` | Domotique, réseau de l'hôte (mDNS, ESPHome, Matter) | réseau local :8123 et `tailscale serve` (TCP) |
 | `mosquitto` | Broker MQTT (bandeau LED, objets ESP32), avec mot de passe | réseau local :1883 |
-| `adguardhome` | Blocage des publicités et pisteurs par DNS, pour la maison et le réseau Tailscale | DNS :53 (réseau local et Tailscale), administration :3000 via Tailscale |
+| `adguardhome` | Blocage des publicités et pisteurs par DNS, pour les appareils Tailscale | DNS :53 (192.168.1.112 et IP Tailscale), administration `127.0.0.1:3003` via `tailscale serve` (HTTPS :8450) |
 | `postgres` | Repas, eau, poids, données Garmin | non exposé |
 | `assistant` | Bot Discord (profil `bot`, code à venir) | aucun port, connexion sortante vers Discord |
 | `dockge` | Interface web des stacks Docker Compose (stack à part, `dockge/compose.yaml`) | `127.0.0.1:5001`, via `tailscale serve` (HTTPS :5001) |
@@ -54,7 +54,8 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Bandeau LED : firmware v2 flashé en USB (`led-chambre.local`, 192.168.1.9), connecté à MQTT | ✅ (presets à recréer) |
 | Home Assistant : intégration MQTT et carte `led-strip-card` | à faire dans l'interface |
 | Pare-feu nftables, SSH par clé uniquement, mises à jour de sécurité automatiques | ✅ |
-| AdGuard Home, PostgreSQL | à redéployer (Ollama retiré le 6/12/2026) |
+| AdGuard Home (blocage des pubs pour les appareils Tailscale) | ✅ |
+| PostgreSQL | à redéployer (Ollama retiré le 6/12/2026) |
 
 ## Installation du serveur (Debian 13)
 
@@ -895,7 +896,8 @@ volontairement non figée au correctif près : chaque reconstruction récupère 
 | Z-Wave JS UI | `zwavejs/zwave-js-ui:11.27.1` |
 | go2rtc (webcam) | `alexxit/go2rtc:1.10.0-hardware` |
 | Dockge | `louislam/dockge:1.5.0` |
-| AdGuard Home, PostgreSQL | `v1.0.1`, `17.12-alpine` : **profil `a-venir`**, pas encore déployés (un simple `docker compose up -d` ne les lance pas ; à revérifier au déploiement) |
+| AdGuard Home | `adguard/adguardhome:v1.0.1` |
+| PostgreSQL | `postgres:17.12-alpine` : **profil `a-venir`**, pas encore déployé (un simple `docker compose up -d` ne le lance pas) |
 
 **Mettre à jour un service** (une fois par mois environ, en lisant les notes de version, surtout pour HA) :
 
@@ -1018,93 +1020,53 @@ Le firmware est dans [`firmware/led_web/`](firmware/led_web/README.md) : configu
 
 ## Blocage des publicités (AdGuard Home)
 
-AdGuard Home répond aux requêtes DNS de tes appareils et renvoie une adresse vide pour les domaines
-de publicité et de pistage. Tout le réseau est protégé, sans rien installer sur les appareils.
-Les requêtes autorisées partent vers Internet **chiffrées** (DNS over HTTPS).
+AdGuard Home (`adguard/adguardhome:v1.0.1`, déployé le 6/12/2026) répond aux requêtes DNS et renvoie une
+adresse vide (`0.0.0.0` / `::`) pour les domaines de publicité et de pistage. Les requêtes autorisées partent
+vers Internet **chiffrées** (DNS over HTTPS).
 
-> Prérequis : une **adresse IP fixe** pour le serveur (bail DHCP réservé dans la Bbox pour `192.168.1.112`).
-> Un serveur DNS qui change d'adresse coupe Internet à toute la maison.
+| Élément | Réglage |
+|---|---|
+| DNS (port 53) | écoute sur `192.168.1.112` (réseau local) et `100.115.184.5` (Tailscale) seulement ; pare-feu : réseau local et Tailscale |
+| Interface d'administration | `127.0.0.1:3003` (le 3000 est pris par Z-Wave JS), via `tailscale serve` : `https://serveurhome.tail935d3b.ts.net:8450` ; compte `Hugo` |
+| DNS en amont | `https://dns.quad9.net/dns-query` et `https://cloudflare-dns.com/dns-query`, en **parallèle** ; amorçage `9.9.9.9`, `1.1.1.1` ; **DNSSEC** |
+| Listes de blocage | AdGuard DNS filter + **HaGeZi Multi PRO** (≈ 234 000 domaines) |
+| Noms des appareils | résolution inverse par la Bbox (`192.168.1.254`) dans le journal des requêtes |
+| Configuration | `adguardhome/conf/AdGuardHome.yaml` (hors Git : compte admin), sauvegardé chaque nuit |
 
-### 1. Démarrer le conteneur
+### Qui l'utilise : les appareils Tailscale
+
+Console Tailscale → **DNS** → *Global nameservers* : `100.115.184.5`, **Override DNS servers** activé.
+Tous les appareils connectés à Tailscale (PC, iPhone, plus tard Flo) passent par AdGuard, **à la maison comme
+en 4G**. La TV, les invités et les appareils sans Tailscale ne sont pas filtrés (choix du 6/12/2026 : pas de
+DNS distribué par la Bbox, pour ne pas couper Internet à toute la maison si le serveur s'arrête).
+
+- **Le serveur lui-même n'en dépend pas** : `tailscale set --accept-dns=false` sur le serveur (il garde le DNS
+  de la Bbox) et DNS des conteneurs fixé dans `securite/daemon.json`. AdGuard arrêté = HA et les services
+  fonctionnent toujours.
+- **Si AdGuard (ou le serveur) est arrêté**, les appareils Tailscale ne résolvent plus les noms : couper
+  Tailscale sur l'appareil, le temps que le serveur revienne.
+- **Toute la maison plus tard** : la Bbox permet de distribuer un DNS (option DHCP 6, `dhcp/options` de son API)
+  pour l'IPv4 seulement ; à envisager avec un second AdGuard de secours (Raspberry Pi).
 
 ```bash
-cd ~/homelab && git pull
-ss -lntup 'sport = :53'          # rien ne doit apparaître : le port 53 est libre sur Debian
 docker compose up -d adguardhome
-# DNS : déjà autorisé depuis le réseau local et Tailscale par le pare-feu (securite/pare-feu.nft)
+tailscale serve --bg --https=8450 http://127.0.0.1:3003
+# Premier lancement : assistant sur https://serveurhome.<tailnet>.ts.net:8450
+#   interface web : lo / 127.0.0.1, port 3003 ; DNS : wlx70f11c492a66 / 192.168.1.112, port 53
+# Puis, AdGuard arrêté, dans adguardhome/conf/AdGuardHome.yaml : ajouter 100.115.184.5 à dns.bind_hosts,
+# upstream_dns, upstream_mode: parallel, bootstrap_dns, local_ptr_upstreams, liste HaGeZi (voir tableau).
+tailscale set --accept-dns=false
 ```
 
-Debian n'utilise pas `systemd-resolved` : le port 53 est libre. AdGuard Home écoute quand même
-seulement sur les IP locale et Tailscale du serveur (voir l'étape 3).
-
-### 2. Assistant de configuration
-
-Depuis un appareil connecté à Tailscale, ouvrir `http://serveurhome:3000` :
-
-- **Interface d'administration** : toutes les interfaces, port **3000** (le port 80 reste libre) ;
-- **Serveur DNS** : l'interface Wi-Fi du serveur (`192.168.1.112`), port **53**.
-  Éviter « toutes les interfaces » : le DNS n'a pas à être joignable par Docker ou d'autres réseaux ;
-- créer le compte administrateur (mot de passe solide, à garder dans ton gestionnaire).
-
-### 3. Écouter aussi sur Tailscale
-
-Pour que tes appareils Tailscale (iPhone en 4G, PC au travail) profitent aussi du blocage :
-
-```bash
-tailscale ip -4                                         # ex. 100.106.133.114
-nano ~/homelab/adguardhome/conf/AdGuardHome.yaml
-```
-
-Dans la section `dns:`, mettre les deux adresses :
-
-```yaml
-dns:
-  bind_hosts:
-    - 192.168.1.112
-    - 100.106.133.114
-```
-
-```bash
-docker compose restart adguardhome
-```
-
-### 4. Réglages recommandés (interface web)
-
-- **Paramètres → Paramètres DNS → Serveurs DNS en amont** :
-  ```
-  https://dns.quad9.net/dns-query
-  https://cloudflare-dns.com/dns-query
-  ```
-  Mode « requêtes en parallèle », DNS d'amorçage `9.9.9.9` et `1.1.1.1`, **DNSSEC** activé.
-- **Filtres → Listes de blocage DNS** : garder « AdGuard DNS filter », ajouter
-  HaGeZi Multi PRO : `https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt`.
-- Si un site ou une app casse : **Journal des requêtes** → trouver le domaine bloqué → *Débloquer*.
-
-### 5. Tester
+### Tester
 
 ```bash
 dig @192.168.1.112 doubleclick.net +short      # 0.0.0.0 : bloqué
-dig @192.168.1.112 wikipedia.org +short        # une vraie adresse : autorisé
+dig @100.115.184.5 wikipedia.org +short        # une vraie adresse : autorisé
 ```
 
-### 6. L'utiliser sur le réseau
-
-1. **Bbox (recommandé)** : dans l'interface de la box, réglages DHCP ou DNS du réseau local, mettre
-   `192.168.1.112` comme **seul** serveur DNS distribué. Un DNS secondaire public ferait passer une partie
-   des publicités. Vérifier aussi les réglages DNS IPv6 : en IPv6, les appareils peuvent recevoir le DNS de
-   l'opérateur et contourner le filtre.
-2. **Si la Bbox ne permet pas de changer le DNS** : le régler appareil par appareil (Wi-Fi → DNS manuel),
-   ou, en dernier recours, désactiver le DHCP de la Bbox et activer celui d'AdGuard Home
-   (*Paramètres → Paramètres DHCP*). Dans ce cas, si le serveur tombe, les nouveaux appareils n'obtiennent
-   plus d'adresse.
-3. **Tailscale (partout)** : console Tailscale → **DNS** → *Add nameserver → Custom* → IP Tailscale du serveur,
-   et activer **Override local DNS**. Tous tes appareils Tailscale bloquent les publicités, même hors de la maison.
-
-### 7. Dans Home Assistant (optionnel)
-
-Intégration **AdGuard Home** : hôte `127.0.0.1`, port `3000`, ton compte administrateur. Tu obtiens un
-interrupteur « Protection » (utile pour une automatisation ou une future commande Discord `/pub pause`)
-et des statistiques.
+Si un site ou une app casse : interface AdGuard → **Journal des requêtes** → trouver le domaine bloqué →
+*Débloquer*.
 
 ### Limites
 
