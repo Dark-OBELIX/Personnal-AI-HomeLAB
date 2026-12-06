@@ -2,9 +2,9 @@
 #
 # lock.bloqueur_de_pub (entité « verrou » : seul type dont la tuile de la Vue d'ensemble passe du vert à
 # l'orange, les couleurs de ces tuiles étant fixées par Home Assistant) :
-#   Verrouillé (vert)         → blocage des pubs actif
-#   « Déverrouiller »         → blocage suspendu 5 minutes, tuile orange (état « déverrouillage »)
-#   « Verrouiller » (pendant la pause) → blocage rétabli tout de suite
+#   Actif (vert)              → blocage des pubs actif
+#   🔓                        → blocage suspendu 5 minutes, tuile orange « Suspendu »
+#   🔒 (pendant la pause)     → blocage rétabli tout de suite
 #   fin des 5 minutes         → blocage rétabli + notification sur l'iPhone
 # L'interrupteur « Protection » vient de l'intégration AdGuard Home (ajoutée dans l'interface).
 
@@ -29,25 +29,10 @@ script:
             group: adguard
             url: /home
 
-template:
-  - lock:
-      - name: "Bloqueur de pub"
-        unique_id: bloqueur_de_pub
-        # vert = actif ; orange (« déverrouillage ») = en pause
-        state: "{{ 'unlocking' if is_state('switch.bureau_adguard_home_protection', 'off') else 'locked' }}"
-        icon: >-
-          {{ 'mdi:shield-off-outline' if is_state('switch.bureau_adguard_home_protection', 'off') else 'mdi:shield-check' }}
-        unlock:
-          - action: script.turn_on
-            target:
-              entity_id: script.adguard_pause_5_min
-        lock:
-          - action: script.turn_off
-            target:
-              entity_id: script.adguard_pause_5_min
-          - action: switch.turn_on
-            target:
-              entity_id: switch.bureau_adguard_home_protection
+# Le bouton lui-même : intégration maison (custom_components/bloqueur_pub), pour afficher
+# « Actif » / « Suspendu » au lieu de « Verrouillé » / « Déverrouillage ».
+lock:
+  - platform: bloqueur_pub
 
 automation:
   - id: adguard_protection_au_demarrage

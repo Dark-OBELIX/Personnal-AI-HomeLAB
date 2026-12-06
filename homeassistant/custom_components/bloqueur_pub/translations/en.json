@@ -1,0 +1,13 @@
+{
+  "entity": {
+    "lock": {
+      "bloqueur": {
+        "state": {
+          "locked": "Active",
+          "unlocking": "Paused",
+          "unlocked": "Paused"
+        }
+      }
+    }
+  }
+}

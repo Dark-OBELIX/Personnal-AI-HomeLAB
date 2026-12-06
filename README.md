@@ -1121,14 +1121,16 @@ un site casse), statistiques (`sensor.bureau_adguard_home_requetes_dns`, `…_re
 `…_taux_de_requetes_dns_bloquees`). L'interrupteur **« Serveur DHCP »** est **désactivé dans HA** : l'activer
 lancerait un DHCP concurrent de celui de la Bbox.
 
-**Bloqueur de pub** : `lock.bloqueur_de_pub` dans les **Favoris de la Vue d'ensemble**
-([`packages/adguard.yaml`](homeassistant/packages/adguard.yaml)). C'est une entité « verrou » parce que les tuiles
-de la Vue d'ensemble ont des couleurs fixées par HA, et que seul ce type passe du **vert** (verrouillé = blocage
-actif) à l'**orange** (« déverrouillage » = blocage en pause). Bouton **Déverrouiller** : blocage suspendu
-5 min, puis rétabli tout seul avec une **notification** sur l'iPhone ; **Verrouiller** pendant la pause : blocage
-rétabli tout de suite. Si HA redémarre pendant une pause, la protection est rétablie au démarrage. Les favoris
-de la Vue d'ensemble (panneau `home`, générée par HA) sont dans `frontend.system_data` → `home.favorite_entities`,
-écrits par `make_navigation.py` (`FAVORIS_ACCUEIL`, `ANCIENS_FAVORIS` retirés).
+**Bloqueur de pub** : `lock.bloqueur_de_pub` dans les **Favoris de la Vue d'ensemble**. C'est une entité
+« verrou » parce que les tuiles de la Vue d'ensemble ont des couleurs fixées par HA, et que seul ce type passe du
+**vert** (blocage **Actif**) à l'**orange** (blocage **Suspendu**). Elle vient d'une petite intégration maison,
+[`custom_components/bloqueur_pub`](homeassistant/custom_components/bloqueur_pub/lock.py), dont les traductions
+affichent « Actif » / « Suspendu » au lieu de « Verrouillé » / « Déverrouillage » (impossible avec une entité
+template). Bouton 🔓 : blocage suspendu 5 min ([`script.adguard_pause_5_min`](homeassistant/packages/adguard.yaml)),
+puis rétabli tout seul avec une **notification** sur l'iPhone ; 🔒 pendant la pause : blocage rétabli tout de
+suite. Si HA redémarre pendant une pause, la protection est rétablie au démarrage. Les favoris de la Vue
+d'ensemble (panneau `home`, générée par HA) sont dans `frontend.system_data` → `home.favorite_entities`, écrits
+par `make_navigation.py` (`FAVORIS_ACCUEIL`, `ANCIENS_FAVORIS` retirés).
 
 ### Tester
 

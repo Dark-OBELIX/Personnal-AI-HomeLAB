@@ -1,0 +1,10 @@
+{
+  "domain": "bloqueur_pub",
+  "name": "Bloqueur de pub",
+  "codeowners": [],
+  "dependencies": ["script"],
+  "documentation": "https://github.com/Dark-OBELIX/Personnal-AI-HomeLAB",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "1.0.0"
+}

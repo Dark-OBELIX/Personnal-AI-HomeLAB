@@ -6,6 +6,9 @@ homeassistant/*
 !homeassistant/configuration.yaml
 !homeassistant/packages/
 !homeassistant/www/
+!homeassistant/custom_components/
+homeassistant/custom_components/*
+!homeassistant/custom_components/bloqueur_pub/
 homeassistant/www/*
 !homeassistant/www/led-strip-card.js
 !homeassistant/www/radar-card.js
