@@ -260,7 +260,7 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 | 🏠 Maison | `/dashboard-maison` | tous | Maison, **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) |
 | 👤 **Perso** | `/perso` | tous | Routines (`/perso/routines`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
-| 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`) |
+| 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`), **Services** (`/bureau/services`, état de chaque service) |
 | 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
 | 📋 **Listes** | `/listes` | tous | listes de tâches (Liste de courses, To-do ; « Shopping list » supprimée le 6/12/2026), à la place du panneau natif « Listes de tâches » |
 
@@ -277,6 +277,31 @@ service ; ces scripts-là ne créent plus de page séparée. Après une modifica
 cd /opt/stacks/homelab && docker compose stop homeassistant
 python3 services/navigation/make_navigation.py homeassistant/.storage
 docker compose start homeassistant
+```
+
+### Vue d'ensemble (Favoris)
+
+La Vue d'ensemble (panneau `home`) est générée par HA : elle n'accepte pas de cartes, seulement des **entités en
+favoris** (`FAVORIS_ACCUEIL` dans `make_navigation.py`, dans cet ordre, avant ceux ajoutés dans l'interface) :
+
+| Favori | Entité | Contenu |
+|---|---|---|
+| **Aujourd'hui** | `sensor.aujourd_hui` | événements du jour pas encore terminés (« 11:00 Réunion · 18:30 Sport »), agendas Perso, Sport, Pro, Anniversaires, Jours fériés ; toutes les 5 min ([`packages/agenda.yaml`](homeassistant/packages/agenda.yaml)) |
+| **À venir** | `sensor.a_venir` | 4 prochains événements à partir de demain (« Mar. 8 09:45 … »), liste des 15 prochains jours dans l'attribut `evenements` |
+| **Services** | `sensor.services` | « ✅ Tout fonctionne (17) » ou « ⚠️ » + les services en panne ; détail dans Bureau → Services |
+| **Bloqueur de pub** | `lock.bloqueur_de_pub` | voir [AdGuard Home](#blocage-des-publicités-adguard-home) |
+
+**État des services** : [`services/etat/etat.py`](services/etat/etat.py), lancé **chaque minute sur l'hôte** par
+`homelab-etat.timer` (HA, dans son conteneur, ne voit pas Docker), écrit `homeassistant/etat_services.json`, lu par
+le capteur `command_line` de [`packages/services.yaml`](homeassistant/packages/services.yaml). Vérifie chaque
+conteneur (en marche, pas « unhealthy » ; ceux sous un profil comme `a-venir` sont ignorés), le pare-feu,
+Tailscale, le disque de sauvegarde monté et la **sauvegarde de 2 h** (réussie, il y a moins de 36 h). Si un service
+reste en panne **3 minutes**, notification sur l'iPhone. Si le fichier a plus de 5 min, le capteur affiche
+« État inconnu ». Installation :
+
+```bash
+cp services/etat/homelab-etat.{service,timer} /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now homelab-etat.timer
 ```
 
 ### Apparence commune des pages
