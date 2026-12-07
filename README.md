@@ -212,7 +212,7 @@ tailscale serve --bg --https=5001 http://127.0.0.1:5001
 ## Info Wi-Fi (service Python maison)
 
 Une page **« Info Wi-Fi »** dans la barre latérale de Home Assistant liste les appareils connectés
-au réseau : nom, IP, Wi-Fi 2,4/5 GHz ou câble, signal, débit, réseau invité, date de première connexion.
+au réseau : nom, IP, Wi-Fi 2,4/5 GHz ou câble, signal, débit, date de première connexion.
 Compteurs et graphique sur 24 h en tête de page.
 
 ```
@@ -912,8 +912,8 @@ apt install -y unattended-upgrades smartmontools rsync sqlite3
    Fluidd via Tailscale) et le laptop **Vador-2** (`192.168.1.36`, réservé dans la Bbox : envoi depuis
    OrcaSlicer), réglage `trusted_clients` de `moonraker.conf` (copie d'origine sur l'imprimante :
    `moonraker.conf.avant-restriction`). Limite : Moonraker croit l'en-tête `X-Real-IP`, donc un appareil du
-   réseau local qui le falsifie passe encore ; ça bloque l'accès ordinaire, pas une attaque ciblée. Les
-   invités restent à mettre sur le Wi-Fi invité de la Bbox.
+   réseau local qui le falsifie passe encore ; ça bloque l'accès ordinaire, pas une attaque ciblée (la Bbox
+   n'a pas de Wi-Fi invité : les appareils des invités sont sur le même réseau).
 5. **Bbox** : changer son mot de passe d'administration (il a circulé dans une conversation) ; vérifier que
    le **pare-feu IPv6** est actif, que l'**UPnP** est désactivé et qu'aucune redirection de port / DMZ
    n'existe. Réservations DHCP faites le 6/12/2026 : serveur `.112` (`70:f1:1c:49:2a:66`), bandeau `.9`

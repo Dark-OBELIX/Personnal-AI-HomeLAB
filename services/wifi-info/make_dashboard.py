@@ -25,10 +25,10 @@ Aucune donnée : le service `wifi-info` est-il démarré ? (Dockge → stack hom
 | | Appareil | IP | Connexion | Signal | Débit | Vu depuis |
 |:-:|---|---|---|---|---|---|
 {%- for a in l %}
-| {{ '📶' if a.wifi else '🔌' }}{{ ' 👤' if a.invite else '' }} | **{{ a.nom }}** | {{ a.ip }} | {{ a.lien }} | {% if a.signal is not none %}{{ '🟢' if a.signal > -60 else ('🟡' if a.signal > -70 else '🔴') }} {{ a.signal }} dBm{% else %}—{% endif %} | {{ (a.debit ~ ' Mb/s') if a.debit else '—' }} | {{ a.depuis or '—' }} |
+| {{ '📶' if a.wifi else '🔌' }} | **{{ a.nom }}** | {{ a.ip }} | {{ a.lien }} | {% if a.signal is not none %}{{ '🟢' if a.signal > -60 else ('🟡' if a.signal > -70 else '🔴') }} {{ a.signal }} dBm{% else %}—{% endif %} | {{ (a.debit ~ ' Mb/s') if a.debit else '—' }} | {{ a.depuis or '—' }} |
 {%- endfor %}
 
-<sub>📶 Wi-Fi · 🔌 câble · 👤 réseau invité · signal 🟢 bon, 🟡 moyen, 🔴 faible · \
+<sub>📶 Wi-Fi · 🔌 câble · signal 🟢 bon, 🟡 moyen, 🔴 faible · \
 mis à jour à {{ as_timestamp(state_attr('sensor.wifi_liste', 'mise_a_jour')) | timestamp_custom('%H:%M:%S') }}</sub>
 {% endif %}
 """
