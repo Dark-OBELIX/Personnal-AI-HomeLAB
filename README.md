@@ -45,6 +45,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Google Agenda : calendrier, rappels 30 min avant, résumé du matin | ✅ |
+| Trajets : alerte 10 min avant de partir (TomTom, trafic en direct) | ⏳ clé TomTom à ajouter |
 | Z-Wave : clé Z-Stick Gen5 + prise Fibaro Wall Plug (nœud 3, mesure et commande) | ✅ |
 | Siri / HomeKit : pont HomeKit appairé (bandeau ; commandes Routines mises de côté) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
@@ -466,6 +467,28 @@ HA avec un identifiant OAuth de **son propre projet Google Cloud** (`home-assist
 - **Modifier** : délai (`offset`), heure (`at`) ou agendas (`entity_id`) dans le package, puis redémarrer HA.
 - **Si l'accès expire** (mot de passe Google changé, accès révoqué) : HA affiche une réparation
   « Réauthentifier » dans Paramètres.
+
+### Trajets : prévenir 10 min avant de partir (TomTom)
+
+[`packages/trajets.yaml`](homeassistant/packages/trajets.yaml). Toutes les 5 min, HA prend le prochain
+rendez-vous des 6 h à venir (Perso, Sport, Pro) qui a un **Lieu** (adresse ou nom de lieu ; Teams, Zoom,
+liens ignorés), trouve l'adresse avec la **Search API** de TomTom, puis calcule le trajet **en voiture avec le
+trafic en direct** (**Routing API**) depuis la position de l'iPhone (sinon la maison).
+
+- **Départ conseillé** = début du RDV − trajet − 5 min de marge (`marge_min`, `mode_trajet` dans le script).
+- **Capteur** `sensor.prochain_depart` (horodatage) : attributs titre, lieu, adresse trouvée, trajet,
+  bouchons, distance, erreur (« Lieu introuvable »…). L'adresse est gardée tant que le lieu ne change pas.
+- **Notification** 10 min avant le départ (« 🚗 Départ dans 10 min : … », ou « Pars maintenant » si c'est
+  déjà l'heure), urgente (passe les modes Concentration), bouton **🗺️ Itinéraire** qui ouvre Plans.
+  Une seule notification par RDV (`input_text.prochain_depart_notifie`).
+- **Clé TomTom** : compte gratuit sur developer.tomtom.com (2 500 requêtes/jour, ~2 par 5 min quand un RDV
+  approche). Elle reste dans `secrets.yaml`, hors Git, dans une adresse modèle :
+  `tomtom_url: "https://api.tomtom.com/{{ chemin }}?key=LA_CLE&{{ params }}"`. Pour la mettre (sur le
+  serveur, la clé n'est pas affichée) :
+
+```bash
+read -rsp "Clé TomTom : " K; echo; sed -i "s|key=A_REMPLIR|key=$K|" /opt/stacks/homelab/homeassistant/secrets.yaml; unset K; cd /opt/stacks/homelab && docker compose restart homeassistant
+```
 
 ## Z-Wave (clé Aeotec Z-Stick Gen5)
 
