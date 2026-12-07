@@ -1,0 +1,203 @@
+# Tickets resto (carte Edenred Ticket Restaurant) : solde calculé par HA.
+#
+# Pas d'API Edenred : chaque paiement Apple Pay avec la carte déclenche sur l'iPhone une automatisation
+# Raccourcis « Transaction » qui appelle script.tickets_resto_depense (montant, commerçant). Les rares
+# paiements avec la carte physique s'ajoutent à la main (page Perso → Tickets resto). La recharge
+# mensuelle est ajoutée seule (jour et montant réglables). Le solde se corrige à la main pour le
+# recaler sur l'app Edenred.
+
+input_number:
+  tickets_resto_solde:
+    name: "Tickets resto : solde"
+    icon: mdi:wallet
+    min: -1000
+    max: 5000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "€"
+  tickets_resto_montant_carte:
+    name: "Montant payé avec la carte"
+    icon: mdi:credit-card-outline
+    min: 0
+    max: 100
+    step: 0.01
+    mode: box
+    unit_of_measurement: "€"
+  tickets_resto_recharge_montant:
+    name: "Recharge mensuelle (0 = pas d'ajout auto)"
+    icon: mdi:cash-plus
+    min: 0
+    max: 1000
+    step: 0.01
+    mode: box
+    unit_of_measurement: "€"
+  tickets_resto_recharge_jour:
+    name: "Jour de la recharge"
+    icon: mdi:calendar-month
+    min: 1
+    max: 28
+    step: 1
+    mode: box
+
+input_text:
+  tickets_resto_commercant_carte:
+    name: "Commerçant (carte)"
+    icon: mdi:store
+    max: 100
+
+script:
+  tickets_resto_depense:
+    alias: "Tickets resto : enregistrer une dépense"
+    description: "Appelé par le raccourci iPhone (Apple Pay) ou par le bouton « Dépense carte »."
+    mode: queued
+    fields:
+      montant:
+        description: "Montant payé (12.5, « 12,50 € » accepté)"
+        example: "12,50 €"
+        required: true
+      commercant:
+        description: "Nom du commerçant"
+        example: "Boulangerie"
+      source:
+        description: "apple_pay ou carte"
+        example: "apple_pay"
+    variables:
+      # « 12,50 € », « 12.50 », « -12,50 » → 12.5 (le signe n'est pas gardé : c'est une dépense)
+      m: >-
+        {{ (montant | string | replace(',', '.') | regex_replace('[^0-9.]', '') | float(0)) | round(2) }}
+      nom: "{{ (commercant | default('') | string | trim) or 'Inconnu' }}"
+      origine: "{{ source | default('apple_pay') }}"
+    sequence:
+      - condition: template
+        value_template: "{{ m > 0 }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.tickets_resto_solde
+        data:
+          value: "{{ (states('input_number.tickets_resto_solde') | float(0) - m) | round(2) }}"
+      - event: tickets_resto_operation
+        event_data:
+          montant: "{{ -m }}"
+          libelle: "{{ nom }}"
+          source: "{{ origine }}"
+      - delay: "00:00:01"   # laisse le capteur « dépensé aujourd'hui » se mettre à jour
+      - action: notify.mobile_app_skywalker
+        data:
+          title: "🍽️ −{{ '%.2f' | format(m) | replace('.', ',') }} € · {{ nom }}"
+          message: >-
+            Solde {{ '%.2f' | format(states('input_number.tickets_resto_solde') | float(0)) | replace('.', ',') }} €
+            {%- set reste = 25 - states('sensor.tickets_resto_depense_aujourd_hui') | float(0) %}
+            · reste {{ '%.2f' | format([reste, 0] | max) | replace('.', ',') }} € aujourd'hui (plafond 25 €)
+            {%- if origine == 'carte' %} · ajouté à la main{% endif %}
+          data:
+            group: tickets_resto
+            url: /perso/tickets-resto
+
+  tickets_resto_depense_carte:
+    alias: "Tickets resto : dépense avec la carte"
+    description: "Bouton de la page : enregistre le montant et le commerçant saisis, puis vide les champs."
+    mode: single
+    sequence:
+      - action: script.tickets_resto_depense
+        data:
+          montant: "{{ states('input_number.tickets_resto_montant_carte') }}"
+          commercant: "{{ states('input_text.tickets_resto_commercant_carte') }}"
+          source: carte
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.tickets_resto_montant_carte
+        data:
+          value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.tickets_resto_commercant_carte
+        data:
+          value: ""
+
+template:
+  # historique des 30 dernières opérations (dépenses, recharges, corrections), gardé dans les attributs
+  - triggers:
+      - trigger: event
+        event_type: tickets_resto_operation
+    sensor:
+      - name: "Tickets resto : opérations"
+        unique_id: tickets_resto_operations
+        icon: mdi:format-list-bulleted
+        state: "{{ now().isoformat() }}"
+        device_class: timestamp
+        attributes:
+          historique: >-
+            {% set op = {'date': now().isoformat(), 'montant': trigger.event.data.montant | float(0),
+                         'libelle': trigger.event.data.libelle, 'source': trigger.event.data.source} %}
+            {{ ([op] + (this.attributes.historique | default([])))[:30] }}
+
+  - sensor:
+      - name: "Tickets resto"
+        unique_id: tickets_resto_solde_affiche
+        icon: mdi:food-fork-drink
+        unit_of_measurement: "€"
+        device_class: monetary
+        state: "{{ states('input_number.tickets_resto_solde') | float(0) | round(2) }}"
+      - name: "Tickets resto : dépensé aujourd'hui"
+        unique_id: tickets_resto_depense_aujourd_hui
+        icon: mdi:silverware-fork-knife
+        unit_of_measurement: "€"
+        state: >-
+          {% set h = state_attr('sensor.tickets_resto_operations', 'historique') or [] %}
+          {% set debut = today_at('00:00').isoformat() %}
+          {{ (h | selectattr('date', 'ge', debut) | selectattr('montant', 'lt', 0)
+                | map(attribute='montant') | sum * -1) | round(2) }}
+
+automation:
+  - id: tickets_resto_recharge_mensuelle
+    alias: "Tickets resto : recharge mensuelle"
+    description: "Ajoute la recharge au solde le jour réglé (si le montant n'est pas 0)."
+    mode: single
+    triggers:
+      - trigger: time
+        at: "08:00:00"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ now().day == states('input_number.tickets_resto_recharge_jour') | int(0)
+             and states('input_number.tickets_resto_recharge_montant') | float(0) > 0 }}
+    actions:
+      - variables:
+          r: "{{ states('input_number.tickets_resto_recharge_montant') | float(0) }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.tickets_resto_solde
+        data:
+          value: "{{ (states('input_number.tickets_resto_solde') | float(0) + r) | round(2) }}"
+      - event: tickets_resto_operation
+        event_data:
+          montant: "{{ r }}"
+          libelle: "Recharge mensuelle"
+          source: recharge
+      - action: notify.mobile_app_skywalker
+        data:
+          title: "🍽️ Recharge tickets resto : +{{ '%.2f' | format(r) | replace('.', ',') }} €"
+          message: "Solde {{ '%.2f' | format(states('input_number.tickets_resto_solde') | float(0)) | replace('.', ',') }} € (à vérifier dans l'app Edenred)."
+          data:
+            group: tickets_resto
+            url: /perso/tickets-resto
+
+  - id: tickets_resto_correction_solde
+    alias: "Tickets resto : noter les corrections du solde"
+    description: "Une modification à la main du solde (hors dépense ou recharge) apparaît dans l'historique."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_number.tickets_resto_solde
+    conditions:
+      # changement fait dans l'interface (par un utilisateur), pas par un script ou une automatisation
+      - condition: template
+        value_template: >-
+          {{ trigger.to_state.context.user_id is not none and trigger.to_state.context.parent_id is none
+             and trigger.from_state.state not in ['unknown', 'unavailable'] }}
+    actions:
+      - event: tickets_resto_operation
+        event_data:
+          montant: "{{ (trigger.to_state.state | float(0) - trigger.from_state.state | float(0)) | round(2) }}"
+          libelle: "Correction du solde"
+          source: correction

@@ -78,9 +78,43 @@ VUE_SERVICES = {"title": "Services", "path": "services", "type": "sections", "ma
         {"type": "markdown", "content": TABLE_SERVICES, "grid_options": {"columns": "full"}},
     ]},
 ]}
+# Perso → Tickets resto (packages/tickets_resto.yaml) : solde, dépense carte, historique, recharge
+TABLE_TICKETS = """\
+{% set h = state_attr('sensor.tickets_resto_operations', 'historique') or [] %}
+{% if not h %}
+Aucune opération pour l'instant.
+{% else %}
+| Date | Opération | Montant |
+|---|---|--:|
+{%- for o in h[:15] %}
+| {{ as_timestamp(o.date) | timestamp_custom('%d/%m %H:%M') }} | {{ {'carte': '💳 ', 'recharge': '➕ ', 'correction': '✏️ '}.get(o.source, '') }}{{ o.libelle }} | {{ ('%+.2f' | format(o.montant)) | replace('.', ',') }} € |
+{%- endfor %}
+{% endif %}"""
+VUE_TICKETS = {"title": "Tickets resto", "path": "tickets-resto", "type": "sections", "max_columns": 2, "sections": [
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Tickets resto", "icon": "mdi:food-fork-drink"},
+        {"type": "tile", "entity": "sensor.tickets_resto", "name": "Solde"},
+        {"type": "tile", "entity": "sensor.tickets_resto_depense_aujourd_hui", "name": "Aujourd'hui (max 25 €)"},
+        {"type": "entities", "title": "💳 Dépense avec la carte", "grid_options": {"columns": "full"}, "entities": [
+            {"entity": "input_number.tickets_resto_montant_carte", "name": "Montant"},
+            {"entity": "input_text.tickets_resto_commercant_carte", "name": "Commerçant"},
+            {"type": "button", "name": "Enregistrer la dépense", "icon": "mdi:check", "action_name": "Enregistrer",
+             "tap_action": {"action": "perform-action", "perform_action": "script.tickets_resto_depense_carte"}},
+        ]},
+        {"type": "markdown", "title": "Dernières opérations", "content": TABLE_TICKETS, "grid_options": {"columns": "full"}},
+    ]},
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Réglages", "icon": "mdi:cog"},
+        {"type": "entities", "grid_options": {"columns": "full"}, "entities": [
+            {"entity": "input_number.tickets_resto_solde", "name": "Corriger le solde (valeur de l'app Edenred)"},
+            {"entity": "input_number.tickets_resto_recharge_montant", "name": "Recharge mensuelle"},
+            {"entity": "input_number.tickets_resto_recharge_jour", "name": "Jour de la recharge"},
+        ]},
+    ]},
+]}
 MAISON = "dashboard_maison"
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
-FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub"]
+FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
@@ -90,7 +124,7 @@ ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "perso", "outils", "burea
 # Un onglet : (dossier du service, chemin) pour une vue définie par un make_dashboard.py, ou une vue toute faite.
 GROUPES = [
     ("perso", "Perso", "mdi:account-heart", False,
-     [("routines", "routines"), VUE_CALENDRIER]),
+     [("routines", "routines"), VUE_CALENDRIER, VUE_TICKETS]),
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
