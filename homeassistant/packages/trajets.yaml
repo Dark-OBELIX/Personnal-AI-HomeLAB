@@ -77,7 +77,11 @@ script:
         then:
           - action: rest_command.tomtom
             data:
-              chemin: "search/2/search/{{ rdv.lieu | replace('/', ' ') | urlencode }}.json"
+              # « 102 av. … Code Postal : · 33290 Ville : · Blanquefort » → « 102 av. … 33290 Blanquefort »
+              chemin: >-
+                {% set q = rdv.lieu | regex_replace('(?i)(code postal|ville|adresse|pays)\s*:', ' ')
+                                    | regex_replace('[·/\n]', ' ') | regex_replace('\s+', ' ') | trim %}
+                search/2/search/{{ q | urlencode }}.json
               params: "countrySet=FR&limit=1&language=fr-FR&lat={{ o_lat }}&lon={{ o_lon }}"
             response_variable: recherche
             continue_on_error: true
