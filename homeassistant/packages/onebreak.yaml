@@ -15,12 +15,13 @@ template:
         unique_id: onebreak_imap_probleme
         device_class: problem
         icon: mdi:email-sync
+        # states.sensor : le modèle est réévalué quand un capteur change (dont celui d'IMAP, ajouté plus tard)
         state: >-
-          {% set l = integration_entities('imap') %}
+          {% set l = states.sensor | selectattr('entity_id', 'in', integration_entities('imap')) | map(attribute='entity_id') | list %}
           {{ l | count > 0 and l | select('is_state', ['unavailable', 'unknown']) | list | count > 0 }}
         attributes:
           detail: >-
-            {% set l = integration_entities('imap') %}
+            {% set l = states.sensor | selectattr('entity_id', 'in', integration_entities('imap')) | map(attribute='entity_id') | list %}
             {% if not l %}IMAP pas encore ajouté dans HA
             {% elif l | select('is_state', ['unavailable', 'unknown']) | list %}connexion à Gmail perdue
             {% else %}connecté ({{ states(l[0]) }} mail(s) en attente){% endif %}
