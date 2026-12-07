@@ -1,0 +1,102 @@
+# Séances Onebreak → agenda Sport (remplace la routine Claude pour cette partie).
+#
+# L'intégration IMAP (ajoutée dans l'interface : Gmail, mot de passe d'application) surveille :
+#   dossier INBOX, recherche  UNSEEN FROM "no-reply@resamania.com" SUBJECT "RESERVATION"
+# et émet un événement « imap_content » pour chaque nouveau mail. Objet type :
+#   « TA RESERVATION DE ATHLETIC TRAININGDU08/12/2026À12:30 EST CONFIRMÉE »
+# L'automatisation crée « Athletic Training - Onebreak » dans l'agenda Sport (1 h, RPM 45 min,
+# lieu Onebreak Mérignac) si la séance n'y est pas déjà, puis marque le mail lu et le supprime
+# (Gmail : l'archive ou le met à la corbeille selon le réglage IMAP de Gmail).
+
+template:
+  - binary_sensor:
+      # ligne « Mails Onebreak (IMAP) » de la carte Services : problème si la connexion IMAP est perdue
+      - name: "Mails Onebreak (IMAP)"
+        unique_id: onebreak_imap_probleme
+        device_class: problem
+        icon: mdi:email-sync
+        state: >-
+          {% set l = integration_entities('imap') %}
+          {{ l | count > 0 and l | select('is_state', ['unavailable', 'unknown']) | list | count > 0 }}
+        attributes:
+          detail: >-
+            {% set l = integration_entities('imap') %}
+            {% if not l %}IMAP pas encore ajouté dans HA
+            {% elif l | select('is_state', ['unavailable', 'unknown']) | list %}connexion à Gmail perdue
+            {% else %}connecté ({{ states(l[0]) }} mail(s) en attente){% endif %}
+
+automation:
+  - id: onebreak_seance_vers_agenda_sport
+    alias: "Sport : séances Onebreak → agenda Sport"
+    description: "Mail de réservation Onebreak → événement dans l'agenda Sport, puis mail lu et supprimé."
+    mode: queued
+    max: 20
+    triggers:
+      - trigger: event
+        event_type: imap_content
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ 'resamania.com' in (trigger.event.data.sender | lower)
+             and 'RESERVATION' in (trigger.event.data.subject | upper) }}
+    actions:
+      - variables:
+          # [activité, jour, mois, année, heure, minutes]
+          m: >-
+            {{ trigger.event.data.subject
+               | regex_findall('RESERVATION DE (.+?)\s*DU\s*(\d{2})/(\d{2})/(\d{4})\s*.\s*(\d{1,2}):(\d{2})', ignorecase=True) }}
+      - condition: template
+        value_template: "{{ m | count > 0 }}"
+      - variables:
+          activite: "{{ m[0][0] | trim }}"
+          # « ATHLETIC TRAINING » → « Athletic Training », les sigles courts restent (RPM)
+          titre: >-
+            {% set ns = namespace(l=[]) %}
+            {% for w in activite.split() %}{% set ns.l = ns.l + [w if w | length <= 3 else w | capitalize] %}{% endfor %}
+            {{ ns.l | join(' ') }} - Onebreak
+          duree: "{{ 45 if 'RPM' in activite | upper else 60 }}"
+          debut: "{{ m[0][3] }}-{{ m[0][2] }}-{{ m[0][1] }} {{ '%02d' | format(m[0][4] | int) }}:{{ m[0][5] }}:00"
+          fin: "{{ (strptime(debut, '%Y-%m-%d %H:%M:%S') + timedelta(minutes=duree | int)).strftime('%Y-%m-%d %H:%M:%S') }}"
+      - action: calendar.get_events
+        target:
+          entity_id: calendar.sport
+        data:
+          start_date_time: "{{ debut }}"
+          end_date_time: "{{ fin }}"
+        response_variable: existants
+      - variables:
+          deja: >-
+            {{ existants['calendar.sport'].events
+               | selectattr('summary', 'search', 'onebreak', ignorecase=True) | list | count > 0 }}
+      - if: "{{ not deja }}"
+        then:
+          - action: calendar.create_event
+            target:
+              entity_id: calendar.sport
+            data:
+              summary: "{{ titre }}"
+              start_date_time: "{{ debut }}"
+              end_date_time: "{{ fin }}"
+              location: "Onebreak Mérignac, 6 Rue Thales, 33700 Mérignac"
+              description: >-
+                Réservation confirmée par Onebreak (ajoutée par Home Assistant).
+                Arriver quelques minutes avant le début. Durée supposée {{ duree }} min.
+          - action: notify.mobile_app_skywalker
+            data:
+              title: "🏅 Séance ajoutée : {{ titre }}"
+              message: >-
+                {% set jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'] %}
+                {% set d = strptime(debut, '%Y-%m-%d %H:%M:%S') %}
+                {{ jours[d.weekday()] | capitalize }} {{ d.day }}/{{ '%02d' | format(d.month) }} à {{ d.strftime('%H:%M') }} ({{ duree }} min), agenda Sport.
+              data:
+                group: sport
+                url: /perso/calendrier
+      # mail traité (ajouté ou déjà présent) : lu, puis supprimé
+      - action: imap.seen
+        data:
+          entry: "{{ trigger.event.data.entry_id }}"
+          uid: "{{ trigger.event.data.uid }}"
+      - action: imap.delete
+        data:
+          entry: "{{ trigger.event.data.entry_id }}"
+          uid: "{{ trigger.event.data.uid }}"

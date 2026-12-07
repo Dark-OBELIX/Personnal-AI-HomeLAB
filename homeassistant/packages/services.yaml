@@ -2,9 +2,18 @@
 #
 # Les données viennent de services/etat/etat.py, lancé chaque minute sur l'hôte (homelab-etat.timer) :
 # conteneurs Docker, pare-feu, Tailscale, disque de sauvegarde, dernière sauvegarde de 2 h.
-# S'y ajoute une ligne venant de HA lui-même : « Trajets (TomTom) » (binary_sensor.trajets_tomtom,
-# packages/trajets.yaml), comptée dans l'état et dans l'alerte.
+# S'y ajoutent des lignes venant de HA lui-même (binary_sensor « problème » du groupe « Santé HA »,
+# attribut « detail ») : Trajets (TomTom), Mails Onebreak (IMAP). Comptées dans l'état et l'alerte.
 # Détail par service : onglet Bureau → Services.
+
+binary_sensor:
+  - platform: group
+    name: "Santé HA"
+    unique_id: sante_ha
+    device_class: problem
+    entities:
+      - binary_sensor.trajets_tomtom
+      - binary_sensor.mails_onebreak_imap
 
 command_line:
   - sensor:
@@ -15,10 +24,11 @@ command_line:
       scan_interval: 60
       value_template: >-
         {% set maj = as_datetime(value_json.maj) %}
-        {% set pannes = value_json.en_panne + (['Trajets (TomTom)'] if is_state('binary_sensor.trajets_tomtom', 'on') else []) %}
+        {% set ha = expand('binary_sensor.sante_ha') %}
+        {% set pannes = value_json.en_panne + (ha | selectattr('state', 'eq', 'on') | map(attribute='name') | list) %}
         {% if maj is none or (now() - maj).total_seconds() > 300 %}État inconnu (relevé arrêté)
         {% elif pannes %}⚠️ {{ pannes | join(', ') }}
-        {% else %}✅ Tout fonctionne ({{ value_json.services | count + 1 }})
+        {% else %}✅ Tout fonctionne ({{ value_json.services | count + ha | count }})
         {% endif %}
       json_attributes:
         - maj
@@ -35,7 +45,7 @@ automation:
         value_template: "{{ (state_attr('sensor.services', 'en_panne') or []) | count > 0 }}"
         for: "00:03:00"
       - trigger: state
-        entity_id: binary_sensor.trajets_tomtom
+        entity_id: binary_sensor.sante_ha
         to: "on"
         for: "00:03:00"
     actions:
@@ -43,9 +53,9 @@ automation:
         data:
           title: "⚠️ Service en panne"
           message: >-
-            {% set l = state_attr('sensor.services', 'en_panne') or [] %}
-            {% if is_state('binary_sensor.trajets_tomtom', 'on') %}{% set l = l + ['Trajets (TomTom) : ' ~ state_attr('binary_sensor.trajets_tomtom', 'detail')] %}{% endif %}
-            {{ l | join(', ') }}
+            {% set ns = namespace(l=state_attr('sensor.services', 'en_panne') or []) %}
+            {% for e in expand('binary_sensor.sante_ha') | selectattr('state', 'eq', 'on') %}{% set ns.l = ns.l + [e.name ~ ' : ' ~ e.attributes.detail] %}{% endfor %}
+            {{ ns.l | join(', ') }}
           data:
             group: services
             url: /bureau/services
