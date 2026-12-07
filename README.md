@@ -481,6 +481,9 @@ trafic en direct** (**Routing API**) depuis la position de l'iPhone (sinon la ma
 - **Notification** 10 min avant le départ (« 🚗 Départ dans 10 min : … », ou « Pars maintenant » si c'est
   déjà l'heure), urgente (passe les modes Concentration), bouton **🗺️ Itinéraire** qui ouvre Plans.
   Une seule notification par RDV (`input_text.prochain_depart_notifie`).
+- **Santé** : `binary_sensor.trajets_tomtom` (« Trajets (TomTom) »), compté dans le capteur **Services**
+  (Favoris, onglet Bureau → Services) : ❌ si un RDV avec un lieu n'a pas pu être calculé (clé refusée,
+  quota, adresse introuvable), avec la notification « Service en panne » après 3 min.
 - **Clé TomTom** : compte gratuit sur developer.tomtom.com (2 500 requêtes/jour, ~2 par 5 min quand un RDV
   approche). Elle reste dans `secrets.yaml`, hors Git, dans une adresse modèle :
   `tomtom_url: "https://api.tomtom.com/{{ chemin }}?key=LA_CLE&{{ params }}"`. Pour la mettre (sur le
