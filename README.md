@@ -45,7 +45,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Météo : service `meteo` + page « Météo » (📍 Ici / 🏠 Maison) | ✅ |
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Google Agenda : calendrier, rappels 30 min avant, résumé du matin | ✅ |
-| Trajets : alerte 10 min avant de partir (TomTom, trafic en direct) | ⏳ clé TomTom à ajouter |
+| Trajets : alerte 10 min avant de partir (TomTom, trafic en direct) | ✅ |
 | Z-Wave : clé Z-Stick Gen5 + prise Fibaro Wall Plug (nœud 3, mesure et commande) | ✅ |
 | Siri / HomeKit : pont HomeKit appairé (bandeau ; commandes Routines mises de côté) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
