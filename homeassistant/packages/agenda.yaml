@@ -3,6 +3,7 @@
 # Les agendas viennent de l'intégration Google Calendar (ajoutée dans l'interface, compte de Hugo,
 # lecture et écriture). Agendas « à moi » : Perso, Sport, Pro. Les agendas partagés de la famille
 # restent visibles dans la page Calendrier, sans notification.
+# Vue d'ensemble : capteurs « Aujourd'hui » et « À venir » (Favoris), mis à jour toutes les 5 min.
 # Météo du résumé : service maison « meteo » (même source que la page Météo), position de la maison.
 
 rest_command:
@@ -11,6 +12,72 @@ rest_command:
       http://127.0.0.1:8097/api/meteo?lat={{ state_attr('zone.home', 'latitude') }}&lon={{ state_attr('zone.home', 'longitude') }}
     method: get
     timeout: 30
+
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/5"
+    actions:
+      - action: calendar.get_events
+        target:
+          entity_id:
+            - calendar.perso
+            - calendar.sport
+            - calendar.pro
+            - calendar.anniversaires
+            - calendar.jours_feries_et_autres_fetes_en_france
+        data:
+          start_date_time: "{{ today_at('00:00') }}"
+          end_date_time: "{{ today_at('00:00') + timedelta(days=15) }}"
+        response_variable: agenda
+    variables:
+      # tous les événements des 15 prochains jours, triés, avec début et fin en heure locale
+      evts: >-
+        {% set ns = namespace(l=[]) %}
+        {% for cal, rep in agenda.items() %}{% for e in rep.events %}
+          {% set jour = 'T' not in e.start %}
+          {% set debut = strptime(e.start ~ ' 00:00 ' ~ now().strftime('%z'), '%Y-%m-%d %H:%M %z') if jour else as_datetime(e.start) | as_local %}
+          {% set fin = strptime(e.end ~ ' 00:00 ' ~ now().strftime('%z'), '%Y-%m-%d %H:%M %z') if jour else as_datetime(e.end) | as_local %}
+          {% set ns.l = ns.l + [{'titre': e.summary, 'jour': jour, 'debut': debut.isoformat(), 'fin': fin.isoformat()}] %}
+        {% endfor %}{% endfor %}
+        {{ ns.l | sort(attribute='debut') }}
+    sensor:
+      - name: "Aujourd'hui"
+        unique_id: agenda_aujourd_hui
+        icon: mdi:calendar-today
+        # événements du jour pas encore terminés : « 14:00 Dentiste · 18:30 Sport »
+        state: >-
+          {% set fin_jour = today_at('00:00') + timedelta(days=1) %}
+          {% set l = evts | selectattr('debut', 'lt', fin_jour.isoformat())
+                          | selectattr('fin', 'gt', now().isoformat()) | list %}
+          {% set ns = namespace(t=[]) %}
+          {% for e in l %}{% set ns.t = ns.t + [e.titre if e.jour else as_datetime(e.debut).strftime('%H:%M') ~ ' ' ~ e.titre] %}{% endfor %}
+          {% if ns.t %}{{ ns.t | join(' · ') | truncate(250) }}
+          {% elif evts | selectattr('debut', 'lt', fin_jour.isoformat()) | list %}Plus rien de prévu aujourd'hui
+          {% else %}Rien de prévu aujourd'hui{% endif %}
+        attributes:
+          evenements: >-
+            {% set fin_jour = (today_at('00:00') + timedelta(days=1)).isoformat() %}
+            {{ evts | selectattr('debut', 'lt', fin_jour) | list }}
+      - name: "À venir"
+        unique_id: agenda_a_venir
+        icon: mdi:calendar-arrow-right
+        # prochains événements à partir de demain : « Mar. 9 · 09:00 Réunion · Jeu. 11 · Anniversaire de… »
+        state: >-
+          {% set jours = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'] %}
+          {% set demain = (today_at('00:00') + timedelta(days=1)).isoformat() %}
+          {% set l = evts | selectattr('debut', 'ge', demain) | list %}
+          {% set ns = namespace(t=[]) %}
+          {% for e in l[:4] %}{% set d = as_datetime(e.debut) %}
+            {%- set ns.t = ns.t + [jours[d.weekday()] ~ ' ' ~ d.day ~ ' ' ~ ('' if e.jour else d.strftime('%H:%M') ~ ' ') ~ e.titre] %}
+          {%- endfor %}
+          {{ (ns.t | join(' · ') | truncate(250)) if ns.t else 'Rien dans les 15 prochains jours' }}
+        attributes:
+          evenements: >-
+            {% set demain = (today_at('00:00') + timedelta(days=1)).isoformat() %}
+            {{ (evts | selectattr('debut', 'ge', demain) | list)[:15] }}
 
 automation:
   - id: agenda_rappel_avant_evenement

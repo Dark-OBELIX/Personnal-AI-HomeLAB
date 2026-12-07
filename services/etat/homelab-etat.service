@@ -1,0 +1,7 @@
+[Unit]
+Description=État des services du homelab pour Home Assistant (homeassistant/etat_services.json)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/stacks/homelab/services/etat/etat.py

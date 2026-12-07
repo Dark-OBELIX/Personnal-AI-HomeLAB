@@ -3,7 +3,7 @@
     🏠 Maison  (/dashboard-maison, tous)         : Maison, Énergie
     👤 Perso   (/perso, tous)                     : Routines, Calendrier
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
-    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi
+    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
       tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
@@ -54,9 +54,30 @@ VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_colu
     {"type": "grid", "cards": [{"type": "todo-list", "entity": e, "title": titre, "grid_options": {"columns": "full"}}]}
     for e, titre in (("todo.liste_de_courses", "Liste de courses"), ("todo.todo_list", "To-do"))
 ]}
+# Bureau → Services : détail du capteur « Services » (services/etat/etat.py, packages/services.yaml)
+TABLE_SERVICES = """\
+{% set l = state_attr('sensor.services', 'services') or [] %}
+{% if not l %}
+Aucune donnée : le minuteur `homelab-etat.timer` tourne-t-il sur le serveur ?
+{% else %}
+| | Service | État |
+|:-:|---|---|
+{%- for s in l %}
+| {{ '✅' if s.ok else '❌' }} | **{{ s.nom }}** | {{ s.detail }} |
+{%- endfor %}
+
+Relevé : {{ as_timestamp(state_attr('sensor.services', 'maj')) | timestamp_custom('%d/%m à %H:%M') }}
+{% endif %}"""
+VUE_SERVICES = {"title": "Services", "path": "services", "type": "sections", "max_columns": 2, "sections": [
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Services du serveur", "icon": "mdi:server"},
+        {"type": "tile", "entity": "sensor.services", "name": "Résumé", "grid_options": {"columns": "full"}},
+        {"type": "markdown", "content": TABLE_SERVICES, "grid_options": {"columns": "full"}},
+    ]},
+]}
 MAISON = "dashboard_maison"
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
-FAVORIS_ACCUEIL = ["lock.bloqueur_de_pub"]
+FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
@@ -70,7 +91,7 @@ GROUPES = [
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
-     [("imprimante", "imprimante"), ("wifi-info", "wifi")]),
+     [("imprimante", "imprimante"), ("wifi-info", "wifi"), VUE_SERVICES]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
@@ -155,8 +176,9 @@ def main(storage: Path) -> None:
     sys_path = storage / "frontend.system_data"
     sysd = read_json(sys_path, {"version": 1, "minor_version": 1, "key": "frontend.system_data", "data": {}})
     home = sysd.setdefault("data", {}).setdefault("home", {})
-    fav = [e for e in home.get("favorite_entities") or [] if e not in ANCIENS_FAVORIS]
-    home["favorite_entities"] = fav + [e for e in FAVORIS_ACCUEIL if e not in fav]
+    # ordre de FAVORIS_ACCUEIL en tête, puis ceux ajoutés dans l'interface
+    fav = [e for e in home.get("favorite_entities") or [] if e not in ANCIENS_FAVORIS and e not in FAVORIS_ACCUEIL]
+    home["favorite_entities"] = FAVORIS_ACCUEIL + fav
     write_json(sys_path, sysd)
     print("Vue d'ensemble : favoris " + ", ".join(home["favorite_entities"]))
 
