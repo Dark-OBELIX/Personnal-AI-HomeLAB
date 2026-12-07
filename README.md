@@ -47,6 +47,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Google Agenda : calendrier, rappels 30 min avant, résumé du matin | ✅ |
 | Trajets : alerte 10 min avant de partir (TomTom, trafic en direct) | ✅ |
 | Onebreak : mails de réservation → agenda Sport (IMAP Gmail), mail lu et supprimé | ✅ |
+| Tickets resto : solde calculé par HA (Apple Pay via Raccourcis, dépense carte, recharge) | ✅ |
 | Z-Wave : clé Z-Stick Gen5 + prise Fibaro Wall Plug (nœud 3, mesure et commande) | ✅ |
 | Siri / HomeKit : pont HomeKit appairé (bandeau ; commandes Routines mises de côté) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
@@ -260,7 +261,7 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | 🏠 Maison | `/dashboard-maison` | tous | Maison, **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) |
-| 👤 **Perso** | `/perso` | tous | Routines (`/perso/routines`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
+| 👤 **Perso** | `/perso` | tous | Routines (`/perso/routines`), **Tickets resto** (`/perso/tickets-resto`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
 | 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`), **Services** (`/bureau/services`, état de chaque service) |
 | 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
@@ -290,8 +291,9 @@ favoris** (`FAVORIS_ACCUEIL` dans `make_navigation.py`, dans cet ordre, avant ce
 |---|---|---|
 | **Aujourd'hui** | `sensor.aujourd_hui` | événements du jour pas encore terminés (« 11:00 Réunion · 18:30 Sport »), agendas Perso, Sport, Pro, Anniversaires, Jours fériés ; toutes les 5 min ([`packages/agenda.yaml`](homeassistant/packages/agenda.yaml)) |
 | **À venir** | `sensor.a_venir` | 4 prochains événements à partir de demain (« Mar. 8 09:45 … »), liste des 15 prochains jours dans l'attribut `evenements` |
-| **Services** | `sensor.services` | « ✅ Tout fonctionne (17) » ou « ⚠️ » + les services en panne ; détail dans Bureau → Services |
+| **Services** | `sensor.services` | « ✅ Tout fonctionne (19) » ou « ⚠️ » + les services en panne ; détail dans Bureau → Services |
 | **Bloqueur de pub** | `lock.bloqueur_de_pub` | voir [AdGuard Home](#blocage-des-publicités-adguard-home) |
+| **Tickets resto** | `sensor.tickets_resto` | solde calculé par HA, voir [Tickets resto](#tickets-resto-carte-edenred) |
 
 **État des services** : [`services/etat/etat.py`](services/etat/etat.py), lancé **chaque minute sur l'hôte** par
 `homelab-etat.timer` (HA, dans son conteneur, ne voit pas Docker), écrit `homeassistant/etat_services.json`, lu par
@@ -507,6 +509,21 @@ routine Claude. L'intégration **IMAP** (ajoutée dans l'interface : `hugolaplac
   et le supprime (`imap.seen`, `imap.delete` : Gmail l'archive, selon son réglage IMAP).
 - **Santé** : `binary_sensor.mails_onebreak_imap` dans la carte Services (connexion Gmail perdue = ❌).
 - **Couper l'accès** : supprimer le mot de passe d'application dans le compte Google.
+
+## Tickets resto (carte Edenred)
+
+[`packages/tickets_resto.yaml`](homeassistant/packages/tickets_resto.yaml), page **Perso → Tickets resto**,
+favori « Tickets resto » (solde). Edenred n'a pas d'API : le solde est **calculé par HA**.
+
+- **Paiement Apple Pay** : automatisation **Raccourcis** de l'iPhone *Transaction* (carte Ticket Restaurant,
+  exécution immédiate) → action de l'app Home Assistant *Perform action* `script.tickets_resto_depense`
+  avec `{"montant": <Montant>, "commercant": <Commerçant>}` (« 12,50 € » accepté).
+- **Paiement avec la carte physique** : page Tickets resto → Montant, Commerçant → *Enregistrer la dépense*.
+- **Notification** après chaque dépense : montant, commerçant, solde, reste du plafond de 25 €/jour.
+- **Recharge mensuelle** : montant et jour réglables (0 = pas d'ajout automatique), ajoutée à 8 h.
+- **Corriger le solde** : saisir la valeur de l'app Edenred dans les réglages ; la correction apparaît dans
+  l'historique (15 dernières opérations affichées, 30 gardées).
+- Visible par tous les comptes HA (pas de droits par utilisateur).
 
 ## Z-Wave (clé Aeotec Z-Stick Gen5)
 
