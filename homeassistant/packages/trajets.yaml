@@ -152,6 +152,24 @@ template:
           origine: "{{ calc.origine if calc is defined and calc.origine is defined else none }}"
           erreur: "{{ calc.erreur if calc is defined and calc.erreur is defined else none }}"
 
+  # Santé des trajets (ligne « Trajets (TomTom) » de la carte Services) : problème quand un rendez-vous
+  # avec un lieu n'a pas pu être calculé (clé refusée, quota, adresse introuvable).
+  - binary_sensor:
+      - name: "Trajets (TomTom)"
+        unique_id: trajet_tomtom_probleme
+        device_class: problem
+        icon: mdi:car-clock
+        state: >-
+          {{ state_attr('sensor.prochain_depart', 'titre') is not none
+             and state_attr('sensor.prochain_depart', 'erreur') is not none }}
+        attributes:
+          detail: >-
+            {% set e = state_attr('sensor.prochain_depart', 'erreur') %}
+            {% set t = state_attr('sensor.prochain_depart', 'titre') %}
+            {% if t is none %}en attente (aucun RDV avec un lieu dans les 6 h)
+            {% elif e %}{{ e }} pour « {{ t }} » (vérifier le lieu ou la clé TomTom)
+            {% else %}départ {{ as_timestamp(states('sensor.prochain_depart')) | timestamp_custom('%H:%M') }} pour « {{ t }} »{% endif %}
+
 automation:
   - id: trajet_prevenir_avant_depart
     alias: "Trajet : prévenir 10 min avant de partir"

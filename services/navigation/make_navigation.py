@@ -65,6 +65,7 @@ Aucune donnée : le minuteur `homelab-etat.timer` tourne-t-il sur le serveur ?
 {%- for s in l %}
 | {{ '✅' if s.ok else '❌' }} | **{{ s.nom }}** | {{ s.detail }} |
 {%- endfor %}
+| {{ '❌' if is_state('binary_sensor.trajets_tomtom', 'on') else '✅' }} | **Trajets (TomTom)** | {{ state_attr('binary_sensor.trajets_tomtom', 'detail') or 'inconnu' }} |
 
 Relevé : {{ as_timestamp(state_attr('sensor.services', 'maj')) | timestamp_custom('%d/%m à %H:%M') }}
 {% endif %}"""

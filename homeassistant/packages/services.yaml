@@ -2,6 +2,8 @@
 #
 # Les données viennent de services/etat/etat.py, lancé chaque minute sur l'hôte (homelab-etat.timer) :
 # conteneurs Docker, pare-feu, Tailscale, disque de sauvegarde, dernière sauvegarde de 2 h.
+# S'y ajoute une ligne venant de HA lui-même : « Trajets (TomTom) » (binary_sensor.trajets_tomtom,
+# packages/trajets.yaml), comptée dans l'état et dans l'alerte.
 # Détail par service : onglet Bureau → Services.
 
 command_line:
@@ -13,9 +15,10 @@ command_line:
       scan_interval: 60
       value_template: >-
         {% set maj = as_datetime(value_json.maj) %}
+        {% set pannes = value_json.en_panne + (['Trajets (TomTom)'] if is_state('binary_sensor.trajets_tomtom', 'on') else []) %}
         {% if maj is none or (now() - maj).total_seconds() > 300 %}État inconnu (relevé arrêté)
-        {% elif value_json.en_panne %}⚠️ {{ value_json.en_panne | join(', ') }}
-        {% else %}✅ Tout fonctionne ({{ value_json.services | count }})
+        {% elif pannes %}⚠️ {{ pannes | join(', ') }}
+        {% else %}✅ Tout fonctionne ({{ value_json.services | count + 1 }})
         {% endif %}
       json_attributes:
         - maj
@@ -31,11 +34,18 @@ automation:
       - trigger: template
         value_template: "{{ (state_attr('sensor.services', 'en_panne') or []) | count > 0 }}"
         for: "00:03:00"
+      - trigger: state
+        entity_id: binary_sensor.trajets_tomtom
+        to: "on"
+        for: "00:03:00"
     actions:
       - action: notify.mobile_app_skywalker
         data:
           title: "⚠️ Service en panne"
-          message: "{{ state_attr('sensor.services', 'en_panne') | join(', ') }}"
+          message: >-
+            {% set l = state_attr('sensor.services', 'en_panne') or [] %}
+            {% if is_state('binary_sensor.trajets_tomtom', 'on') %}{% set l = l + ['Trajets (TomTom) : ' ~ state_attr('binary_sensor.trajets_tomtom', 'detail')] %}{% endif %}
+            {{ l | join(', ') }}
           data:
             group: services
             url: /bureau/services
