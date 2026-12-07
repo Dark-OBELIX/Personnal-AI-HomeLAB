@@ -836,6 +836,11 @@ Audit du 5 décembre 2026 (tout ce qui a été mis en place depuis l'installatio
 
 ### Mesures en place
 
+- **Tailscale SSH** (activé le 7/12/2026, `tailscale set --ssh`) : terminal root depuis l'iPhone sans clé,
+  via la console Tailscale (*Machines → serveurhome → ⋯ → SSH*) ou une app SSH sur `100.115.184.5` ;
+  revalidation du compte Tailscale demandée régulièrement. Le SSH par clé reste en place.
+  Désactiver : `tailscale set --ssh=false`.
+
 | Mesure | Détail |
 |---|---|
 | **Pare-feu** nftables | `securite/pare-feu.nft`, chargé au démarrage par `homelab-pare-feu.service` (table à part : ne touche pas aux règles de Docker ni de Tailscale). Accepte le réseau local, Tailscale, les conteneurs ; **bloque Internet**, en particulier l'**IPv6 public** du serveur (la Bbox donne une adresse IPv6 joignable de l'extérieur si son pare-feu IPv6 est coupé) et les ports publiés par Docker. |
