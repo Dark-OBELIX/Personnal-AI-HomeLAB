@@ -32,17 +32,17 @@ template:
           start_date_time: "{{ today_at('00:00') }}"
           end_date_time: "{{ today_at('00:00') + timedelta(days=15) }}"
         response_variable: agenda
-    variables:
-      # tous les événements des 15 prochains jours, triés, avec début et fin en heure locale
-      evts: >-
-        {% set ns = namespace(l=[]) %}
-        {% for cal, rep in (agenda if agenda is defined else {}).items() %}{% for e in rep.events %}
-          {% set jour = 'T' not in e.start %}
-          {% set debut = strptime(e.start ~ ' 00:00 ' ~ now().strftime('%z'), '%Y-%m-%d %H:%M %z') if jour else as_datetime(e.start) | as_local %}
-          {% set fin = strptime(e.end ~ ' 00:00 ' ~ now().strftime('%z'), '%Y-%m-%d %H:%M %z') if jour else as_datetime(e.end) | as_local %}
-          {% set ns.l = ns.l + [{'titre': e.summary, 'jour': jour, 'debut': debut.isoformat(), 'fin': fin.isoformat()}] %}
-        {% endfor %}{% endfor %}
-        {{ ns.l | sort(attribute='debut') }}
+      - variables:   # après la lecture des agendas (le bloc « variables » du déclencheur passe avant)
+          # tous les événements des 15 prochains jours, triés, avec début et fin en heure locale
+          evts: >-
+            {% set ns = namespace(l=[]) %}
+            {% for cal, rep in agenda.items() %}{% for e in rep.events %}
+              {% set jour = 'T' not in e.start %}
+              {% set debut = strptime(e.start ~ ' 00:00 ' ~ now().strftime('%z'), '%Y-%m-%d %H:%M %z') if jour else as_datetime(e.start) | as_local %}
+              {% set fin = strptime(e.end ~ ' 00:00 ' ~ now().strftime('%z'), '%Y-%m-%d %H:%M %z') if jour else as_datetime(e.end) | as_local %}
+              {% set ns.l = ns.l + [{'titre': e.summary, 'jour': jour, 'debut': debut.isoformat(), 'fin': fin.isoformat()}] %}
+            {% endfor %}{% endfor %}
+            {{ ns.l | sort(attribute='debut') }}
     sensor:
       - name: "Aujourd'hui"
         unique_id: agenda_aujourd_hui
@@ -145,7 +145,7 @@ automation:
             ☀️ Bonjour Hugo, {{ jours[now().weekday()] }} {{ now().day }} {{ mois[now().month - 1] }}
           message: >-
             {% set ns = namespace(l=[]) %}
-            {% for cal, rep in (agenda if agenda is defined else {}).items() %}{% for e in rep.events %}
+            {% for cal, rep in agenda.items() %}{% for e in rep.events %}
               {% set ns.l = ns.l + [{'debut': e.start, 'titre': e.summary}] %}
             {% endfor %}{% endfor %}
             {% set evts = ns.l | sort(attribute='debut') %}
