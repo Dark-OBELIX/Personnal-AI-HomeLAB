@@ -166,11 +166,12 @@ automation:
         entity_id: sensor.prochain_depart
     variables:
       a: "{{ states.sensor.prochain_depart.attributes }}"
-      depart: "{{ states('sensor.prochain_depart') | as_datetime(none) }}"
+      depart_txt: "{{ states('sensor.prochain_depart') }}"   # texte : on le reconvertit dans chaque modèle
       cle: "{{ (a.titre ~ '|' ~ a.debut)[:255] }}"
     conditions:
       - condition: template
         value_template: >-
+          {% set depart = depart_txt | as_datetime(none) %}
           {{ depart is not none and a.debut
              and now() >= depart - timedelta(minutes=10)
              and as_datetime(a.debut) > now()
@@ -185,12 +186,13 @@ automation:
       - action: notify.mobile_app_skywalker
         data:
           title: >-
+            {% set depart = depart_txt | as_datetime %}
             {% set reste = ((depart - now()).total_seconds() / 60) | round(0) | int %}
             {% if reste <= 0 %}🚗 Pars maintenant : {{ a.titre }}
             {% else %}🚗 Départ dans {{ reste }} min : {{ a.titre }}{% endif %}
           message: |-
             RDV à {{ as_datetime(a.debut).strftime('%H:%M') }} · 📍 {{ a.adresse or a.lieu }}
-            Trajet {{ a.trajet_min }} min{% if a.bouchons_min | int(0) > 0 %} (dont {{ a.bouchons_min }} min de bouchons){% endif %} · {{ a.distance_km }} km · départ conseillé {{ (depart | as_local).strftime('%H:%M') }}
+            Trajet {{ a.trajet_min }} min{% if a.bouchons_min | int(0) > 0 %} (dont {{ a.bouchons_min }} min de bouchons){% endif %} · {{ a.distance_km }} km · départ conseillé {{ (depart_txt | as_datetime | as_local).strftime('%H:%M') }}
           data:
             group: trajet
             url: /perso/calendrier
