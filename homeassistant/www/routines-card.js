@@ -172,6 +172,11 @@ class RoutinesCard extends HTMLElement {
                          white-space: nowrap; padding: 8px 10px; width: 1%; }
         th.day { z-index: 3; }
         td { border-bottom: 1px solid var(--divider-color, #e0e0e0); padding: 8px; text-align: center; vertical-align: middle; height: 30px; }
+        /* Lecture : le tableau tient dans la largeur (défilement vertical seulement) ; les mots longs se coupent.
+           En mode Modifier, les champs de saisie gardent le défilement horizontal. */
+        .wrap.fit { overflow-x: hidden; }
+        .wrap.fit th, .wrap.fit td:not(.day) { overflow-wrap: anywhere; hyphens: auto; }
+        .wrap.fit .val { white-space: nowrap; }
         tbody tr.read { cursor: pointer; }
         tbody tr.read:hover td { background: rgba(3,169,244,.06); }
         tr.we td { background: rgba(127,127,127,.05); }
@@ -254,6 +259,8 @@ class RoutinesCard extends HTMLElement {
           th.day, td.day { padding: 6px 6px; font-size: 13px; }
           td { padding: 6px 4px; height: 34px; }
           .chip { font-size: 11px; padding: 2px 7px; }
+          .wrap.fit th { font-size: 12px; padding: 8px 2px; }
+          .wrap.fit td { padding: 6px 2px; }
           .mark { width: 26px; height: 26px; }
           /* fenêtre du jour : panneau qui monte du bas, pleine largeur, boutons de 44 px */
           .overlay { align-items: flex-end; padding: 0; }
@@ -476,7 +483,7 @@ class RoutinesCard extends HTMLElement {
     this._el.body.innerHTML = `
       ${this._form ? this._formHtml() : ""}
       ${d.routines.length ? `<div class="layout"><div class="stats">${this._stats(d, elapsed)}</div>
-        <div class="wrap"><table><thead>${head}</thead><tbody>${rows}</tbody></table></div></div>` :
+        <div class="wrap${this._edit ? "" : " fit"}"><table lang="fr"><thead>${head}</thead><tbody>${rows}</tbody></table></div></div>` :
         `<div class="empty"><p>Pas encore de routine. Passe en mode « ✏️ Modifier » puis « ＋ Nouvelle routine » :
           une case à cocher (Lecture), une quantité (Hydratation en L) ou des séances avec presets (Sport : CrossFit, Rugby, RPM).</p></div>`}
       ${this._edit ? `<div class="bottom"><button class="danger" data-act="delmonth">Supprimer ce mois</button></div>` : ""}`;

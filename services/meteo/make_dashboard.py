@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 
 CARD_URL = "/local/meteo-card.js"
-CARD_VERSION = 3
+CARD_VERSION = 4
 DASHBOARD_ID = "meteo"
 
 VIEW = {"title": "Météo", "path": "meteo", "type": "panel",

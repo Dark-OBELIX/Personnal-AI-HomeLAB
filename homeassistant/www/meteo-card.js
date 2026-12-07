@@ -266,10 +266,11 @@ class MeteoCard extends HTMLElement {
     }
     const a = d.actuel || {};
     const [icon, label] = wmo(a.code, a.jour);
-    const src = d._source === "ici" ? "📍 Position de cet appareil"
-      : `🏠 Maison${this._where === "ici" && this._geoMsg ? ` · ${esc(this._geoMsg)}` : ""}`;
+    // la position est déjà indiquée par les boutons Ici / Maison : ligne seulement si « Ici » n'a pas abouti
+    const src = this._where === "ici" && d._source !== "ici" && this._geoMsg
+      ? `<div class="sub">🏠 Maison · ${esc(this._geoMsg)}</div>` : "";
     this._el.now.innerHTML = `
-      <div class="top"><div><div class="place">${esc(d.lieu || "Ma position")}</div><div class="sub">${src}</div></div>${whereBtns}</div>
+      <div class="top"><div><div class="place">${esc(d.lieu || "Ma position")}</div>${src}</div>${whereBtns}</div>
       <div class="now"><div class="icon">${icon}</div><div class="temp">${round(a.temperature)}°</div>
         <div><div class="desc">${esc(label)}</div>
         <div class="meta">Ressenti ${round(a.ressenti)}° · Humidité ${round(a.humidite)} %<br>
