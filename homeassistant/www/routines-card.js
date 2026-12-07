@@ -8,7 +8,7 @@
  * Utilisation :
  *   - vue lecture par défaut (claire, sans champs) ;
  *   - un appui sur un jour ouvre la fenêtre de saisie de ce jour (◀ ▶ pour changer de jour) ;
- *   - « ✏️ Modifier » (en haut) : saisie directe dans le tableau, gestion des routines et du mois.
+ *   - « ✏️ Modifier » (en haut, à côté d'« Aujourd'hui ») : saisie directe dans le tableau, gestion des routines et du mois.
  *   Cases à cocher : 1er appui ✓, 2e appui ✗ (non), 3e appui : vide.
  * Données : service « routines » (SQLite sur le serveur), accès avec la session Home Assistant.
  *
@@ -146,6 +146,7 @@ class RoutinesCard extends HTMLElement {
         .title { font-size: 21px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
         .nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .nav b { min-width: 130px; text-align: center; font-size: 16px; }
+        .nav .grp { display: inline-flex; align-items: center; gap: 6px; }   /* Aujourd'hui et Modifier restent côte à côte */
         .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
         .tools .hint { margin-left: auto; }
         button { all: unset; cursor: pointer; padding: 7px 14px; border-radius: 8px; background: var(--secondary-background-color, #eee); font-size: 14px; }
@@ -305,8 +306,8 @@ class RoutinesCard extends HTMLElement {
       <ha-card>
         <div class="head">
           <div class="title"><ha-icon icon="mdi:calendar-check"></ha-icon><span class="who">Routines</span></div>
-          <div class="nav"><button class="prev" title="Mois précédent">◀</button><b class="month"></b><button class="next" title="Mois suivant">▶</button>
-            <button class="today-btn">Aujourd'hui</button></div>
+          <div class="nav"><span class="grp"><button class="prev" title="Mois précédent">◀</button><b class="month"></b><button class="next" title="Mois suivant">▶</button></span>
+            <span class="grp"><button class="today-btn">Aujourd'hui</button><span class="edit-slot"></span></span></div>
         </div>
         <div class="tools"></div>
         <div class="msg"></div>
@@ -314,11 +315,11 @@ class RoutinesCard extends HTMLElement {
         <div class="day-layer"></div>
       </ha-card>`;
     const $ = (s) => this.shadowRoot.querySelector(s);
-    this._el = { who: $(".who"), month: $(".month"), msg: $(".msg"), body: $(".body"), tools: $(".tools"), layer: $(".day-layer") };
+    this._el = { who: $(".who"), month: $(".month"), msg: $(".msg"), body: $(".body"), tools: $(".tools"), layer: $(".day-layer"), edit: $(".edit-slot") };
     $(".prev").onclick = () => this._go(-1);
     $(".next").onclick = () => this._go(1);
     $(".today-btn").onclick = () => { const n = new Date(); this._y = n.getFullYear(); this._m = n.getMonth() + 1; this._scrolled = ""; this._form = null; this._day = null; this._refresh(); };
-    for (const zone of [this._el.body, this._el.tools, this._el.layer]) {
+    for (const zone of [this._el.body, this._el.tools, this._el.layer, this._el.edit]) {
       zone.addEventListener("click", (e) => this._onClick(e));
       zone.addEventListener("change", (e) => this._onChange(e));
     }
@@ -449,8 +450,8 @@ class RoutinesCard extends HTMLElement {
     this._el.month.textContent = `${cap(MONTHS[this._m - 1])} ${this._y}`;
     this._el.msg.textContent = this._msg;
     const d = this._detail;
+    this._el.edit.innerHTML = d ? `<button class="${this._edit ? "editing" : ""}" data-act="toggleedit">${this._edit ? "✓ Terminé" : "✏️ Modifier"}</button>` : "";
     this._el.tools.innerHTML = d ? `
-      <button class="${this._edit ? "editing" : ""}" data-act="toggleedit">${this._edit ? "✓ Terminé" : "✏️ Modifier"}</button>
       ${this._edit ? `<button class="primary" data-act="add">＋ Nouvelle routine</button>` : ""}
       <span class="hint">${this._edit ? "Saisie directe dans le tableau · appuie sur le nom d'une routine pour la modifier"
         : "Appuie sur un jour pour le remplir"}</span>` : "";
