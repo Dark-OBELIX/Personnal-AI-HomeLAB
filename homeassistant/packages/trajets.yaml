@@ -1,0 +1,198 @@
+# Trajets : prévenir sur l'iPhone 10 min avant l'heure où il faut partir pour arriver à l'heure.
+#
+# Toutes les 5 min, HA cherche le prochain rendez-vous des 6 prochaines heures (agendas Perso,
+# Sport, Pro) qui a un « Lieu » (adresse ou nom de lieu, pas Teams/Zoom/lien). TomTom trouve
+# l'adresse (Search API) puis calcule le trajet en voiture avec le trafic en direct (Routing API),
+# depuis la position de l'iPhone (sinon la maison).
+#   départ conseillé = début du rendez-vous − trajet − marge (5 min pour se garer)
+# Capteur « Prochain départ » (sensor.prochain_depart, horodatage) + notification 10 min avant,
+# avec un bouton « Itinéraire » qui ouvre Plans.
+#
+# La clé TomTom (developer.tomtom.com, offre gratuite : 2 500 requêtes/jour) reste dans
+# secrets.yaml, hors Git, dans une adresse « modèle » :
+#   tomtom_url: "https://api.tomtom.com/{{ chemin }}?key=LA_CLE&{{ params }}"
+
+rest_command:
+  tomtom:
+    url: !secret tomtom_url
+    method: get
+    timeout: 20
+
+input_text:
+  prochain_depart_notifie:
+    name: "Trajet : dernier départ notifié"
+    max: 255
+
+script:
+  prochain_depart_calcul:
+    alias: "Trajet : calcul du prochain départ (TomTom)"
+    description: "Renvoie le prochain rendez-vous avec un lieu, la durée du trajet et l'heure de départ conseillée."
+    mode: queued
+    max: 2
+    variables:
+      mode_trajet: car        # car, bicycle ou pedestrian
+      marge_min: 5            # minutes en plus du trajet (se garer, marcher jusqu'à l'entrée)
+      capteur: sensor.prochain_depart
+      telephone: device_tracker.skywalker
+    sequence:
+      - action: calendar.get_events
+        target:
+          entity_id:
+            - calendar.perso
+            - calendar.sport
+            - calendar.pro
+        data:
+          start_date_time: "{{ now() }}"
+          end_date_time: "{{ now() + timedelta(hours=6) }}"
+        response_variable: agenda
+      - variables:
+          # premier rendez-vous pas encore commencé, avec une heure et un vrai lieu
+          rdv: >-
+            {% set ns = namespace(l=[]) %}
+            {% for cal, rep in agenda.items() %}{% for e in rep.events %}
+              {% set lieu = (e.location or '') | trim %}
+              {% if 'T' in e.start and lieu and as_datetime(e.start) > now()
+                    and not lieu is search('teams|zoom|meet.google|webex|skype|visio|https?:', ignorecase=True) %}
+                {% set ns.l = ns.l + [{'titre': e.summary, 'lieu': lieu,
+                                       'debut': (as_datetime(e.start) | as_local).isoformat()}] %}
+              {% endif %}
+            {% endfor %}{% endfor %}
+            {{ (ns.l | sort(attribute='debut') | first) if ns.l else none }}
+          vide: {rdv: null}
+      - if: "{{ rdv is none }}"
+        then:
+          - stop: "Pas de rendez-vous avec un lieu dans les 6 h"
+            response_variable: vide
+      - variables:
+          # point de départ : l'iPhone s'il a une position GPS, sinon la maison
+          depuis_tel: "{{ state_attr(telephone, 'latitude') is number }}"
+          o_lat: "{{ state_attr(telephone if depuis_tel else 'zone.home', 'latitude') }}"
+          o_lon: "{{ state_attr(telephone if depuis_tel else 'zone.home', 'longitude') }}"
+          # adresse déjà trouvée au calcul précédent pour ce même lieu : pas de nouvelle recherche
+          meme_lieu: "{{ state_attr(capteur, 'lieu') == rdv.lieu and state_attr(capteur, 'd_lat') is number }}"
+          d_lat: "{{ state_attr(capteur, 'd_lat') if meme_lieu else none }}"
+          d_lon: "{{ state_attr(capteur, 'd_lon') if meme_lieu else none }}"
+          adresse: "{{ state_attr(capteur, 'adresse') if meme_lieu else none }}"
+      - if: "{{ d_lat is not number }}"
+        then:
+          - action: rest_command.tomtom
+            data:
+              chemin: "search/2/search/{{ rdv.lieu | replace('/', ' ') | urlencode }}.json"
+              params: "countrySet=FR&limit=1&language=fr-FR&lat={{ o_lat }}&lon={{ o_lon }}"
+            response_variable: recherche
+            continue_on_error: true
+          - variables:   # met à jour d_lat, d_lon, adresse (définies plus haut)
+              trouve: >-
+                {{ recherche is defined and recherche.status == 200 and recherche.content is mapping
+                   and (recherche.content.results | default([]) | count) > 0 }}
+              d_lat: "{{ recherche.content.results[0].position.lat if trouve else none }}"
+              d_lon: "{{ recherche.content.results[0].position.lon if trouve else none }}"
+              adresse: >-
+                {% if trouve %}{% set r = recherche.content.results[0] %}
+                {{ ((r.poi.name ~ ', ') if r.poi is defined else '') ~ r.address.freeformAddress }}
+                {% else %}{{ none }}{% endif %}
+      - variables:
+          introuvable: {rdv: "{{ rdv }}", erreur: "Lieu introuvable"}
+      - if: "{{ d_lat is not number }}"
+        then:
+          - stop: "Lieu introuvable"
+            response_variable: introuvable
+      - action: rest_command.tomtom
+        data:
+          chemin: "routing/1/calculateRoute/{{ o_lat }},{{ o_lon }}:{{ d_lat }},{{ d_lon }}/json"
+          params: "traffic=true&travelMode={{ mode_trajet }}&routeType=fastest"
+        response_variable: route
+        continue_on_error: true
+      - variables:
+          resultat: >-
+            {% set base = {'rdv': rdv, 'd_lat': d_lat, 'd_lon': d_lon, 'adresse': adresse,
+                           'origine': 'iPhone' if depuis_tel else 'Maison', 'mode': mode_trajet} %}
+            {% if route is defined and route.status == 200 and route.content is mapping
+                  and (route.content.routes | default([]) | count) > 0 %}
+              {% set s = route.content.routes[0].summary %}
+              {% set depart = as_datetime(rdv.debut) - timedelta(seconds=s.travelTimeInSeconds, minutes=marge_min) %}
+              {{ dict(base, depart=depart.isoformat(),
+                      trajet_min=(s.travelTimeInSeconds / 60) | round(0) | int,
+                      bouchons_min=((s.trafficDelayInSeconds | default(0)) / 60) | round(0) | int,
+                      distance_km=(s.lengthInMeters / 1000) | round(1)) }}
+            {% else %}{{ dict(base, erreur='Itinéraire indisponible') }}{% endif %}
+      - stop: "Calcul terminé"
+        response_variable: resultat
+
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/5"
+    actions:
+      - action: script.prochain_depart_calcul
+        response_variable: calc
+        continue_on_error: true
+    sensor:
+      - name: "Prochain départ"
+        unique_id: trajet_prochain_depart
+        device_class: timestamp
+        icon: mdi:car-clock
+        state: "{{ calc.depart if calc is defined and calc.depart is defined else none }}"
+        attributes:
+          titre: "{{ calc.rdv.titre if calc is defined and calc.rdv else none }}"
+          lieu: "{{ calc.rdv.lieu if calc is defined and calc.rdv else none }}"
+          debut: "{{ calc.rdv.debut if calc is defined and calc.rdv else none }}"
+          adresse: "{{ calc.adresse if calc is defined and calc.adresse is defined else none }}"
+          d_lat: "{{ calc.d_lat if calc is defined and calc.d_lat is defined else none }}"
+          d_lon: "{{ calc.d_lon if calc is defined and calc.d_lon is defined else none }}"
+          trajet_min: "{{ calc.trajet_min if calc is defined and calc.trajet_min is defined else none }}"
+          bouchons_min: "{{ calc.bouchons_min if calc is defined and calc.bouchons_min is defined else none }}"
+          distance_km: "{{ calc.distance_km if calc is defined and calc.distance_km is defined else none }}"
+          origine: "{{ calc.origine if calc is defined and calc.origine is defined else none }}"
+          erreur: "{{ calc.erreur if calc is defined and calc.erreur is defined else none }}"
+
+automation:
+  - id: trajet_prevenir_avant_depart
+    alias: "Trajet : prévenir 10 min avant de partir"
+    description: "Notification sur l'iPhone 10 min avant l'heure de départ conseillée (trajet TomTom avec trafic)."
+    mode: single
+    triggers:
+      - trigger: template   # passe à vrai quand on atteint « départ − 10 min »
+        value_template: >-
+          {% set d = states('sensor.prochain_depart') | as_datetime(none) %}
+          {{ d is not none and now() >= d - timedelta(minutes=10) }}
+      - trigger: state      # nouveau calcul déjà dans la fenêtre (rendez-vous ajouté tard, bouchons)
+        entity_id: sensor.prochain_depart
+    variables:
+      a: "{{ states.sensor.prochain_depart.attributes }}"
+      depart: "{{ states('sensor.prochain_depart') | as_datetime(none) }}"
+      cle: "{{ (a.titre ~ '|' ~ a.debut)[:255] }}"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ depart is not none and a.debut
+             and now() >= depart - timedelta(minutes=10)
+             and as_datetime(a.debut) > now()
+             and (a.trajet_min | int(0)) >= 3
+             and cle != states('input_text.prochain_depart_notifie') }}
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.prochain_depart_notifie
+        data:
+          value: "{{ cle }}"
+      - action: notify.mobile_app_skywalker
+        data:
+          title: >-
+            {% set reste = ((depart - now()).total_seconds() / 60) | round(0) | int %}
+            {% if reste <= 0 %}🚗 Pars maintenant : {{ a.titre }}
+            {% else %}🚗 Départ dans {{ reste }} min : {{ a.titre }}{% endif %}
+          message: |-
+            RDV à {{ as_datetime(a.debut).strftime('%H:%M') }} · 📍 {{ a.adresse or a.lieu }}
+            Trajet {{ a.trajet_min }} min{% if a.bouchons_min | int(0) > 0 %} (dont {{ a.bouchons_min }} min de bouchons){% endif %} · {{ a.distance_km }} km · départ conseillé {{ (depart | as_local).strftime('%H:%M') }}
+          data:
+            group: trajet
+            url: /perso/calendrier
+            push:
+              interruption-level: time-sensitive
+            actions:
+              - action: URI
+                title: "🗺️ Itinéraire"
+                uri: "https://maps.apple.com/?daddr={{ a.d_lat }},{{ a.d_lon }}&dirflg=d"
