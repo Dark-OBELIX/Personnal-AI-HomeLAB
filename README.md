@@ -21,7 +21,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `webcam` | go2rtc : webcam USB (Sony CEVCECM) → H.264 encodé par le GPU Intel → caméra Home Assistant | `127.0.0.1:1984` (API, image fixe) et `127.0.0.1:8554` (RTSP), local seulement |
 | `radar` | Service Python : avions à moins de 20 km de la maison (API publique adsb.lol) → MQTT → page « Radar » de HA | aucun port, connexion sortante vers api.adsb.lol |
 | `wifi-info` | Service Python : appareils connectés à la Bbox → MQTT → Home Assistant (page « Info Wi-Fi ») | aucun port, lecture de l'API locale de la Bbox |
-| `yuca` | Bot Discord Yuca Maison : score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca`) | aucun port, connexion sortante vers Discord |
+| `yuca-api` | Yuca Maison : API de la page « Yuca » de HA, score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca` ; bot Discord retiré le 7/12/2026) | 8099 (réseau local), 8448 en HTTPS via Tailscale |
 | `yuca-api` | API de la page « Yuca » 🥕 (même image et même base que le bot, stack `/opt/stacks/yuca`) | `:8099` (réseau local) et `tailscale serve` (HTTPS :8448), sessions HA seulement |
 
 > Pare-feu (`securite/pare-feu.nft`) : seuls le réseau local, Tailscale et les conteneurs joignent le serveur ;
@@ -37,7 +37,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Tailscale (dépôt officiel), machine `serveurhome` | ✅ (expiration de clé désactivée, règle d'accès Tailscale appliquée le 6/12/2026) |
 | Home Assistant 2026.12 (conteneur) + accès `tailscale serve` | ✅ (compte et configuration à refaire) |
 | Dockge (interface Docker), accès Tailscale uniquement | ✅ |
-| Bot Discord Yuca Maison (stack `yuca`) | ✅ |
+| Yuca Maison (stack `yuca`) : page HA + API, bot Discord retiré | ✅ |
 | Yuca 🥕 : page « Yuca » dans HA (scan, ajout de produits, base partagée avec le bot) | ✅ |
 | Info Wi-Fi : service `wifi-info` + page dans la barre latérale de HA | ✅ |
 | Radar : service `radar` + page « Radar » (affichage radar ou carte) | ✅ |
@@ -291,7 +291,7 @@ favoris** (`FAVORIS_ACCUEIL` dans `make_navigation.py`, dans cet ordre, avant ce
 |---|---|---|
 | **Aujourd'hui** | `sensor.aujourd_hui` | événements du jour pas encore terminés (« 11:00 Réunion · 18:30 Sport »), agendas Perso, Sport, Pro, Anniversaires, Jours fériés ; toutes les 5 min ([`packages/agenda.yaml`](homeassistant/packages/agenda.yaml)) |
 | **À venir** | `sensor.a_venir` | 4 prochains événements à partir de demain (« Mar. 8 09:45 … »), liste des 15 prochains jours dans l'attribut `evenements` |
-| **Services** | `sensor.services` | « ✅ Tout fonctionne (19) » ou « ⚠️ » + les services en panne ; détail dans Bureau → Services |
+| **Services** | `sensor.services` | « ✅ Tout fonctionne (18) » ou « ⚠️ » + les services en panne ; détail dans Bureau → Services |
 | **Bloqueur de pub** | `lock.bloqueur_de_pub` | voir [AdGuard Home](#blocage-des-publicités-adguard-home) |
 | **Tickets resto** | `sensor.tickets_resto` | solde calculé par HA, voir [Tickets resto](#tickets-resto-carte-edenred) |
 
@@ -1055,25 +1055,26 @@ Chaque projet garde son propre repo, cloné dans `/opt/stacks/<nom>` pour appara
 
 ### Yuca Maison (`/opt/stacks/yuca`)
 
-Bot Discord qui lit les codes-barres et les tableaux nutritionnels (ZBar, Tesseract) et donne un
-score aux produits. Le Dockerfile et le `compose.yaml` sont dans le repo
-[YUCA](https://github.com/Dark-OBELIX/YUCA), avec la procédure complète.
+API de la page « Yuca » 🥕 de Home Assistant : lecture des codes-barres et des tableaux nutritionnels
+(ZBar, Tesseract), score des produits, base SQLite. Le Dockerfile et le `compose.yaml` sont dans le repo
+[YUCA](https://github.com/Dark-OBELIX/YUCA), avec la procédure complète. L'ancien **bot Discord a été
+retiré le 7/12/2026** (conteneur `yuca` supprimé ; la page HA fait la même chose sur la même base).
 
 ```bash
 git clone https://github.com/Dark-OBELIX/YUCA.git /opt/stacks/yuca && cd /opt/stacks/yuca
-# .env : copié depuis le PC (scp env root@192.168.1.112:/opt/stacks/yuca/.env), puis chmod 600 .env
+# .env : cp .env.example .env && chmod 600 .env (YUCA_CORS_ORIGINS), plus de jeton Discord
 mkdir -p data && chown 1000:1000 data
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 ```
 
 - Données : `/opt/stacks/yuca/data/products.db` (sauvegardé chaque nuit).
-- Mise à jour du code : `cd /opt/stacks/yuca && git pull && docker compose up -d --build`
+- Mise à jour du code : `cd /opt/stacks/yuca && git pull && docker compose up -d --build --remove-orphans`
   (ou bouton *Update* dans Dockge après le `git pull`).
 
 #### Page « Yuca » 🥕 dans Home Assistant
 
-Page **« Yuca »** (icône carotte, **tous les utilisateurs**), le bot Discord porté dans HA. Le bot continue
-de tourner : la page et le bot partagent **la même base** (`data/products.db`).
+Page **« Yuca »** (icône carotte, **tous les utilisateurs**), qui remplace l'ancien bot Discord ; base
+`data/products.db`.
 
 - **🔍 Scanner** : photo du code-barres (appareil photo du téléphone) ou code tapé → score sur 100 avec
   son détail (nutrition 60 %, additifs 30 %, bio 10 %, plafond à 49 si additif à risque élevé), Nutri-Score,
@@ -1083,12 +1084,12 @@ de tourner : la page et le bot partagent **la même base** (`data/products.db`).
   avertissement s'il est déjà dans la base) → ② photo du tableau nutritionnel, lu par OCR →
   ③ vérification et correction des valeurs, nom, Nutri-Score, additifs (`E330, E415`), bio → enregistrer.
 - **📋 Ma base** : liste et recherche par nom, avec le score de chaque produit.
-- Limite : un produit ajouté sans Nutri-Score a 0 pour la partie nutrition du score (le calcul du bot
+- Limite : un produit ajouté sans Nutri-Score a 0 pour la partie nutrition du score (le calcul
   ne se base que sur la lettre du Nutri-Score) ; la choisir dans le formulaire si elle est sur l'emballage.
 
 ```
 yuca-card.js  →  http://192.168.1.112:8099/api/…  (page en HTTP)  ou  https://…ts.net:8448/api/… (HTTPS)
-                     └ yuca-api (repo YUCA, api.py) → /opt/stacks/yuca/data/products.db ← bot Discord
+                     └ yuca-api (repo YUCA, api.py) → /opt/stacks/yuca/data/products.db
 ```
 
 - **Accès** : chaque requête porte la session Home Assistant, vérifiée auprès de HA (WebSocket) ;
@@ -1098,7 +1099,7 @@ yuca-card.js  →  http://192.168.1.112:8099/api/…  (page en HTTP)  ou  https:
 ```bash
 cd /opt/stacks/yuca && git pull
 echo "YUCA_CORS_ORIGINS=https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123" >> .env
-docker compose up -d --build                          # bot + yuca-api
+docker compose up -d --build --remove-orphans         # yuca-api
 tailscale serve --bg --https=8448 http://127.0.0.1:8099
 cd /opt/stacks/homelab && docker compose stop homeassistant
 python3 services/navigation/make_navigation.py homeassistant/.storage   # pages « Outils » et « Bureau »

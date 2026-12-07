@@ -23,7 +23,7 @@ NOMS = {   # conteneur → nom affiché
     "homeassistant": "Home Assistant", "mosquitto": "MQTT (Mosquitto)", "adguardhome": "AdGuard Home",
     "wifi-info": "Info Wi-Fi", "radar": "Radar", "webcam": "Webcam imprimante", "pepito": "Pépito",
     "meteo": "Météo", "routines": "Routines", "zwave-js-ui": "Z-Wave", "dockge": "Dockge",
-    "yuca": "Yuca", "yuca-api": "Yuca (API)",
+    "yuca-api": "Yuca (API)",
 }
 
 
