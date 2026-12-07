@@ -46,6 +46,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | Routines : service `routines` + page « Routines » (SQLite, par utilisateur) | ✅ |
 | Google Agenda : calendrier, rappels 30 min avant, résumé du matin | ✅ |
 | Trajets : alerte 10 min avant de partir (TomTom, trafic en direct) | ✅ |
+| Onebreak : mails de réservation → agenda Sport (IMAP Gmail), mail lu et supprimé | ✅ |
 | Z-Wave : clé Z-Stick Gen5 + prise Fibaro Wall Plug (nœud 3, mesure et commande) | ✅ |
 | Siri / HomeKit : pont HomeKit appairé (bandeau ; commandes Routines mises de côté) | ✅ |
 | Imprimante 3D Neptune 4 Pro : Wi-Fi (antenne USB), Fluidd via Tailscale, intégration Moonraker dans HA | ✅ (IP `.197` réservée dans la Bbox) |
@@ -482,7 +483,7 @@ trafic en direct** (**Routing API**) depuis la position de l'iPhone (sinon la ma
   déjà l'heure), urgente (passe les modes Concentration), bouton **🗺️ Itinéraire** qui ouvre Plans.
   Une seule notification par RDV (`input_text.prochain_depart_notifie`).
 - **Santé** : `binary_sensor.trajets_tomtom` (« Trajets (TomTom) »), compté dans le capteur **Services**
-  (Favoris, onglet Bureau → Services) : ❌ si un RDV avec un lieu n'a pas pu être calculé (clé refusée,
+  (Favoris, onglet Bureau → Services, groupe `binary_sensor.sante_ha`) : ❌ si un RDV avec un lieu n'a pas pu être calculé (clé refusée,
   quota, adresse introuvable), avec la notification « Service en panne » après 3 min.
 - **Clé TomTom** : compte gratuit sur developer.tomtom.com (2 500 requêtes/jour, ~2 par 5 min quand un RDV
   approche). Elle reste dans `secrets.yaml`, hors Git, dans une adresse modèle :
@@ -492,6 +493,20 @@ trafic en direct** (**Routing API**) depuis la position de l'iPhone (sinon la ma
 ```bash
 read -rsp "Clé TomTom : " K; echo; sed -i "s|key=A_REMPLIR|key=$K|" /opt/stacks/homelab/homeassistant/secrets.yaml; unset K; cd /opt/stacks/homelab && docker compose restart homeassistant
 ```
+
+### Séances Onebreak → agenda Sport (IMAP)
+
+[`packages/onebreak.yaml`](homeassistant/packages/onebreak.yaml), remplace la partie Onebreak de l'ancienne
+routine Claude. L'intégration **IMAP** (ajoutée dans l'interface : `hugolaplace33@gmail.com`,
+`imap.gmail.com:993`, **mot de passe d'application** Google, dossier `INBOX`, recherche
+`UNSEEN FROM "no-reply@resamania.com" SUBJECT "RESERVATION"`) émet un événement `imap_content` par mail.
+
+- **Automatisation** : lit l'objet (« TA RESERVATION DE ATHLETIC TRAININGDU08/12/2026À12:30 EST CONFIRMÉE »),
+  crée « Athletic Training - Onebreak » dans l'agenda Sport (1 h, RPM 45 min, lieu Onebreak Mérignac) si
+  aucune séance Onebreak n'y est déjà à cette heure, notifie « 🏅 Séance ajoutée », puis marque le mail lu
+  et le supprime (`imap.seen`, `imap.delete` : Gmail l'archive, selon son réglage IMAP).
+- **Santé** : `binary_sensor.mails_onebreak_imap` dans la carte Services (connexion Gmail perdue = ❌).
+- **Couper l'accès** : supprimer le mot de passe d'application dans le compte Google.
 
 ## Z-Wave (clé Aeotec Z-Stick Gen5)
 
