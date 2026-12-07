@@ -142,12 +142,22 @@ class RoutinesCard extends HTMLElement {
         :host { display: block; -webkit-tap-highlight-color: transparent; }
         button, input, select, tr { touch-action: manipulation; }   /* pas de délai ni de zoom au double appui */
         ha-card { display: block; padding: 14px; max-width: 1600px; margin: 0 auto; container-type: inline-size; }
-        .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 10px; }
+        .head { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
         .title { font-size: 21px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
-        .nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .nav { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; max-width: 100%; }   /* ◀ Mois ▶ Aujourd'hui Modifier */
         .nav b { min-width: 130px; text-align: center; font-size: 16px; }
-        .nav .grp { display: inline-flex; align-items: center; gap: 6px; }   /* Aujourd'hui et Modifier restent côte à côte */
+        .nav .grp { display: inline-flex; align-items: center; gap: 6px; }
+        .nav button { white-space: nowrap; }
+        .month .court { display: none; }
+        /* écran étroit (iPhone) : mois abrégé et boutons serrés pour tout garder sur une ligne */
+        @container (max-width: 400px) {
+          .nav, .nav .grp { gap: 4px; }
+          .nav button { padding: 7px 9px !important; }
+          .month .long { display: none; }
+          .month .court { display: inline; }
+        }
         .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .tools:empty { display: none; }
         .tools .hint { margin-left: auto; }
         button { all: unset; cursor: pointer; padding: 7px 14px; border-radius: 8px; background: var(--secondary-background-color, #eee); font-size: 14px; }
         button.primary { background: var(--primary-color, #03a9f4); color: #fff; }
@@ -447,14 +457,14 @@ class RoutinesCard extends HTMLElement {
   _paint() {
     if (!this._el) return;
     this._paintName();
-    this._el.month.textContent = `${cap(MONTHS[this._m - 1])} ${this._y}`;
+    const mois = cap(MONTHS[this._m - 1]);
+    this._el.month.innerHTML = `<span class="long">${mois} ${this._y}</span><span class="court">${cap(MONTHS_SHORT[this._m - 1])} ${this._y}</span>`;
     this._el.msg.textContent = this._msg;
     const d = this._detail;
     this._el.edit.innerHTML = d ? `<button class="${this._edit ? "editing" : ""}" data-act="toggleedit">${this._edit ? "✓ Terminé" : "✏️ Modifier"}</button>` : "";
-    this._el.tools.innerHTML = d ? `
+    this._el.tools.innerHTML = d && this._edit ? `
       ${this._edit ? `<button class="primary" data-act="add">＋ Nouvelle routine</button>` : ""}
-      <span class="hint">${this._edit ? "Saisie directe dans le tableau · appuie sur le nom d'une routine pour la modifier"
-        : "Appuie sur un jour pour le remplir"}</span>` : "";
+      ${this._edit ? `<span class="hint">Saisie directe dans le tableau · appuie sur le nom d'une routine pour la modifier</span>` : ""}` : "";
     if (!d) {
       this._el.layer.innerHTML = "";
       const prev = this._months.find((x) => x.annee * 12 + x.mois < this._y * 12 + this._m);
