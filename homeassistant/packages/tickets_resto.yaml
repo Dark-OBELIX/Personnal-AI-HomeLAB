@@ -44,6 +44,12 @@ input_text:
     name: "Commerçant (carte)"
     icon: mdi:store
     max: 100
+  # solde que le script ou la recharge va écrire : l'automatisation « corrections » l'ignore
+  # (un script lancé depuis l'iPhone agit au nom de l'utilisateur, comme une saisie à la main)
+  tickets_resto_solde_auto:
+    name: "Tickets resto : dernier solde automatique"
+    icon: mdi:robot
+    max: 20
 
 script:
   tickets_resto_depense:
@@ -70,11 +76,18 @@ script:
     sequence:
       - condition: template
         value_template: "{{ m > 0 }}"
+      - variables:
+          nouveau: "{{ [states('input_number.tickets_resto_solde') | float(0) - m, 0] | max | round(2) }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.tickets_resto_solde_auto
+        data:
+          value: "{{ nouveau }}"
       - action: input_number.set_value
         target:
           entity_id: input_number.tickets_resto_solde
         data:
-          value: "{{ [states('input_number.tickets_resto_solde') | float(0) - m, 0] | max | round(2) }}"
+          value: "{{ nouveau }}"
       - event: tickets_resto_operation
         event_data:
           montant: "{{ -m }}"
@@ -164,11 +177,17 @@ automation:
     actions:
       - variables:
           r: "{{ states('input_number.tickets_resto_recharge_montant') | float(0) }}"
+          nouveau: "{{ (states('input_number.tickets_resto_solde') | float(0) + r) | round(2) }}"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.tickets_resto_solde_auto
+        data:
+          value: "{{ nouveau }}"
       - action: input_number.set_value
         target:
           entity_id: input_number.tickets_resto_solde
         data:
-          value: "{{ (states('input_number.tickets_resto_solde') | float(0) + r) | round(2) }}"
+          value: "{{ nouveau }}"
       - event: tickets_resto_operation
         event_data:
           montant: "{{ r }}"
@@ -190,11 +209,12 @@ automation:
       - trigger: state
         entity_id: input_number.tickets_resto_solde
     conditions:
-      # changement fait dans l'interface (par un utilisateur), pas par un script ou une automatisation
+      # saisie à la main : pas le solde que le script de dépense ou la recharge vient d'annoncer
       - condition: template
         value_template: >-
-          {{ trigger.to_state.context.user_id is not none and trigger.to_state.context.parent_id is none
-             and trigger.from_state.state not in ['unknown', 'unavailable'] }}
+          {{ trigger.from_state.state not in ['unknown', 'unavailable']
+             and (trigger.to_state.state | float(0) | round(2))
+                 != (states('input_text.tickets_resto_solde_auto') | float(-1) | round(2)) }}
     actions:
       - event: tickets_resto_operation
         event_data:
