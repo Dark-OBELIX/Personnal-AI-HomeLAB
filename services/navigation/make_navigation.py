@@ -52,7 +52,8 @@ VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards
 ]}
 VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_columns": 3, "sections": [
     {"type": "grid", "cards": [{"type": "todo-list", "entity": e, "title": titre, "grid_options": {"columns": "full"}}]}
-    for e, titre in (("todo.liste_de_courses", "Liste de courses"), ("todo.todo_list", "To-do"))
+    for e, titre in (("todo.liste_de_courses", "🛒 Liste de courses"), ("todo.to_do_hugo", "👨 To-do Hugo"),
+                     ("todo.to_do_flo", "👩 To-do Flo"))
 ]}
 # Bureau → Services : détail du capteur « Services » (services/etat/etat.py, packages/services.yaml)
 TABLE_SERVICES = """\
