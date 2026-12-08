@@ -1,12 +1,14 @@
 """Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
     🏠 Maison  (/dashboard-maison, tous)         : Maison, Énergie
-    👤 Perso   (/perso, tous)                     : Routines, Calendrier
+    👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
       tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
+    + par utilisateur (MASQUES_PAR_UTILISATEUR) : autres panneaux masqués, ex. pour Flo Énergie, Activité,
+      Historique et Médias (simple masquage : la page reste ouverte si on tape son adresse).
 
 Chaque onglet reprend la vue définie dans le make_dashboard.py de son service (VIEW, et la ressource
 de sa carte : CARD_URL / CARD_VERSION). Les anciennes pages séparées sont retirées de la barre latérale.
@@ -120,11 +122,13 @@ ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont enco
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
+# panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
+MASQUES_PAR_UTILISATEUR = {"Flo": ["energy", "logbook", "history", "media-browser"]}
 ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "listes"]
 
 # Un onglet : (dossier du service, chemin) pour une vue définie par un make_dashboard.py, ou une vue toute faite.
 GROUPES = [
-    ("perso", "Perso", "mdi:account-heart", False,
+    ("perso", "Perso", "mdi:account-heart", True,   # admins : agenda, tickets resto de Hugo
      [("routines", "routines"), VUE_CALENDRIER, VUE_TICKETS]),
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
@@ -221,10 +225,18 @@ def main(storage: Path) -> None:
     print("Vue d'ensemble : favoris " + ", ".join(home["favorite_entities"]))
 
     # Barre latérale de chaque utilisateur : panneaux natifs Calendrier et Énergie masqués, ordre
+    # (fichier créé pour les utilisateurs de MASQUES_PAR_UTILISATEUR qui n'ont encore rien réglé)
+    noms = {u["id"]: u["name"] for u in read_json(storage / "auth", {"data": {"users": []}})["data"]["users"]
+            if not u.get("system_generated")}
+    for uid, nom in noms.items():
+        f = storage / f"frontend.user_data_{uid}"
+        if nom in MASQUES_PAR_UTILISATEUR and not f.exists():
+            write_json(f, {"version": 1, "minor_version": 1, "key": f"frontend.user_data_{uid}", "data": {}})
     for f in storage.glob("frontend.user_data_*"):
         u = read_json(f, {})
         side = u.setdefault("data", {}).setdefault("sidebar", {"panelOrder": [], "hiddenPanels": []})
-        side["hiddenPanels"] = sorted(set(side.get("hiddenPanels", [])) | set(PANNEAUX_MASQUES))
+        en_plus = MASQUES_PAR_UTILISATEUR.get(noms.get(f.name.removeprefix("frontend.user_data_")), [])
+        side["hiddenPanels"] = sorted(set(side.get("hiddenPanels", [])) | set(PANNEAUX_MASQUES) | set(en_plus))
         side["panelOrder"] = ORDRE_BARRE
         write_json(f, u)
         print(f"Barre latérale ({f.name.split('_')[-1][:8]}…) : masqués {side['hiddenPanels']}")

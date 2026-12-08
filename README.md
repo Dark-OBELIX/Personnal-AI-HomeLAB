@@ -261,7 +261,7 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | 🏠 Maison | `/dashboard-maison` | tous | Maison, **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) |
-| 👤 **Perso** | `/perso` | tous | Routines (`/perso/routines`), **Tickets resto** (`/perso/tickets-resto`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
+| 👤 **Perso** | `/perso` | administrateurs | Routines (`/perso/routines`), **Tickets resto** (`/perso/tickets-resto`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
 | 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`), **Services** (`/bureau/services`, état de chaque service) |
 | 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
@@ -269,8 +269,10 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 
 Les panneaux natifs **Calendrier**, **Énergie** et **Listes de tâches** sont masqués de la barre latérale (réglage par utilisateur,
 `frontend.user_data_*`, appliqué par le script) puisqu'ils sont dans Perso et Maison ; l'ordre de la barre est
-fixé : Vue d'ensemble, Maison, Perso, Outils, Bureau, Activité, Listes. Un nouvel utilisateur (Flo)
-aura la barre par défaut : relancer le script après sa première connexion.
+fixé : Vue d'ensemble, Maison, Perso, Outils, Bureau, Activité, Listes. Panneaux masqués en plus pour
+certains comptes (`MASQUES_PAR_UTILISATEUR`) : pour **Flo**, Énergie, Activité, Historique et Médias (simple
+masquage, la page reste joignable par son adresse). Un nouveau compte a la barre par défaut : relancer le
+script après sa première connexion.
 
 [`services/navigation/make_navigation.py`](services/navigation/make_navigation.py) compose ces deux pages à partir
 de la vue (`VIEW`) et de la carte (`CARD_URL`, `CARD_VERSION`) définies dans le `make_dashboard.py` de chaque
@@ -323,13 +325,20 @@ bandeau) et relancer `make_navigation.py`.
 | Compte | Rôle | Pages visibles |
 |---|---|---|
 | `Home_hugo` | administrateur (propriétaire) | toutes |
-| compte de Flo | utilisateur, **non administrateur** | Vue d'ensemble, Maison, Radar, Météo, Pépito, Routines (ses propres données) et Yuca |
+| `Flo` | utilisateur, **non administrateur** | Vue d'ensemble, Maison, Outils (Météo, Radar, Yuca, Pépito) et Listes ; pas Perso ni Bureau |
 
 - **Créer un compte** : *Paramètres → Personnes → Ajouter une personne*, activer « Autoriser la connexion »,
   laisser **« Administrateur » décoché**. Le mot de passe est choisi par la personne.
 - **Pages réservées aux administrateurs** (`require_admin` dans `.storage/lovelace_dashboards`, ou
-  *Paramètres → Tableaux de bord → page → « Administrateur seulement »*) : **Imprimante 3D** et **Info Wi-Fi**.
+  *Paramètres → Tableaux de bord → page → « Administrateur seulement »*) : **Perso** (agenda, tickets resto de
+  Hugo) et **Bureau** (Imprimante 3D, Info Wi-Fi, Services).
   Les scripts `make_dashboard.py` de ces pages gardent ce réglage.
+- **iPhone de Flo** (8/12/2026) : app Home Assistant, appareil « iPhone 14 de Floriane »
+  (`device_tracker.iphone_14_de_floriane`, rattaché à la personne Flo ; notifications
+  `notify.mobile_app_iphone_14_de_floriane`). Accès hors maison par Tailscale : serveurhome **partagé** à son
+  compte Tailscale (*Machines → serveurhome → Share*), et dans la politique d'accès du tailnet une règle
+  `{"src": ["autogroup:shared"], "dst": ["serveurhome"], "ip": ["tcp:443", "tcp:8123"]}` (sans elle, un
+  compte invité ne joint rien, même si `tailscale ping` répond).
 - Un compte non administrateur n'a pas accès aux Paramètres (intégrations, utilisateurs, configuration).
 - **Barre latérale** : réglage propre à chaque utilisateur, enregistré côté serveur
   (`.storage/frontend.user_data_<id>`, clé `sidebar` : `hiddenPanels`, `panelOrder`), modifiable par appui
