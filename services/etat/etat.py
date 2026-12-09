@@ -73,6 +73,16 @@ def sauvegarde() -> dict:
                                             "-p", "Result", "-p", "ExecMainExitTimestamp",
                                             "--timestamp=unix").splitlines() if "=" in l)
     fin = p.get("ExecMainExitTimestamp", "").lstrip("@")
+    if not fin.isdigit():   # redémarrage juste après la sauvegarde : résultat lu dans le journal
+        for ligne in reversed(run("journalctl", "-u", "homelab-sauvegarde.service", "--since", "-2d",
+                                  "-o", "json", "--no-pager").splitlines()):
+            e = json.loads(ligne)
+            msg = e.get("MESSAGE", "")
+            if isinstance(msg, str) and (msg.startswith("Finished ") or msg.startswith("Failed ")
+                                         or "Failed with result" in msg):
+                fin = str(int(e["__REALTIME_TIMESTAMP"]) // 1_000_000)
+                p["Result"] = "success" if msg.startswith("Finished ") else "failed"
+                break
     if not fin.isdigit():
         return {"nom": "Sauvegarde de 2 h", "type": "système", "ok": False, "detail": "jamais lancée depuis le démarrage"}
     age_h = (time.time() - int(fin)) / 3600

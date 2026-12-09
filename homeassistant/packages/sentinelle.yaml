@@ -122,7 +122,10 @@ automation:
            | selectattr('id', 'gt', avant) | selectattr('gravite', 'in', ['alerte', 'attention']) | list }}
     conditions:
       - condition: template
-        value_template: "{{ trigger.from_state is not none and avant > 0 and nouveaux | count > 0 }}"
+        # pas après un redémarrage de HA (ancien état sans données) : on ne renvoie pas tout le journal
+        value_template: >-
+          {{ trigger.from_state is not none and trigger.from_state.attributes.dernier_id is defined
+             and nouveaux | count > 0 }}
     actions:
       - action: notify.mobile_app_skywalker
         data:
