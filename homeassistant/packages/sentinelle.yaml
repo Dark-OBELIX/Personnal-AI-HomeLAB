@@ -136,7 +136,7 @@ automation:
             {% set ns = namespace(l=[]) %}
             {% for e in nouveaux[:4] %}
               {% set a = appareils | selectattr('ip', 'eq', e.source) | first %}
-              {% set ns.l = ns.l + [(a.nom if a else e.source) ~ ' : ' ~ e.detail] %}
+              {% set ns.l = ns.l + [(a.nom if a else e.nom | default(e.source)) ~ ' : ' ~ e.detail] %}
             {% endfor %}
             {{ ns.l | join('\n') }}
           data:

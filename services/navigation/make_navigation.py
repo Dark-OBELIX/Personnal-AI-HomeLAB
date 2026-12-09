@@ -103,7 +103,7 @@ TABLE_SECURITE_EVENEMENTS = """\
 {% else %}
 | | Quand | Quoi | Qui | Détail |
 |:-:|---|---|---|---|
-{% for e in l[:25] %}{% set a = app | selectattr('ip', 'eq', e.source) | first %}| {{ {'alerte': '🚨', 'attention': '⚠️'}.get(e.gravite, 'ℹ️') }} | {{ as_timestamp(e.date) | timestamp_custom('%d/%m %H:%M') }} | {{ e.type }} | {{ a.nom if a else e.source }} | {{ e.detail }} |
+{% for e in l[:25] %}{% set a = app | selectattr('ip', 'eq', e.source) | first %}| {{ {'alerte': '🚨', 'attention': '⚠️'}.get(e.gravite, 'ℹ️') }} | {{ as_timestamp(e.date) | timestamp_custom('%d/%m %H:%M') }} | {{ e.type }} | {{ a.nom if a else e.nom | default(e.source) }} | {{ e.detail }} |
 {% endfor %}
 {% endif %}"""
 VUE_SECURITE = {"title": "Sécurité", "path": "securite", "type": "sections", "max_columns": 2, "sections": [

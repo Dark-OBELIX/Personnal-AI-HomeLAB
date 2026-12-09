@@ -23,6 +23,7 @@ et un bot Discord comme interface pour Hugo et Flo. Accès à distance via Tails
 | `wifi-info` | Service Python : appareils connectés à la Bbox → MQTT → Home Assistant (page « Info Wi-Fi ») | aucun port, lecture de l'API locale de la Bbox |
 | `yuca-api` | Yuca Maison : API de la page « Yuca » de HA, score des produits par code-barres et OCR (repo [YUCA](https://github.com/Dark-OBELIX/YUCA), stack `/opt/stacks/yuca` ; bot Discord retiré le 7/12/2026) | 8099 (réseau local), 8448 en HTTPS via Tailscale |
 | `yuca-api` | API de la page « Yuca » 🥕 (même image et même base que le bot, stack `/opt/stacks/yuca`) | `:8099` (réseau local) et `tailscale serve` (HTTPS :8448), sessions HA seulement |
+| Sentinelle 🛡️ | Veille de sécurité : ports pièges, Internet bloqué, SSH et connexions HA refusés, nouveaux appareils Wi-Fi → onglet Bureau → Sécurité (script de l'hôte, `homelab-sentinelle.timer`) | aucun port |
 
 > Pare-feu (`securite/pare-feu.nft`) : seuls le réseau local, Tailscale et les conteneurs joignent le serveur ;
 > tout ce qui vient d'Internet (IPv6 public compris) est bloqué, y compris vers les ports publiés par Docker.
@@ -263,7 +264,7 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 | 🏠 Maison | `/dashboard-maison` | tous | Maison, **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) |
 | 👤 **Perso** | `/perso` | administrateurs | Routines (`/perso/routines`), **Tickets resto** (`/perso/tickets-resto`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
-| 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`), **Services** (`/bureau/services`, état de chaque service) |
+| 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`), **Services** (`/bureau/services`, état de chaque service), **Sécurité** (`/bureau/securite`, Sentinelle) |
 | 📋 Activité | `/logbook` | tous | panneau natif, laissé à part |
 | 📋 **Listes** | `/listes` | tous | listes de tâches (Liste de courses, To-do ; « Shopping list » supprimée le 6/12/2026), à la place du panneau natif « Listes de tâches » |
 
@@ -905,6 +906,41 @@ cp securite/daemon.json /etc/docker/ && dockerd --validate --config-file=/etc/do
 systemctl daemon-reload && systemctl enable --now homelab-pare-feu
 apt install -y unattended-upgrades smartmontools rsync sqlite3
 ```
+
+### Sentinelle 🛡️ (veille de sécurité)
+
+Le serveur est un simple client du Wi-Fi : il ne voit pas le trafic des autres appareils (pas de sonde
+type Suricata possible sans un routeur qui recopie le trafic). Sentinelle surveille ce qu'il voit, et
+prévient sur l'iPhone. Ajoutée le 9/12/2026.
+
+- **Ports pièges** ([`securite/pare-feu.nft`](securite/pare-feu.nft)) : 21, 23, 25, 110, 135, 139, 445, 1433,
+  3306, 3389, 5900, 6379, 8080, 8888, 9200, 27017. Rien n'écoute dessus ; une tentative (réseau local ou
+  Tailscale) est notée par le pare-feu (`sentinelle-piege:` dans le journal du noyau) et vaut une **alerte** :
+  un appareil qui balaie le réseau est soit un outil lancé exprès, soit un appareil piraté.
+- **Internet → serveur** : paquets déjà bloqués, notés (6 par minute au plus, `sentinelle-internet:`), en info.
+- **SSH refusé** (journal de sshd) : à surveiller, alerte si l'adresse est inconnue ou à partir de 5 essais.
+  Vador-2 (192.168.1.36, 100.101.248.15) reste en info : c'est en général la clé SSH verrouillée.
+- **Connexion HA refusée** (journal de HA) : à surveiller, alerte à partir de 3. Par Tailscale, l'adresse
+  d'origine apparaît comme 127.0.0.1.
+- **Nouvel appareil sur le Wi-Fi** (HA, d'après Info Wi-Fi) : notification avec **« C'est OK »** (ajouté aux
+  appareils connus) ou **« Je ne connais pas »** (marqué 🚫). Au premier lancement, les appareils présents
+  sont tous considérés comme connus. Bouton « Tous sont à nous » sur la page.
+
+Fichiers : [`services/sentinelle/sentinelle.py`](services/sentinelle/sentinelle.py) (hôte, chaque minute,
+écrit `homeassistant/sentinelle.json` ; journal des 200 derniers événements dans `data/sentinelle/etat.json`),
+[`packages/sentinelle.yaml`](homeassistant/packages/sentinelle.yaml) (`sensor.sentinelle` = alertes des
+dernières 24 h, `sensor.sentinelle_appareils_inconnus`, notifications), onglet **Bureau → Sécurité**, ligne
+« Sentinelle (veille) » de la carte Services.
+
+```bash
+cp services/sentinelle/homelab-sentinelle.{service,timer} /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now homelab-sentinelle.timer
+cp securite/pare-feu.nft /etc/homelab/pare-feu.nft && systemctl restart homelab-pare-feu
+```
+
+Tester : `echo > /dev/tcp/<IP du serveur>/23` depuis un PC → alerte « Balayage de ports » dans la minute.
+Étape suivante prévue : surveiller les **requêtes DNS** (AdGuard : sites malveillants, noms aléatoires,
+appareils trop bavards), une fois la Bbox réglée pour donner AdGuard comme DNS à toute la maison.
 
 ### Points de vigilance (à faire de ton côté)
 

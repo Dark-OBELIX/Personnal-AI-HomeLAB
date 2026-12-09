@@ -134,6 +134,20 @@ def home_assistant(depuis: float, jusqua: float) -> list[dict]:
     return ev
 
 
+def noms_tailscale() -> dict[str, str]:
+    """Adresse Tailscale → nom de l'appareil (les appareils de la Bbox sont nommés par HA)."""
+    try:
+        d = json.loads(run("tailscale", "status", "--json") or "{}")
+    except json.JSONDecodeError:
+        return {}
+    noms = {}
+    for p in [d.get("Self", {})] + list((d.get("Peer") or {}).values()):
+        nom = (p.get("DNSName") or "").split(".")[0] or p.get("HostName", "")
+        for ip in p.get("TailscaleIPs") or []:
+            noms[ip] = f"{nom} (Tailscale)" if nom else "appareil partagé (Tailscale)"
+    return noms
+
+
 # ── Passage ────────────────────────────────────────────────────────────────
 
 def main() -> None:
@@ -144,6 +158,10 @@ def main() -> None:
     jusqua = maintenant - 2   # laisse aux journaux le temps d'écrire les dernières lignes
 
     nouveaux = pare_feu(depuis, jusqua) + ssh(depuis, jusqua) + home_assistant(depuis, jusqua)
+    ts = noms_tailscale() if any(e["source"].startswith("100.") for e in nouveaux) else {}
+    for e in nouveaux:
+        if e["source"] in ts:
+            e["nom"] = ts[e["source"]]
     journal = etat.get("journal", [])
     dernier_id = etat.get("dernier_id", 0)
     for e in nouveaux:
