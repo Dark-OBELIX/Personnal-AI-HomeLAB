@@ -16,6 +16,9 @@ table inet homelab_pare_feu {
 	}
 	chain entree {
 		type filter hook input priority filter - 10; policy accept;
+		# Sentinelle (services/sentinelle) : ports pièges, rien n'écoute dessus ; un appareil qui les essaie
+		# balaie le réseau. Le paquet est seulement noté (le système répond « port fermé »).
+		iifname != "lo" tcp dport { 21, 23, 25, 110, 135, 139, 445, 1433, 3306, 3389, 5900, 6379, 8080, 8888, 9200, 27017 } ct state new log prefix "sentinelle-piege: " level info
 		iifname { "lo", "tailscale0" } accept
 		ct state established,related accept
 		meta l4proto ipv6-icmp accept
@@ -23,6 +26,7 @@ table inet homelab_pare_feu {
 		ip6 saddr @local6 accept
 		udp dport 41641 accept comment "Tailscale, connexions directes"
 		udp dport 546 accept comment "DHCPv6"
+		limit rate 6/minute log prefix "sentinelle-internet: " level info
 		counter drop comment "Internet vers le serveur"
 	}
 	chain transfert {

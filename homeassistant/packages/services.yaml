@@ -3,7 +3,7 @@
 # Les données viennent de services/etat/etat.py, lancé chaque minute sur l'hôte (homelab-etat.timer) :
 # conteneurs Docker, pare-feu, Tailscale, disque de sauvegarde, dernière sauvegarde de 2 h.
 # S'y ajoutent des lignes venant de HA lui-même (binary_sensor « problème » du groupe « Santé HA »,
-# attribut « detail ») : Trajets (TomTom), Mails Onebreak (IMAP). Comptées dans l'état et l'alerte.
+# attribut « detail ») : Trajets (TomTom), Mails Onebreak (IMAP), Sentinelle (veille). Comptées dans l'état et l'alerte.
 # Détail par service : onglet Bureau → Services.
 
 binary_sensor:
@@ -14,6 +14,7 @@ binary_sensor:
     entities:
       - binary_sensor.trajets_tomtom
       - binary_sensor.mails_onebreak_imap
+      - binary_sensor.sentinelle_veille
 
 command_line:
   - sensor:

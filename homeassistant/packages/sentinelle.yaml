@@ -1,0 +1,208 @@
+# Sentinelle 🛡️ : veille de sécurité (onglet Bureau → Sécurité).
+#
+# 1. Attaques sur le serveur : services/sentinelle/sentinelle.py, lancé chaque minute sur l'hôte
+#    (homelab-sentinelle.timer), écrit /config/sentinelle.json : balayage de ports pièges, Internet bloqué
+#    par le pare-feu, SSH refusé, identifiants HA refusés. → sensor.sentinelle + notification des
+#    événements « alerte » et « attention ».
+# 2. Nouveaux appareils sur le Wi-Fi : comparés à la liste des appareils connus (attribut « connus »
+#    de sensor.sentinelle_appareils_inconnus, gardé par HA). Au premier lancement, tous les appareils
+#    présents sont considérés comme connus. Chaque inconnu → notification avec deux boutons :
+#    « C'est OK » (ajouté aux connus) ou « Je ne connais pas » (marqué suspect).
+# Le nom des appareils vient de sensor.wifi_liste (service Info Wi-Fi, Bbox).
+
+command_line:
+  - sensor:
+      name: "Sentinelle"
+      unique_id: sentinelle_evenements
+      icon: mdi:shield-search
+      command: "cat /config/sentinelle.json"
+      scan_interval: 60
+      unit_of_measurement: "alertes"
+      value_template: "{{ value_json.alertes_24h }}"
+      json_attributes:
+        - maj
+        - dernier_id
+        - evenements_24h
+        - alertes_24h
+        - attention_24h
+        - evenements
+
+template:
+  # appareils inconnus du Wi-Fi ; attributs : connus (adresses MAC), inconnus (détail)
+  - triggers:
+      - trigger: state
+        entity_id: sensor.wifi_liste
+        attribute: appareils
+      - trigger: event
+        event_type: sentinelle_appareil   # data : action (valider, suspect), mac (ou « tous »)
+      - trigger: homeassistant
+        event: start
+    sensor:
+      - name: "Sentinelle : appareils inconnus"
+        unique_id: sentinelle_appareils_inconnus
+        icon: mdi:devices
+        state: >-
+          {{ (this.attributes.inconnus | default([]) | count) if this.attributes is defined else 0 }}
+        attributes:
+          connus: >-
+            {% set avant = this.attributes.connus | default([]) if this.attributes is defined else [] %}
+            {% set liste = state_attr('sensor.wifi_liste', 'appareils') or [] %}
+            {% set ici = liste | map(attribute='mac') | map('lower') | list %}
+            {% set ev = trigger.event.data if trigger.platform == 'event' else {} %}
+            {% if not avant and ici %}{{ ici }}
+            {% elif ev.get('action') == 'valider' %}
+              {% set inc = (this.attributes.inconnus | default([])) | map(attribute='mac') | list %}
+              {{ (avant + (inc if ev.mac == 'tous' else [ev.mac | lower])) | unique | list }}
+            {% else %}{{ avant }}{% endif %}
+          inconnus: >-
+            {% set avant = this.attributes.connus | default([]) if this.attributes is defined else [] %}
+            {% set inc = this.attributes.inconnus | default([]) if this.attributes is defined else [] %}
+            {% set liste = state_attr('sensor.wifi_liste', 'appareils') or [] %}
+            {% set ev = trigger.event.data if trigger.platform == 'event' else {} %}
+            {% if not avant %}{{ [] }}
+            {% else %}
+              {% set ns = namespace(l=[]) %}
+              {% for a in inc %}
+                {% if ev.get('action') == 'valider' and ev.mac in ['tous', a.mac] %}
+                {% elif ev.get('action') == 'suspect' and ev.mac == a.mac %}{% set ns.l = ns.l + [dict(a, suspect=true)] %}
+                {% else %}{% set ns.l = ns.l + [a] %}{% endif %}
+              {% endfor %}
+              {% set deja = inc | map(attribute='mac') | list %}
+              {% for d in liste %}
+                {% set m = d.mac | lower %}
+                {% if m not in avant and m not in deja %}
+                  {% set ns.l = ns.l + [{'mac': m, 'nom': d.nom, 'ip': d.ip, 'lien': d.lien,
+                                         'vu': now().isoformat(timespec='seconds'), 'suspect': false}] %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.l }}
+            {% endif %}
+
+  # santé (ligne « Sentinelle » de la carte Services) : problème si le relevé s'est arrêté
+  - binary_sensor:
+      - name: "Sentinelle (veille)"
+        unique_id: sentinelle_probleme
+        device_class: problem
+        icon: mdi:shield-search
+        state: >-
+          {% set maj = state_attr('sensor.sentinelle', 'maj') | as_datetime(none) %}
+          {{ maj is none or (now() - maj).total_seconds() > 300 }}
+        attributes:
+          detail: >-
+            {% set maj = state_attr('sensor.sentinelle', 'maj') | as_datetime(none) %}
+            {% if maj is none %}aucune donnée (homelab-sentinelle.timer tourne-t-il ?)
+            {% elif (now() - maj).total_seconds() > 300 %}relevé arrêté depuis {{ maj | as_local | as_timestamp | timestamp_custom('%d/%m %H:%M') }}
+            {% else %}en veille · {{ state_attr('sensor.sentinelle', 'evenements_24h') }} événement(s) en 24 h,
+            {{ states('sensor.sentinelle_appareils_inconnus') }} appareil(s) inconnu(s){% endif %}
+
+script:
+  sentinelle_tout_valider:
+    alias: "Sentinelle : tous les appareils inconnus sont connus"
+    icon: mdi:check-all
+    sequence:
+      - event: sentinelle_appareil
+        event_data:
+          action: valider
+          mac: tous
+
+automation:
+  - id: sentinelle_notifier_evenements
+    alias: "Sentinelle : notifier les alertes de sécurité"
+    description: "Notification pour les nouveaux événements « alerte » ou « attention » du serveur."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.sentinelle
+        attribute: dernier_id
+    variables:
+      avant: "{{ trigger.from_state.attributes.dernier_id | int(0) if trigger.from_state else 0 }}"
+      appareils: "{{ state_attr('sensor.wifi_liste', 'appareils') or [] }}"
+      nouveaux: >-
+        {{ (state_attr('sensor.sentinelle', 'evenements') or [])
+           | selectattr('id', 'gt', avant) | selectattr('gravite', 'in', ['alerte', 'attention']) | list }}
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.from_state is not none and avant > 0 and nouveaux | count > 0 }}"
+    actions:
+      - action: notify.mobile_app_skywalker
+        data:
+          title: >-
+            {{ '🚨' if nouveaux | selectattr('gravite', 'eq', 'alerte') | list else '⚠️' }}
+            Sentinelle : {{ nouveaux[0].type }}{% if nouveaux | count > 1 %} (+{{ nouveaux | count - 1 }}){% endif %}
+          message: >-
+            {% set ns = namespace(l=[]) %}
+            {% for e in nouveaux[:4] %}
+              {% set a = appareils | selectattr('ip', 'eq', e.source) | first %}
+              {% set ns.l = ns.l + [(a.nom if a else e.source) ~ ' : ' ~ e.detail] %}
+            {% endfor %}
+            {{ ns.l | join('\n') }}
+          data:
+            group: sentinelle
+            url: /bureau/securite
+            push:
+              interruption-level: "{{ 'time-sensitive' if nouveaux | selectattr('gravite', 'eq', 'alerte') | list else 'active' }}"
+
+  - id: sentinelle_nouvel_appareil
+    alias: "Sentinelle : nouvel appareil sur le Wi-Fi"
+    description: "Notification avec « C'est OK » / « Je ne connais pas » pour chaque appareil inconnu qui se connecte."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.sentinelle_appareils_inconnus
+        attribute: inconnus
+    variables:
+      avant: "{{ (trigger.from_state.attributes.inconnus | default([])) | map(attribute='mac') | list if trigger.from_state else [] }}"
+      nouveaux: >-
+        {{ (trigger.to_state.attributes.inconnus | default([])) | rejectattr('mac', 'in', avant) | list }}
+    conditions:
+      - condition: template
+        value_template: "{{ nouveaux | count > 0 }}"
+    actions:
+      - repeat:
+          for_each: "{{ nouveaux }}"
+          sequence:
+            - action: notify.mobile_app_skywalker
+              data:
+                title: "📶 Nouvel appareil sur le Wi-Fi : {{ repeat.item.nom or 'sans nom' }}"
+                message: >-
+                  {{ repeat.item.ip }} · {{ repeat.item.lien }} · MAC {{ repeat.item.mac }}.
+                  Tu le connais ?
+                data:
+                  group: sentinelle
+                  url: /bureau/securite
+                  tag: "sentinelle-{{ repeat.item.mac }}"
+                  actions:
+                    - action: "SENTINELLE_VALIDER_{{ repeat.item.mac }}"
+                      title: "✅ C'est OK"
+                    - action: "SENTINELLE_SUSPECT_{{ repeat.item.mac }}"
+                      title: "🚫 Je ne connais pas"
+                      destructive: true
+
+  - id: sentinelle_reponse_notification
+    alias: "Sentinelle : réponse à « nouvel appareil »"
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: mobile_app_notification_action
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.event.data.action is string and trigger.event.data.action.startswith('SENTINELLE_') }}"
+    actions:
+      - variables:
+          action: "{{ trigger.event.data.action.split('_')[1] | lower }}"
+          mac: "{{ trigger.event.data.action.split('_', 2)[2] }}"
+      - event: sentinelle_appareil
+        event_data:
+          action: "{{ action }}"
+          mac: "{{ mac }}"
+      - if: "{{ action == 'suspect' }}"
+        then:
+          - action: notify.mobile_app_skywalker
+            data:
+              title: "🚫 Appareil marqué suspect"
+              message: >-
+                {{ mac }} reste dans la liste Bureau → Sécurité. Si personne à la maison ne le reconnaît :
+                change le mot de passe du Wi-Fi dans la Bbox (tous les appareils devront le ressaisir).
+              data:
+                group: sentinelle
+                url: /bureau/securite

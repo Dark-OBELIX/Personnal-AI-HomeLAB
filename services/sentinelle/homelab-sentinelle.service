@@ -1,0 +1,7 @@
+[Unit]
+Description=Sentinelle : veille de sécurité du serveur pour Home Assistant (homeassistant/sentinelle.json)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/stacks/homelab/services/sentinelle/sentinelle.py

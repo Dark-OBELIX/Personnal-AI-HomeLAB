@@ -3,7 +3,7 @@
     🏠 Maison  (/dashboard-maison, tous)         : Maison, Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
-    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services
+    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services, Sécurité
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
       tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
@@ -81,6 +81,53 @@ VUE_SERVICES = {"title": "Services", "path": "services", "type": "sections", "ma
         {"type": "markdown", "content": TABLE_SERVICES, "grid_options": {"columns": "full"}},
     ]},
 ]}
+# Bureau → Sécurité : Sentinelle (services/sentinelle, packages/sentinelle.yaml)
+TABLE_SECURITE_APPAREILS = """\
+{% set l = state_attr('sensor.sentinelle_appareils_inconnus', 'inconnus') or [] %}
+{% set c = state_attr('sensor.sentinelle_appareils_inconnus', 'connus') or [] %}
+{% if not l %}
+✅ Aucun appareil inconnu sur le Wi-Fi ({{ c | count }} appareils connus).
+{% else %}
+| | Appareil | Adresse | Liaison | Vu le |
+|:-:|---|---|---|---|
+{% for a in l %}| {{ '🚫' if a.suspect else '❔' }} | {{ a.nom or 'sans nom' }} | {{ a.ip }}<br><small>{{ a.mac }}</small> | {{ a.lien }} | {{ as_timestamp(a.vu) | timestamp_custom('%d/%m %H:%M') }} |
+{% endfor %}
+
+❔ à confirmer · 🚫 marqué « je ne connais pas » ({{ c | count }} appareils connus)
+{% endif %}"""
+TABLE_SECURITE_EVENEMENTS = """\
+{% set l = state_attr('sensor.sentinelle', 'evenements') or [] %}
+{% set app = state_attr('sensor.wifi_liste', 'appareils') or [] %}
+{% if not l %}
+✅ Rien à signaler.
+{% else %}
+| | Quand | Quoi | Qui | Détail |
+|:-:|---|---|---|---|
+{% for e in l[:25] %}{% set a = app | selectattr('ip', 'eq', e.source) | first %}| {{ {'alerte': '🚨', 'attention': '⚠️'}.get(e.gravite, 'ℹ️') }} | {{ as_timestamp(e.date) | timestamp_custom('%d/%m %H:%M') }} | {{ e.type }} | {{ a.nom if a else e.source }} | {{ e.detail }} |
+{% endfor %}
+{% endif %}"""
+VUE_SECURITE = {"title": "Sécurité", "path": "securite", "type": "sections", "max_columns": 2, "sections": [
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Sentinelle", "icon": "mdi:shield-search"},
+        {"type": "tile", "entity": "sensor.sentinelle", "name": "Alertes (24 h)"},
+        {"type": "tile", "entity": "sensor.sentinelle_appareils_inconnus", "name": "Appareils inconnus"},
+        {"type": "heading", "heading": "Appareils inconnus du Wi-Fi", "heading_style": "subtitle"},
+        {"type": "markdown", "content": TABLE_SECURITE_APPAREILS, "grid_options": {"columns": "full"}},
+        {"type": "button", "entity": "script.sentinelle_tout_valider", "name": "Tous sont à nous",
+         "icon": "mdi:check-all", "show_state": False,
+         "tap_action": {"action": "perform-action", "perform_action": "script.sentinelle_tout_valider",
+                        "confirmation": {"text": "Ajouter tous les appareils inconnus aux appareils connus ?"}},
+         "visibility": [{"condition": "numeric_state", "entity": "sensor.sentinelle_appareils_inconnus", "above": 0}],
+         "grid_options": {"columns": "full"}},
+    ]},
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Événements du serveur", "icon": "mdi:server-security"},
+        {"type": "markdown", "content": TABLE_SECURITE_EVENEMENTS, "grid_options": {"columns": "full"}},
+        {"type": "markdown", "content": "🚨 alerte · ⚠️ à surveiller · ℹ️ information — ports pièges, Internet "
+                                        "bloqué par le pare-feu, SSH et connexions HA refusés.",
+         "grid_options": {"columns": "full"}},
+    ]},
+]}
 # Perso → Tickets resto (packages/tickets_resto.yaml) : solde, dépense carte, historique, recharge
 TABLE_TICKETS = """\
 {% set h = state_attr('sensor.tickets_resto_operations', 'historique') or [] %}
@@ -133,7 +180,7 @@ GROUPES = [
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
-     [("imprimante", "imprimante"), ("wifi-info", "wifi"), VUE_SERVICES]),
+     [("imprimante", "imprimante"), ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}

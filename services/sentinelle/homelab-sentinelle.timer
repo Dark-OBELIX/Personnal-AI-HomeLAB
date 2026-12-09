@@ -1,0 +1,10 @@
+[Unit]
+Description=Sentinelle : veille de sécurité, chaque minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
