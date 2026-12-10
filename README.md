@@ -919,17 +919,29 @@ prévient sur l'iPhone. Ajoutée le 9/12/2026.
   un appareil qui balaie le réseau est soit un outil lancé exprès, soit un appareil piraté.
 - **Internet → serveur** : paquets déjà bloqués, notés (6 par minute au plus, `sentinelle-internet:`), en info.
 - **SSH refusé** (journal de sshd) : à surveiller, alerte si l'adresse est inconnue ou à partir de 5 essais.
-  Vador-2 (192.168.1.36, 100.101.248.15) reste en info : c'est en général la clé SSH verrouillée.
+  Vador-2 (MAC 44:a3:bb:54:14:6a, 100.101.248.15) reste en info : c'est en général la clé SSH verrouillée.
 - **Connexion HA refusée** (journal de HA) : à surveiller, alerte à partir de 3. Par Tailscale, l'adresse
-  d'origine apparaît comme 127.0.0.1.
-- **Nouvel appareil sur le Wi-Fi** (HA, d'après Info Wi-Fi) : notification avec **« C'est OK »** (ajouté aux
-  appareils connus) ou **« Je ne connais pas »** (marqué 🚫). Au premier lancement, les appareils présents
-  sont tous considérés comme connus. Bouton « Tous sont à nous » sur la page.
+  d'origine apparaît comme 127.0.0.1 ou ::1.
+- **Registre des appareils, par adresse MAC** (HA, d'après Info Wi-Fi) : un appareil est reconnu par sa MAC,
+  même si son IP change. Pour chacun : nom (Bbox), IP du moment, **🔒 IP fixe** (réservation DHCP activée
+  dans la Bbox, lue par `wifi-info` : `ip_fixe`) ou **🔓 IP dynamique**, en ligne ou vu pour la dernière fois,
+  statut **✅ connu / ❔ à confirmer / 🚫 suspect**. Carte [`sentinelle-card.js`](homeassistant/www/sentinelle-card.js)
+  avec des boutons par appareil (Connu, Suspect, 🗑️ oublier), filtre « À confirmer ».
+- **Nouvel appareil sur le Wi-Fi** : notification avec **« C'est OK »** ou **« Je ne connais pas »**. Au tout
+  premier lancement, les appareils présents sont acceptés (`input_boolean.sentinelle_registre_initialise`
+  l'empêche ensuite : si le registre se perdait, tout reviendrait « à confirmer », sans rien accepter).
+- Les événements du serveur portent la **MAC** de la source (table des voisins du serveur, `ip neigh`) ou son
+  nom Tailscale : la page affiche le nom de l'appareil d'après le registre, avec son statut. Le bruit normal
+  (DHCP, mDNS, SSDP) est ignoré ; les appareils de la maison qui joignent le serveur par l'IPv6 publique
+  (même /64) apparaissent en « IPv6 de la maison », pas comme Internet.
+- Macros Jinja partagées : [`custom_templates/sentinelle.jinja`](homeassistant/custom_templates/sentinelle.jinja)
+  (`registre`, `nom_source`).
 
 Fichiers : [`services/sentinelle/sentinelle.py`](services/sentinelle/sentinelle.py) (hôte, chaque minute,
 écrit `homeassistant/sentinelle.json` ; journal des 200 derniers événements dans `data/sentinelle/etat.json`),
 [`packages/sentinelle.yaml`](homeassistant/packages/sentinelle.yaml) (`sensor.sentinelle` = alertes des
-dernières 24 h, `sensor.sentinelle_appareils_inconnus`, notifications), onglet **Bureau → Sécurité**, ligne
+dernières 24 h, `sensor.sentinelle_appareils_inconnus` = appareils pas encore « connu », attribut `registre` ;
+`script.sentinelle_appareil` (mac, action : valider, suspect, oublier), notifications), onglet **Bureau → Sécurité**, ligne
 « Sentinelle (veille) » de la carte Services.
 
 ```bash

@@ -7,7 +7,8 @@
   avant : registre précédent (liste, peut être vide) ; ev : données de l'événement « sentinelle_appareil »
   ({action: valider | suspect | oublier, mac: adresse ou « tous »}) ou {}.
   Les appareils vus par la Bbox (sensor.wifi_liste) mettent à jour nom, IP, IP fixe et « vu ».
-  Registre vide (premier lancement) : les appareils présents sont tous « connu ».
+  Registre vide au premier lancement (input_boolean.sentinelle_registre_initialise éteint) : les
+  appareils présents sont tous « connu ».
 -#}
 {% macro registre(avant, ev) -%}
 {%- set ns = namespace(ici=[], r=[], macs=[]) -%}
@@ -15,6 +16,9 @@
   {%- set ns.ici = ns.ici + [dict(d, mac=d.mac | lower)] -%}
 {%- endfor -%}
 {%- set maintenant = now().isoformat(timespec='seconds') -%}
+{#- premier lancement seulement (interrupteur gardé par HA) : si le registre se perdait, les appareils
+    reviendraient « inconnu » au lieu d'être acceptés en bloc -#}
+{%- set amorce = not avant and not is_state('input_boolean.sentinelle_registre_initialise', 'on') -%}
 {%- set action = ev.get('action', '') if ev else '' -%}
 {%- set cible = (ev.get('mac', '') | lower) if ev else '' -%}
 {%- for a in avant -%}
@@ -35,7 +39,7 @@
 {%- for d in ns.ici if d.mac not in ns.macs -%}
   {%- set ns.r = ns.r + [{'mac': d.mac, 'nom': d.nom, 'ip': d.ip, 'ip_fixe': d.ip_fixe | default(false),
                           'lien': d.lien, 'en_ligne': true, 'premier': maintenant, 'vu': maintenant,
-                          'statut': 'connu' if not avant else 'inconnu'}] -%}
+                          'statut': 'connu' if amorce else 'inconnu'}] -%}
 {%- endfor -%}
 {{- ns.r | sort(attribute='nom') | to_json -}}
 {%- endmacro %}
@@ -58,7 +62,7 @@
 {#- Nom affiché d'une source d'événement (IP, MAC, nom Tailscale) d'après le registre. -#}
 {% macro nom_source(e, reg) -%}
 {%- set a = (reg | selectattr('mac', 'eq', (e.mac | default('')) | lower) | first) if e.mac is defined else none -%}
-{%- if not a and e.hote is defined -%}{%- set a = reg | selectattr('nom', 'search', '^' ~ e.hote ~ '$', ignorecase=True) | first -%}{%- endif -%}
+{%- if not a and e.hote is defined -%}{%- set a = reg | selectattr('nom', 'search', '(?i)^' ~ e.hote ~ '$') | first -%}{%- endif -%}
 {%- if not a -%}{%- set a = reg | selectattr('ip', 'eq', e.source) | first -%}{%- endif -%}
 {%- if a -%}{{ a.nom }} {{ {'connu': '✅', 'suspect': '🚫'}.get(a.statut, '❔') }}{%- if e.hote is defined %} (Tailscale){% endif -%}
 {%- else -%}{{ e.nom | default(e.source) }}{%- endif -%}

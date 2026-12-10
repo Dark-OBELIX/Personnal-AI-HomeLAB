@@ -144,7 +144,7 @@ def home_assistant(depuis: float, jusqua: float) -> list[dict]:
             essais[m.group(2) or m.group(1)] += 1
     ev = []
     for ip, n in essais.items():
-        note = " (par Tailscale : l'adresse d'origine n'est pas connue)" if ip.startswith("127.") else ""
+        note = " (par Tailscale : l'adresse d'origine n'est pas connue)" if ip.startswith("127.") or ip == "::1" else ""
         ev.append({"type": "Connexion HA refusée", "gravite": "alerte" if n >= 3 else "attention",
                    "source": ip, "detail": f"{n} identifiant(s) ou jeton(s) refusé(s){note}"})
     return ev

@@ -11,6 +11,11 @@
 # Les données viennent de sensor.wifi_liste (service Info Wi-Fi, Bbox). Les événements du serveur
 # portent la MAC de la source (résolue sur le serveur) ou le nom Tailscale : nommés d'après le registre.
 
+input_boolean:
+  sentinelle_registre_initialise:
+    name: "Sentinelle : registre initialisé"
+    icon: mdi:database-check
+
 command_line:
   - sensor:
       name: "Sentinelle"
@@ -102,6 +107,25 @@ script:
           mac: tous
 
 automation:
+  - id: sentinelle_registre_initialise
+    alias: "Sentinelle : registre initialisé"
+    description: "Après le premier remplissage du registre, les nouveaux appareils sont « inconnu »."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.sentinelle_appareils_inconnus
+        attribute: registre
+    conditions:
+      - condition: template
+        value_template: "{{ (state_attr('sensor.sentinelle_appareils_inconnus', 'registre') or []) | count > 0 }}"
+      - condition: state
+        entity_id: input_boolean.sentinelle_registre_initialise
+        state: "off"
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.sentinelle_registre_initialise
+
   - id: sentinelle_notifier_evenements
     alias: "Sentinelle : notifier les alertes de sécurité"
     description: "Notification pour les nouveaux événements « alerte » ou « attention » du serveur."
