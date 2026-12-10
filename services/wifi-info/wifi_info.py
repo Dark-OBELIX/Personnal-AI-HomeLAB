@@ -8,6 +8,7 @@ Entités créées (appareil « Info Wi-Fi ») :
   sensor.wifi_liste                même nombre, avec la liste détaillée en attribut « appareils »
   binary_sensor.wifi_bbox          la Bbox répond-elle ?
 
+Chaque appareil indique aussi s'il a une IP fixe (réservation DHCP de la box, « ip_fixe »).
 Lecture seule : le service ne modifie jamais un réglage de la box.
 """
 
@@ -81,6 +82,7 @@ class Device:
     debit: int | None    # débit de la liaison Wi-Fi en Mb/s
     invite: bool         # connecté au réseau Wi-Fi invité
     depuis: str          # première connexion vue par la box (AAAA-MM-JJ)
+    ip_fixe: bool = False   # adresse réservée dans la Bbox (bail DHCP statique activé)
 
 
 class BboxClient:
@@ -114,6 +116,18 @@ class BboxClient:
             return r.json()[0]["hosts"]["list"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise BboxError(f"réponse /hosts inattendue : {exc}") from exc
+
+
+    def reservations(self) -> set[str]:
+        """Adresses MAC (minuscules) qui ont une IP fixe : réservations DHCP activées de la box."""
+        r = self._http.get("/dhcp/clients")
+        if r.status_code >= 400:
+            raise BboxError(f"/dhcp/clients : HTTP {r.status_code}")
+        try:
+            clients = r.json()[0]["dhcp"]["clients"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise BboxError(f"réponse /dhcp/clients inattendue : {exc}") from exc
+        return {str(c.get("macaddress") or "").lower() for c in clients if str(c.get("enable")) == "1"}
 
 
 def _to_int(value) -> int | None:
@@ -284,6 +298,12 @@ def run() -> None:
                     bbox.login()
                     logged_in = True
                 devices = connected_devices(bbox.hosts())
+                try:   # IP fixe ou pas : une erreur ici ne bloque pas la liste
+                    fixes = bbox.reservations()
+                    for d in devices:
+                        d.ip_fixe = d.mac.lower() in fixes
+                except (BboxError, httpx.HTTPError) as exc:
+                    log.warning("Réservations DHCP illisibles : %s", exc)
                 publisher.publish_devices(devices)
                 publisher.publish_bbox(True, f"{len(devices)} appareils")
                 log.info("%d appareils connectés (%d en Wi-Fi)", len(devices), sum(d.wifi for d in devices))

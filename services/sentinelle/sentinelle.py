@@ -14,13 +14,15 @@ Ce qui est surveillé :
     si l'adresse n'est pas celle d'un PC connu ou s'il y en a beaucoup
   - Home Assistant : identifiants refusés (journal du conteneur) → attention, alerte à partir de 3
 
-Le nom des appareils (d'après la Bbox) est ajouté par HA à l'affichage. Les nouveaux appareils sur
+Chaque événement porte l'adresse MAC de la source (table des voisins du serveur) ou son nom Tailscale :
+HA retrouve l'appareil dans son registre (par MAC, même si l'IP a changé) à l'affichage. Les nouveaux appareils sur
 le Wi-Fi sont suivis directement par HA (packages/sentinelle.yaml), à partir du service Info Wi-Fi.
 
 Données : /opt/stacks/homelab/data/sentinelle/etat.json (dernier passage, journal des 200 derniers
 événements, numéro du dernier événement).
 """
 
+import ipaddress
 import json
 import re
 import subprocess
@@ -34,7 +36,9 @@ SORTIE = STACK / "homeassistant" / "sentinelle.json"
 ETAT = STACK / "data" / "sentinelle" / "etat.json"
 GARDES = 200             # événements gardés dans le journal
 AFFICHES = 40            # événements envoyés à HA
-PC_CONNUS = {"192.168.1.36", "100.101.248.15"}   # Vador-2 (LAN, Tailscale) : SSH refusé = clé verrouillée
+# Vador-2 (MAC Wi-Fi, adresse Tailscale) : un SSH refusé, c'est en général sa clé SSH verrouillée
+PC_CONNUS = {"44:a3:bb:54:14:6a", "100.101.248.15"}
+BRUIT = {67, 68, 546, 547, 5353, 5355, 1900}   # DHCP, mDNS, LLMNR, SSDP : pas des attaques
 PORTS = {21: "FTP", 23: "Telnet", 25: "SMTP", 110: "POP3", 135: "RPC Windows", 139: "NetBIOS",
          445: "SMB (partage Windows)", 1433: "SQL Server", 3306: "MySQL", 3389: "Bureau à distance",
          5900: "VNC", 6379: "Redis", 8080: "HTTP alternatif", 8888: "HTTP alternatif",
@@ -72,19 +76,31 @@ def pare_feu(depuis: float, jusqua: float) -> list[dict]:
     """Paquets notés par le pare-feu, regroupés par adresse source."""
     texte = run("journalctl", "-k", "-o", "short-unix", "--no-pager", "-g", "sentinelle-",
                 "--since", f"@{depuis:.0f}", "--until", f"@{jusqua:.0f}")
-    pieges, internet = defaultdict(set), defaultdict(set)
+    pieges, internet, maison6 = defaultdict(set), defaultdict(set), defaultdict(set)
+    prefixes = prefixes_ipv6()
     for ligne in texte.splitlines():
         src = re.search(r"\bSRC=(\S+)", ligne)
         port = re.search(r"\bDPT=(\d+)", ligne)
         if not src:
             continue
-        cible = pieges if "sentinelle-piege" in ligne else internet
+        if "sentinelle-internet" in ligne and (src.group(1) == "0.0.0.0" or (port and int(port.group(1)) in BRUIT)):
+            continue   # bruit normal du réseau : demandes DHCP, annonces mDNS
+        if "sentinelle-piege" in ligne:
+            cible = pieges
+        elif any(ipaddress.ip_address(src.group(1)) in p for p in prefixes if ":" in src.group(1)):
+            cible = maison6   # appareil de la maison qui parle au serveur par son adresse IPv6 publique
+        else:
+            cible = internet
         cible[src.group(1)].add(int(port.group(1)) if port else 0)
     ev = []
     for ip, ports in pieges.items():
         noms = ", ".join(f"{p} ({PORTS[p]})" if p in PORTS else str(p) for p in sorted(ports))
         ev.append({"type": "Balayage de ports", "gravite": "alerte", "source": ip,
                    "detail": f"a essayé {len(ports)} port(s) fermé(s) du serveur : {noms}"})
+    for ip, ports in maison6.items():
+        ev.append({"type": "IPv6 de la maison", "gravite": "info", "source": ip,
+                   "detail": "appareil de la maison, bloqué par le pare-feu en IPv6 public "
+                             f"(port(s) {', '.join(str(p) for p in sorted(ports))})"})
     for ip, ports in internet.items():
         ev.append({"type": "Internet → serveur", "gravite": "info", "source": ip,
                    "detail": f"bloqué par le pare-feu (port(s) {', '.join(str(p) for p in sorted(ports))})"})
@@ -105,7 +121,7 @@ def ssh(depuis: float, jusqua: float) -> list[dict]:
             comptes[m.group(2)].add(m.group(1))
     ev = []
     for ip, n in essais.items():
-        connu = ip in PC_CONNUS
+        connu = ip in PC_CONNUS or macs_voisins().get(ip) in PC_CONNUS
         gravite = "info" if connu and n < 5 else ("attention" if n < 5 and ip.startswith(("192.168.", "100.")) else "alerte")
         detail = f"{n} connexion(s) refusée(s), compte(s) {', '.join(sorted(comptes[ip]))}"
         if connu:
@@ -134,6 +150,26 @@ def home_assistant(depuis: float, jusqua: float) -> list[dict]:
     return ev
 
 
+def prefixes_ipv6() -> list:
+    """Réseaux IPv6 publics (/64) du serveur : ceux de la maison, donnés par la Bbox."""
+    res = []
+    for ligne in run("ip", "-6", "-o", "addr", "show", "scope", "global").splitlines():
+        m = re.search(r"inet6 ([0-9a-f:]+)/(\d+)", ligne)
+        if m and not m.group(1).startswith(("fd", "fc")):
+            res.append(ipaddress.ip_network(f"{m.group(1)}/64", strict=False))
+    return res
+
+
+def macs_voisins() -> dict[str, str]:
+    """Adresse IP (v4 ou v6) → adresse MAC, d'après la table des voisins du serveur (ARP, NDP)."""
+    res = {}
+    for ligne in run("ip", "neigh", "show").splitlines():
+        m = re.match(r"(\S+) dev \S+ lladdr ([0-9a-f:]{17})", ligne)
+        if m:
+            res[m.group(1)] = m.group(2)
+    return res
+
+
 def noms_tailscale() -> dict[str, str]:
     """Adresse Tailscale → nom de l'appareil (les appareils de la Bbox sont nommés par HA)."""
     try:
@@ -158,10 +194,15 @@ def main() -> None:
     jusqua = maintenant - 2   # laisse aux journaux le temps d'écrire les dernières lignes
 
     nouveaux = pare_feu(depuis, jusqua) + ssh(depuis, jusqua) + home_assistant(depuis, jusqua)
+    # identité de la source : adresse MAC (réseau local, même si l'IP change) ou nom Tailscale
     ts = noms_tailscale() if any(e["source"].startswith("100.") for e in nouveaux) else {}
+    voisins = macs_voisins() if nouveaux else {}
     for e in nouveaux:
         if e["source"] in ts:
             e["nom"] = ts[e["source"]]
+            e["hote"] = ts[e["source"]].split(" ")[0]
+        elif e["source"] in voisins:
+            e["mac"] = voisins[e["source"]]
     journal = etat.get("journal", [])
     dernier_id = etat.get("dernier_id", 0)
     for e in nouveaux:

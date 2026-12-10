@@ -82,28 +82,16 @@ VUE_SERVICES = {"title": "Services", "path": "services", "type": "sections", "ma
     ]},
 ]}
 # Bureau → Sécurité : Sentinelle (services/sentinelle, packages/sentinelle.yaml)
-TABLE_SECURITE_APPAREILS = """\
-{% set l = state_attr('sensor.sentinelle_appareils_inconnus', 'inconnus') or [] %}
-{% set c = state_attr('sensor.sentinelle_appareils_inconnus', 'connus') or [] %}
-{% if not l %}
-✅ Aucun appareil inconnu sur le Wi-Fi ({{ c | count }} appareils connus).
-{% else %}
-| | Appareil | Adresse | Liaison | Vu le |
-|:-:|---|---|---|---|
-{% for a in l %}| {{ '🚫' if a.suspect else '❔' }} | {{ a.nom or 'sans nom' }} | {{ a.ip }}<br><small>{{ a.mac }}</small> | {{ a.lien }} | {{ as_timestamp(a.vu) | timestamp_custom('%d/%m %H:%M') }} |
-{% endfor %}
-
-❔ à confirmer · 🚫 marqué « je ne connais pas » ({{ c | count }} appareils connus)
-{% endif %}"""
 TABLE_SECURITE_EVENEMENTS = """\
+{% from 'sentinelle.jinja' import nom_source %}
 {% set l = state_attr('sensor.sentinelle', 'evenements') or [] %}
-{% set app = state_attr('sensor.wifi_liste', 'appareils') or [] %}
+{% set reg = state_attr('sensor.sentinelle_appareils_inconnus', 'registre') or [] %}
 {% if not l %}
 ✅ Rien à signaler.
 {% else %}
 | | Quand | Quoi | Qui | Détail |
 |:-:|---|---|---|---|
-{% for e in l[:25] %}{% set a = app | selectattr('ip', 'eq', e.source) | first %}| {{ {'alerte': '🚨', 'attention': '⚠️'}.get(e.gravite, 'ℹ️') }} | {{ as_timestamp(e.date) | timestamp_custom('%d/%m %H:%M') }} | {{ e.type }} | {{ a.nom if a else e.nom | default(e.source) }} | {{ e.detail }} |
+{% for e in l[:25] %}| {{ {'alerte': '🚨', 'attention': '⚠️'}.get(e.gravite, 'ℹ️') }} | {{ as_timestamp(e.date) | timestamp_custom('%d/%m %H:%M') }} | {{ e.type }} | {{ nom_source(e, reg) }} | {{ e.detail }} |
 {% endfor %}
 {% endif %}"""
 VUE_SECURITE = {"title": "Sécurité", "path": "securite", "type": "sections", "max_columns": 2, "sections": [
@@ -111,12 +99,11 @@ VUE_SECURITE = {"title": "Sécurité", "path": "securite", "type": "sections", "
         {"type": "heading", "heading": "Sentinelle", "icon": "mdi:shield-search"},
         {"type": "tile", "entity": "sensor.sentinelle", "name": "Alertes (24 h)"},
         {"type": "tile", "entity": "sensor.sentinelle_appareils_inconnus", "name": "Appareils inconnus"},
-        {"type": "heading", "heading": "Appareils inconnus du Wi-Fi", "heading_style": "subtitle"},
-        {"type": "markdown", "content": TABLE_SECURITE_APPAREILS, "grid_options": {"columns": "full"}},
-        {"type": "button", "entity": "script.sentinelle_tout_valider", "name": "Tous sont à nous",
+        {"type": "custom:sentinelle-card", "grid_options": {"columns": "full"}},
+        {"type": "button", "entity": "script.sentinelle_tout_valider", "name": "Tous les appareils à confirmer sont à nous",
          "icon": "mdi:check-all", "show_state": False,
          "tap_action": {"action": "perform-action", "perform_action": "script.sentinelle_tout_valider",
-                        "confirmation": {"text": "Ajouter tous les appareils inconnus aux appareils connus ?"}},
+                        "confirmation": {"text": "Marquer comme connus tous les appareils « à confirmer » ?"}},
          "visibility": [{"condition": "numeric_state", "entity": "sensor.sentinelle_appareils_inconnus", "above": 0}],
          "grid_options": {"columns": "full"}},
     ]},
@@ -166,7 +153,7 @@ MAISON = "dashboard_maison"
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
-AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
+AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)

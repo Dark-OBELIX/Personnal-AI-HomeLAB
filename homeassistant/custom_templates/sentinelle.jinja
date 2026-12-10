@@ -1,0 +1,65 @@
+{#- Sentinelle 🛡️ : registre des appareils du réseau, par adresse MAC (packages/sentinelle.yaml).
+
+  registre(avant, ev) → JSON : liste d'appareils
+    {mac, nom, ip, ip_fixe, lien, en_ligne, premier, vu, statut}
+  statut : « connu », « inconnu » (à confirmer) ou « suspect » (« je ne connais pas »).
+
+  avant : registre précédent (liste, peut être vide) ; ev : données de l'événement « sentinelle_appareil »
+  ({action: valider | suspect | oublier, mac: adresse ou « tous »}) ou {}.
+  Les appareils vus par la Bbox (sensor.wifi_liste) mettent à jour nom, IP, IP fixe et « vu ».
+  Registre vide (premier lancement) : les appareils présents sont tous « connu ».
+-#}
+{% macro registre(avant, ev) -%}
+{%- set ns = namespace(ici=[], r=[], macs=[]) -%}
+{%- for d in state_attr('sensor.wifi_liste', 'appareils') or [] if d.mac -%}
+  {%- set ns.ici = ns.ici + [dict(d, mac=d.mac | lower)] -%}
+{%- endfor -%}
+{%- set maintenant = now().isoformat(timespec='seconds') -%}
+{%- set action = ev.get('action', '') if ev else '' -%}
+{%- set cible = (ev.get('mac', '') | lower) if ev else '' -%}
+{%- for a in avant -%}
+  {%- if not (action == 'oublier' and cible == a.mac) -%}
+    {%- set statut = a.statut -%}
+    {%- if action == 'valider' and (cible == a.mac or (cible == 'tous' and a.statut == 'inconnu')) -%}{%- set statut = 'connu' -%}
+    {%- elif action == 'suspect' and cible == a.mac -%}{%- set statut = 'suspect' -%}{%- endif -%}
+    {%- set d = ns.ici | selectattr('mac', 'eq', a.mac) | first -%}
+    {%- if d -%}
+      {%- set ns.r = ns.r + [dict(a, nom=d.nom, ip=d.ip, ip_fixe=d.ip_fixe | default(false), lien=d.lien,
+                                  en_ligne=true, vu=maintenant, statut=statut)] -%}
+    {%- else -%}
+      {%- set ns.r = ns.r + [dict(a, en_ligne=false, statut=statut)] -%}
+    {%- endif -%}
+    {%- set ns.macs = ns.macs + [a.mac] -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- for d in ns.ici if d.mac not in ns.macs -%}
+  {%- set ns.r = ns.r + [{'mac': d.mac, 'nom': d.nom, 'ip': d.ip, 'ip_fixe': d.ip_fixe | default(false),
+                          'lien': d.lien, 'en_ligne': true, 'premier': maintenant, 'vu': maintenant,
+                          'statut': 'connu' if not avant else 'inconnu'}] -%}
+{%- endfor -%}
+{{- ns.r | sort(attribute='nom') | to_json -}}
+{%- endmacro %}
+
+{#- Registre de départ à partir de l'ancien format (attributs « connus » et « inconnus »). -#}
+{% macro migration(connus, inconnus) -%}
+{%- set ns = namespace(r=[]) -%}
+{%- for m in connus or [] -%}
+  {%- set ns.r = ns.r + [{'mac': m, 'nom': m, 'ip': '', 'ip_fixe': false, 'lien': '', 'en_ligne': false,
+                          'premier': '', 'vu': '', 'statut': 'connu'}] -%}
+{%- endfor -%}
+{%- for a in inconnus or [] -%}
+  {%- set ns.r = ns.r + [{'mac': a.mac, 'nom': a.nom, 'ip': a.ip, 'ip_fixe': false, 'lien': a.lien,
+                          'en_ligne': false, 'premier': a.vu, 'vu': a.vu,
+                          'statut': 'suspect' if a.suspect else 'inconnu'}] -%}
+{%- endfor -%}
+{{- ns.r | to_json -}}
+{%- endmacro %}
+
+{#- Nom affiché d'une source d'événement (IP, MAC, nom Tailscale) d'après le registre. -#}
+{% macro nom_source(e, reg) -%}
+{%- set a = (reg | selectattr('mac', 'eq', (e.mac | default('')) | lower) | first) if e.mac is defined else none -%}
+{%- if not a and e.hote is defined -%}{%- set a = reg | selectattr('nom', 'search', '^' ~ e.hote ~ '$', ignorecase=True) | first -%}{%- endif -%}
+{%- if not a -%}{%- set a = reg | selectattr('ip', 'eq', e.source) | first -%}{%- endif -%}
+{%- if a -%}{{ a.nom }} {{ {'connu': '✅', 'suspect': '🚫'}.get(a.statut, '❔') }}{%- if e.hote is defined %} (Tailscale){% endif -%}
+{%- else -%}{{ e.nom | default(e.source) }}{%- endif -%}
+{%- endmacro %}
