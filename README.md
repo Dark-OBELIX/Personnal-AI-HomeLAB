@@ -591,8 +591,11 @@ Deux ampoules **Energizer Smart** (couleur + blanc variable, culot E27). Ce sont
 - **Salon** (`homeassistant/packages/salon.yaml`) : les deux ampoules sont dans la pièce Salon (plafonnier).
   `light.plafonnier_salon` (groupe des deux), préréglages `scene.salon_lumiere_blanche` (6 500 K, 100 %) et
   `scene.salon_lumiere_chaude` (4 000 K, 40 %). Page **Maison**, section « Salon »
-  (`make_navigation.py`, `SECTION_SALON`) : plafonnier avec luminosité et blanc, les 2 préréglages, puis
-  chaque ampoule seule (appui sur son nom : couleur RGB, effets).
+  (`make_navigation.py`, `SECTION_SALON`), en haut à gauche : 3 boutons sur une ligne (lumière chaude,
+  lumière blanche, allumer/éteindre le plafonnier), puis le choix **Les deux / Ampoule 1 / Ampoule 2**
+  (`input_select.salon_ampoule_couleur`) et, en dessous, la carte couleur du bandeau LED (`led-strip-card`)
+  pour l'ampoule choisie : couleurs rapides, couleur personnalisée, luminosité. La Vue d'ensemble (générée
+  par HA depuis la 2026.2) ne se modifie pas : la pièce Salon y montre seulement les entités et les scènes.
 - **Le compte Smart Life est gardé** (l'appli peut être supprimée de l'iPhone) : une ampoule réinitialisée
   (éteint-allumé 3 fois de suite) change de clé locale ; il faut alors la réappairer dans Smart Life et
   refaire l'ajout. **Mise à jour automatique du logiciel des ampoules coupée** dans Smart Life.
