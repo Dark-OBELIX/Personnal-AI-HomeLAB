@@ -1,0 +1,59 @@
+# Chambre : bandeau LED (firmware led_web, MQTT ; voir README « Bandeau LED de la chambre »).
+#
+# Bouton simple de la page Maison : allume le bandeau sur le dernier preset choisi, ou l'éteint.
+# Le sélecteur du firmware repasse à « Aucun » dès qu'on change la couleur à la main : le dernier preset
+# lancé est donc gardé à part (input_text.chambre_dernier_preset).
+
+input_text:
+  chambre_dernier_preset:
+    name: "Chambre : dernier preset du bandeau"
+    icon: mdi:palette-swatch
+    max: 40
+
+automation:
+  - id: chambre_memoriser_preset
+    alias: "Chambre : mémoriser le dernier preset du bandeau"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: select.chambre_bandeau_chambre_preset
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.state not in ['Aucun', 'unknown', 'unavailable'] }}"
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.chambre_dernier_preset
+        data:
+          value: "{{ trigger.to_state.state }}"
+
+script:
+  chambre_bandeau_basculer:
+    alias: "Chambre : bandeau allumé (dernier preset) / éteint"
+    icon: mdi:led-strip-variant
+    mode: single
+    sequence:
+      - if:
+          - condition: state
+            entity_id: light.chambre_bandeau_chambre
+            state: "on"
+        then:
+          - action: light.turn_off
+            target:
+              entity_id: light.chambre_bandeau_chambre
+        else:
+          - variables:
+              preset: "{{ states('input_text.chambre_dernier_preset') }}"
+          - if:
+              - condition: template
+                value_template: "{{ preset in (state_attr('select.chambre_bandeau_chambre_preset', 'options') or []) and preset != 'Aucun' }}"
+            then:
+              - action: select.select_option
+                target:
+                  entity_id: select.chambre_bandeau_chambre_preset
+                data:
+                  option: "{{ preset }}"
+            else:
+              - action: light.turn_on
+                target:
+                  entity_id: light.chambre_bandeau_chambre

@@ -1,6 +1,6 @@
 """Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
-    🏠 Maison  (/dashboard-maison, tous)         : Maison (+ section Salon), Énergie
+    🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services, Sécurité
@@ -12,7 +12,7 @@
 
 Chaque onglet reprend la vue définie dans le make_dashboard.py de son service (VIEW, et la ressource
 de sa carte : CARD_URL / CARD_VERSION). Les anciennes pages séparées sont retirées de la barre latérale.
-La page Maison (créée dans l'interface) reçoit seulement son onglet Énergie ; le reste n'est pas touché.
+La page Maison (créée dans l'interface) reçoit ses onglets d'ici : VUE_MAISON, VUE_SALON, VUE_CHAMBRE, Énergie.
 
 À lancer sur le serveur, Home Assistant ARRÊTÉ (il réécrit ses fichiers en mémoire) :
 
@@ -150,22 +150,38 @@ VUE_TICKETS = {"title": "Tickets resto", "path": "tickets-resto", "type": "secti
     ]},
 ]}
 MAISON = "dashboard_maison"
-# Maison → section « Salon » (packages/salon.yaml), en tête de page : 3 boutons sur une ligne (lumière chaude,
-# lumière blanche, allumer/éteindre), puis le choix de l'ampoule à régler (les deux, 1 ou 2) et la carte
-# couleur du bandeau LED (led-strip-card) pour cette ampoule. Ajoutée ou remplacée (repérée par son titre).
-def _bouton(nom, icone, action, entite, **plus):
+# Page Maison : onglet Maison simple (boutons), puis un onglet détaillé par pièce, puis Énergie.
+# Les vues sont entièrement définies ici : une modification faite dans l'interface est écrasée au prochain
+# lancement du script (la page avait été créée dans l'interface).
+def _bouton(nom, icone, action, entite, cible=None, **plus):
     return {"type": "button", "name": nom, "icon": icone, "entity": entite, "show_state": False,
-            "tap_action": {"action": "perform-action", "perform_action": action, "target": {"entity_id": entite}},
-            "hold_action": {"action": "more-info"}, "grid_options": {"columns": 4, "rows": 2}, **plus}
+            "tap_action": {"action": "perform-action", "perform_action": action,
+                           "target": {"entity_id": cible or entite}},
+            "hold_action": {"action": "more-info"}, "grid_options": {"columns": 3, "rows": 2}, **plus}
+_CHAUDE = ("Lumière chaude", "mdi:candle", "scene.turn_on", "scene.salon_lumiere_chaude")
+_BLANCHE = ("Lumière blanche", "mdi:white-balance-sunny", "scene.turn_on", "scene.salon_lumiere_blanche")
+_ON_OFF_SALON = ("Allumer / éteindre", "mdi:ceiling-light", "light.toggle", "light.plafonnier_salon")
+VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_columns": 2, "sections": [
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Lumières", "icon": "mdi:lightbulb-group"},
+        _bouton("Salon chaude", *_CHAUDE[1:]),
+        _bouton("Salon blanche", *_BLANCHE[1:]),
+        _bouton("Salon", *_ON_OFF_SALON[1:], show_state=True, state_color=True),
+        # allume le bandeau sur son dernier preset (packages/chambre.yaml), ou l'éteint
+        _bouton("Bandeau chambre", "mdi:led-strip-variant", "script.turn_on", "light.chambre_bandeau_chambre",
+                cible="script.chambre_bandeau_basculer", show_state=True, state_color=True),
+    ]},
+]}
+# Salon (packages/salon.yaml) : 3 boutons, choix de l'ampoule (les deux, 1 ou 2), carte couleur du bandeau
 _CIBLES = {"Les deux": ("light.plafonnier_salon", "Plafonnier (2 ampoules)"),
            "Ampoule 1": ("light.ampoule_energizer_1", "Ampoule 1"),
            "Ampoule 2": ("light.ampoule_energizer_2", "Ampoule 2")}
-SECTION_SALON = {"type": "grid", "cards": [
+VUE_SALON = {"title": "Salon", "path": "salon", "icon": "mdi:sofa", "type": "sections", "max_columns": 2,
+             "sections": [{"type": "grid", "cards": [
     {"type": "heading", "heading": "Salon", "icon": "mdi:sofa"},
-    _bouton("Lumière chaude", "mdi:candle", "scene.turn_on", "scene.salon_lumiere_chaude"),
-    _bouton("Lumière blanche", "mdi:white-balance-sunny", "scene.turn_on", "scene.salon_lumiere_blanche"),
-    _bouton("Allumer / éteindre", "mdi:ceiling-light", "light.toggle", "light.plafonnier_salon",
-            show_state=True, state_color=True),
+    _bouton(*_CHAUDE, grid_options={"columns": 4, "rows": 2}),
+    _bouton(*_BLANCHE, grid_options={"columns": 4, "rows": 2}),
+    _bouton(*_ON_OFF_SALON, show_state=True, state_color=True, grid_options={"columns": 4, "rows": 2}),
     {"type": "tile", "entity": "input_select.salon_ampoule_couleur", "name": "Couleur : régler",
      "icon": "mdi:palette", "hide_state": True, "features": [{"type": "select-options"}],
      "features_position": "inline", "grid_options": {"columns": "full"}},
@@ -174,7 +190,14 @@ SECTION_SALON = {"type": "grid", "cards": [
      "conditions": [{"condition": "state", "entity": "input_select.salon_ampoule_couleur", "state": choix}],
      "card": {"type": "custom:led-strip-card", "entity": entite, "name": nom}}
     for choix, (entite, nom) in _CIBLES.items()
-]}
+]}]}
+# Chambre : réglage détaillé du bandeau LED (couleur, luminosité, presets)
+VUE_CHAMBRE = {"title": "Chambre", "path": "chambre", "icon": "mdi:bed", "type": "sections", "max_columns": 2,
+               "sections": [{"type": "grid", "cards": [
+    {"type": "heading", "heading": "Chambre", "icon": "mdi:bed"},
+    {"type": "custom:led-strip-card", "entity": "light.chambre_bandeau_chambre", "name": "Bandeau LED",
+     "transition": 0.5, "grid_options": {"columns": "full"}},
+]}]}
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
@@ -262,17 +285,11 @@ def main(storage: Path) -> None:
             f.unlink()
     print("Anciennes pages retirées : " + ", ".join(sorted(ANCIENNES_PAGES)))
 
-    # Maison : onglet Énergie (ajouté ou remplacé), première vue nommée pour que les onglets soient lisibles
+    # Maison : onglets Maison (boutons simples), Salon, Chambre (réglages détaillés), Énergie
     maison_path = storage / f"lovelace.{MAISON}"
     if maison_path.exists():
         maison = read_json(maison_path, {})
-        vues = [v for v in maison["data"]["config"]["views"] if v.get("path") != VUE_ENERGIE["path"]]
-        vues[0].setdefault("title", "Maison")
-        vues[0].setdefault("path", "maison")
-        sections = [s for s in vues[0].get("sections", [])
-                    if not any(c.get("type") == "heading" and c.get("heading") == "Salon" for c in s.get("cards", []))]
-        vues[0]["sections"] = [copy.deepcopy(SECTION_SALON)] + sections   # en haut à gauche
-        maison["data"]["config"]["views"] = vues + [copy.deepcopy(VUE_ENERGIE)]
+        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_ENERGIE)]
         write_json(maison_path, maison)
         print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
 
