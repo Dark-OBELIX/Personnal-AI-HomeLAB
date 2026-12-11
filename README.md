@@ -589,8 +589,8 @@ Deux ampoules **Energizer Smart** (couleur + blanc variable, culot E27). Ce sont
   `light.ampoule_energizer_2` (192.168.1.85) ; 2 700–6 500 K + couleur, effets, plus `select.…_scene`,
   `switch.…_ne_pas_deranger`, `time.…_minuteur`.
 - **Salon** (`homeassistant/packages/salon.yaml`) : les deux ampoules sont dans la pièce Salon (plafonnier).
-  `light.plafonnier_salon` (groupe des deux), préréglages `scene.salon_lumiere_blanche` (6 500 K) et
-  `scene.salon_lumiere_chaude` (2 700 K), à pleine luminosité. Page **Maison**, section « Salon »
+  `light.plafonnier_salon` (groupe des deux), préréglages `scene.salon_lumiere_blanche` (6 500 K, 100 %) et
+  `scene.salon_lumiere_chaude` (4 000 K, 40 %). Page **Maison**, section « Salon »
   (`make_navigation.py`, `SECTION_SALON`) : plafonnier avec luminosité et blanc, les 2 préréglages, puis
   chaque ampoule seule (appui sur son nom : couleur RGB, effets).
 - **Le compte Smart Life est gardé** (l'appli peut être supprimée de l'iPhone) : une ampoule réinitialisée
