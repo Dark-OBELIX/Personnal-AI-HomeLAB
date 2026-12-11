@@ -261,7 +261,7 @@ Depuis le 6/12/2026, les pages sont regroupées en **onglets** (HA n'a pas de so
 
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
-| 🏠 Maison | `/dashboard-maison` | tous | Maison, **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) |
+| 🏠 Maison | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre), **Salon** et **Chambre** (réglages détaillés), **Énergie** (`/dashboard-maison/energie`, cartes du tableau Énergie de HA) ; onglets écrits par `make_navigation.py` (une modification faite dans l'interface est écrasée) |
 | 👤 **Perso** | `/perso` | administrateurs | Routines (`/perso/routines`), **Tickets resto** (`/perso/tickets-resto`), **Calendrier** (`/perso/calendrier`, carte maison [`agenda-card.js`](homeassistant/www/agenda-card.js) : mois ou liste, agendas affichés au choix de chaque utilisateur et mémorisés dans HA — `frontend/set_user_data`, clé `homelab_agenda` —, glisser pour changer de mois ; par défaut Perso, Sport, Pro) |
 | 🧰 **Outils** | `/outils` | tous | Météo (`/outils/meteo`), Radar (`/outils/radar`), Yuca (`/outils/yuca`), Pépito (`/outils/pepito`) |
 | 🖥️ **Bureau** | `/bureau` | administrateurs | Imprimante 3D (`/bureau/imprimante`), Info Wi-Fi (`/bureau/wifi`), **Services** (`/bureau/services`, état de chaque service), **Sécurité** (`/bureau/securite`, Sentinelle) |
@@ -590,12 +590,12 @@ Deux ampoules **Energizer Smart** (couleur + blanc variable, culot E27). Ce sont
   `switch.…_ne_pas_deranger`, `time.…_minuteur`.
 - **Salon** (`homeassistant/packages/salon.yaml`) : les deux ampoules sont dans la pièce Salon (plafonnier).
   `light.plafonnier_salon` (groupe des deux), préréglages `scene.salon_lumiere_blanche` (6 500 K, 100 %) et
-  `scene.salon_lumiere_chaude` (4 000 K, 40 %). Page **Maison**, section « Salon »
-  (`make_navigation.py`, `SECTION_SALON`), en haut à gauche : 3 boutons sur une ligne (lumière chaude,
-  lumière blanche, allumer/éteindre le plafonnier), puis le choix **Les deux / Ampoule 1 / Ampoule 2**
-  (`input_select.salon_ampoule_couleur`) et, en dessous, la carte couleur du bandeau LED (`led-strip-card`)
-  pour l'ampoule choisie : couleurs rapides, couleur personnalisée, luminosité. La Vue d'ensemble (générée
-  par HA depuis la 2026.2) ne se modifie pas : la pièce Salon y montre seulement les entités et les scènes.
+  `scene.salon_lumiere_chaude` (4 000 K, 40 %). Page **Maison** : l'onglet *Maison* a 3 boutons pour le
+  salon (chaude, blanche, allumer/éteindre) ; l'onglet **Salon** (`/dashboard-maison/salon`, `VUE_SALON` dans
+  `make_navigation.py`) reprend ces 3 boutons, puis le choix **Les deux / Ampoule 1 / Ampoule 2**
+  (`input_select.salon_ampoule_couleur`) et la carte couleur du bandeau LED (`led-strip-card`) pour l'ampoule
+  choisie : couleurs rapides, couleur personnalisée, luminosité. La Vue d'ensemble (générée par HA depuis la
+  2026.2) ne se modifie pas : la pièce Salon y montre seulement les entités et les scènes.
 - **Le compte Smart Life est gardé** (l'appli peut être supprimée de l'iPhone) : une ampoule réinitialisée
   (éteint-allumé 3 fois de suite) change de clé locale ; il faut alors la réappairer dans Smart Life et
   refaire l'ajout. **Mise à jour automatique du logiciel des ampoules coupée** dans Smart Life.
@@ -1262,6 +1262,11 @@ Le firmware est dans [`firmware/led_web/`](firmware/led_web/README.md) : configu
      ```
    Sans carte personnalisée, la carte native *Tuile* avec la fonction « Luminosité » et la fenêtre de
    l'entité (roue chromatique) suffisent aussi.
+4. **Pages** : réglage détaillé dans l'onglet **Chambre** de la page Maison (`/dashboard-maison/chambre`,
+   `VUE_CHAMBRE`) ; bouton simple « Bandeau chambre » dans l'onglet *Maison* : `script.chambre_bandeau_basculer`
+   (`homeassistant/packages/chambre.yaml`) éteint le bandeau, ou le rallume sur le **dernier preset lancé**
+   (gardé dans `input_text.chambre_dernier_preset`, car le sélecteur du firmware repasse à « Aucun » dès qu'on
+   change la couleur à la main) ; sans preset mémorisé, simple allumage sur le dernier réglage.
 
 ## Blocage des publicités (AdGuard Home)
 
