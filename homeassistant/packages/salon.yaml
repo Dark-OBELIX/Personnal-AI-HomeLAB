@@ -3,7 +3,9 @@
 # - light.plafonnier_salon : les 2 ampoules ensemble (luminosité, blanc, couleur)
 # - 2 préréglages : lumière blanche (6 500 K, 100 %) et lumière chaude (4 000 K, 40 %, réglage choisi par Hugo)
 # - chaque ampoule reste pilotable seule : light.ampoule_energizer_1 et light.ampoule_energizer_2
-# Cartes : page Maison, section « Salon » (services/navigation/make_navigation.py).
+# Cartes : page Maison, section « Salon » (services/navigation/make_navigation.py) : 3 boutons (chaude,
+# blanche, allumer/éteindre), puis la carte couleur du bandeau LED pour l'ampoule choisie dans
+# input_select.salon_ampoule_couleur (les deux, 1 ou 2).
 
 light:
   - platform: group
@@ -12,6 +14,17 @@ light:
     entities:
       - light.ampoule_energizer_1
       - light.ampoule_energizer_2
+
+# choix de la carte couleur (page Maison, section Salon) : quelle(s) ampoule(s) régler
+input_select:
+  salon_ampoule_couleur:
+    name: "Salon : ampoule à régler"
+    icon: mdi:palette
+    options:
+      - "Les deux"
+      - "Ampoule 1"
+      - "Ampoule 2"
+    initial: "Les deux"
 
 scene:
   - id: salon_lumiere_blanche
