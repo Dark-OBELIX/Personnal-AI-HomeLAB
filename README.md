@@ -585,6 +585,9 @@ Deux ampoules **Energizer Smart** (couleur + blanc variable, culot E27). Ce sont
 - **Ajout d'une ampoule** : **Paramètres → Appareils et services → Ajouter une intégration → Tuya Local**,
   choix « cloud assisted » : scanner le QR code avec l'appli **Smart Life** ; l'identifiant et la clé locale
   sont remplis depuis le compte. Le cloud ne sert qu'à cette étape.
+- **Entités** (protocole Tuya 3.5, type « RGBCW lightbulb ») : `light.ampoule_energizer_1` (192.168.1.15),
+  `light.ampoule_energizer_2` (192.168.1.85) ; 2 700–6 500 K + couleur, effets, plus `select.…_scene`,
+  `switch.…_ne_pas_deranger`, `time.…_minuteur`.
 - **Le compte Smart Life est gardé** (l'appli peut être supprimée de l'iPhone) : une ampoule réinitialisée
   (éteint-allumé 3 fois de suite) change de clé locale ; il faut alors la réappairer dans Smart Life et
   refaire l'ajout. **Mise à jour automatique du logiciel des ampoules coupée** dans Smart Life.
