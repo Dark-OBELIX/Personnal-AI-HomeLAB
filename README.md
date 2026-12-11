@@ -591,8 +591,12 @@ Deux ampoules **Energizer Smart** (couleur + blanc variable, culot E27). Ce sont
 - **Le compte Smart Life est gardé** (l'appli peut être supprimée de l'iPhone) : une ampoule réinitialisée
   (éteint-allumé 3 fois de suite) change de clé locale ; il faut alors la réappairer dans Smart Life et
   refaire l'ajout. **Mise à jour automatique du logiciel des ampoules coupée** dans Smart Life.
-- **Ensuite** : IP fixe pour les deux ampoules dans la Bbox (🔒), puis accès Internet coupé pour elles
-  (elles continuent de marcher depuis HA).
+- **Sans Internet** (11/12/2026) : IP fixe pour les deux ampoules dans la Bbox (🔒), et pause Internet
+  permanente dans **Bbox → Contrôle d'accès** : pause « Ampoules sans Internet », tous les jours 00 h–24 h,
+  appliquée seulement à `ampoule_energizer_1` et `ampoule_energizer_2`. L'option « Appliquer les pauses à tous
+  vos nouveaux appareils » est **désactivée** (sinon tout nouvel appareil serait privé d'Internet). Les ampoules
+  restent pilotées par HA sur le réseau local ; Smart Life les voit hors ligne. Pour réappairer une ampoule :
+  la décocher dans le contrôle d'accès le temps de l'opération.
 - **Pas de logiciel libre (OpenBeken / ESPHome)** pour l'instant : préfixe MAC enregistré en 2026 et
   protocole Tuya récent (3.5), donc logiciel probablement protégé contre tuya-cloudcutter. À vérifier avec la
   version affichée dans Smart Life (ampoule → ⋯ → Mise à jour de l'appareil).
