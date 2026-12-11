@@ -1,0 +1,35 @@
+# Salon : plafonnier à 2 ampoules Wi-Fi Energizer (Tuya Local, sans Internet ; voir README).
+#
+# - light.plafonnier_salon : les 2 ampoules ensemble (luminosité, blanc, couleur)
+# - 2 préréglages : lumière blanche (6 500 K) et lumière chaude (2 700 K), à pleine luminosité
+# - chaque ampoule reste pilotable seule : light.ampoule_energizer_1 et light.ampoule_energizer_2
+# Cartes : page Maison, section « Salon » (services/navigation/make_navigation.py).
+
+light:
+  - platform: group
+    name: "Plafonnier salon"
+    unique_id: plafonnier_salon
+    entities:
+      - light.ampoule_energizer_1
+      - light.ampoule_energizer_2
+
+scene:
+  - id: salon_lumiere_blanche
+    name: "Salon : lumière blanche"
+    icon: mdi:white-balance-sunny
+    entities:
+      light.ampoule_energizer_1: &blanche
+        state: "on"
+        brightness: 255
+        color_temp_kelvin: 6500
+      light.ampoule_energizer_2: *blanche
+
+  - id: salon_lumiere_chaude
+    name: "Salon : lumière chaude"
+    icon: mdi:candle
+    entities:
+      light.ampoule_energizer_1: &chaude
+        state: "on"
+        brightness: 255
+        color_temp_kelvin: 2700
+      light.ampoule_energizer_2: *chaude

@@ -1,6 +1,6 @@
 """Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
-    🏠 Maison  (/dashboard-maison, tous)         : Maison, Énergie
+    🏠 Maison  (/dashboard-maison, tous)         : Maison (+ section Salon), Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services, Sécurité
@@ -150,6 +150,25 @@ VUE_TICKETS = {"title": "Tickets resto", "path": "tickets-resto", "type": "secti
     ]},
 ]}
 MAISON = "dashboard_maison"
+# Maison → section « Salon » (packages/salon.yaml) : plafonnier (2 ampoules Energizer), 2 préréglages, chaque
+# ampoule seule (appui sur le nom : couleur RGB, blanc, effets). Ajoutée ou remplacée (repérée par son titre).
+def _preset(nom, icone, scene):
+    return {"type": "button", "name": nom, "icon": icone, "show_state": False,
+            "tap_action": {"action": "perform-action", "perform_action": "scene.turn_on",
+                           "target": {"entity_id": scene}},
+            "grid_options": {"columns": 6, "rows": 2}}
+_REGLAGES = [{"type": "light-brightness"}, {"type": "light-color-temp"}]
+SECTION_SALON = {"type": "grid", "cards": [
+    {"type": "heading", "heading": "Salon", "icon": "mdi:sofa"},
+    {"type": "tile", "entity": "light.plafonnier_salon", "name": "Plafonnier (2 ampoules)",
+     "features": _REGLAGES, "features_position": "bottom", "grid_options": {"columns": "full"}},
+    _preset("Lumière blanche", "mdi:white-balance-sunny", "scene.salon_lumiere_blanche"),
+    _preset("Lumière chaude", "mdi:candle", "scene.salon_lumiere_chaude"),
+    {"type": "tile", "entity": "light.ampoule_energizer_1", "name": "Ampoule 1",
+     "features": _REGLAGES, "features_position": "bottom", "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": "light.ampoule_energizer_2", "name": "Ampoule 2",
+     "features": _REGLAGES, "features_position": "bottom", "grid_options": {"columns": 6}},
+]}
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
@@ -244,6 +263,9 @@ def main(storage: Path) -> None:
         vues = [v for v in maison["data"]["config"]["views"] if v.get("path") != VUE_ENERGIE["path"]]
         vues[0].setdefault("title", "Maison")
         vues[0].setdefault("path", "maison")
+        sections = [s for s in vues[0].get("sections", [])
+                    if not any(c.get("type") == "heading" and c.get("heading") == "Salon" for c in s.get("cards", []))]
+        vues[0]["sections"] = sections + [copy.deepcopy(SECTION_SALON)]
         maison["data"]["config"]["views"] = vues + [copy.deepcopy(VUE_ENERGIE)]
         write_json(maison_path, maison)
         print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
