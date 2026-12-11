@@ -572,6 +572,37 @@ tailscale serve --bg --https=8449 http://127.0.0.1:8091
 # serveur WebSocket 3000 activé, MQTT désactivé), voir l'historique Git du 6/12/2026.
 ```
 
+## Ampoules Wi-Fi Energizer (Tuya Local)
+
+Deux ampoules **Energizer Smart** (couleur + blanc variable, culot E27). Ce sont des appareils **Tuya**
+(MAC `d0:82:eb:…`, Tuya Smart Inc.), sur le Wi-Fi 2,4 GHz : `lwip0` (192.168.1.15) et `lwip0-001`
+(192.168.1.85), port local Tuya 6668.
+
+- **Pilotage local** : intégration communautaire [Tuya Local](https://github.com/make-all/tuya-local)
+  (2026.11.2), dans `homeassistant/custom_components/tuya_local` (non versionné ; sauvegarde de la
+  configuration avant installation dans `/root/sauvegardes-ha/`). HA parle directement aux ampoules sur
+  le réseau de la maison, sans passer par le cloud Tuya.
+- **Ajout d'une ampoule** : **Paramètres → Appareils et services → Ajouter une intégration → Tuya Local**,
+  choix « cloud assisted » : scanner le QR code avec l'appli **Smart Life** ; l'identifiant et la clé locale
+  sont remplis depuis le compte. Le cloud ne sert qu'à cette étape.
+- **Le compte Smart Life est gardé** (l'appli peut être supprimée de l'iPhone) : une ampoule réinitialisée
+  (éteint-allumé 3 fois de suite) change de clé locale ; il faut alors la réappairer dans Smart Life et
+  refaire l'ajout. **Mise à jour automatique du logiciel des ampoules coupée** dans Smart Life.
+- **Ensuite** : IP fixe pour les deux ampoules dans la Bbox (🔒), puis accès Internet coupé pour elles
+  (elles continuent de marcher depuis HA).
+- **Pas de logiciel libre (OpenBeken / ESPHome)** pour l'instant : préfixe MAC enregistré en 2026 et
+  protocole Tuya récent (3.5), donc logiciel probablement protégé contre tuya-cloudcutter. À vérifier avec la
+  version affichée dans Smart Life (ampoule → ⋯ → Mise à jour de l'appareil).
+- **Interrupteur mural** : il coupe le courant ; ampoule éteinte au mur = « indisponible » dans HA.
+  Laisser l'interrupteur allumé et éteindre depuis HA (ou un bouton sans fil).
+
+```bash
+cd /opt/stacks/homelab && T=$(mktemp -d)
+curl -fsSL https://github.com/make-all/tuya-local/archive/refs/tags/2026.11.2.tar.gz | tar xz -C $T
+cp -r $T/tuya-local-2026.11.2/custom_components/tuya_local homeassistant/custom_components/
+rm -rf $T && docker compose restart homeassistant
+```
+
 ## Météo (précision « à 5 minutes près »)
 
 Page **« Météo »** (tous les utilisateurs), centrée sur **l'appareil qui l'affiche** (📍 Ici, HTTPS) ou sur
