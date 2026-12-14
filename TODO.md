@@ -17,8 +17,6 @@ Retirer une ligne quand c'est fait ou abandonné ; ajouter ce qui est reporté. 
 - [ ] **AdGuard pour toute la maison** (DNS distribué par la Bbox : accord de Hugo), avec un second AdGuard
       de secours (sur le Pi La Bourgogne ?).
 - [ ] **Sentinelle** : surveiller les requêtes DNS (après AdGuard partout) ; filtrer le bruit IPv6 5353/18555.
-- [ ] **Ampoules sur La Bourgogne** (plus tard) : sans Internet ; route `192.168.20.0/24 via 192.168.1.10` sur le
-      serveur + règle du Pi autorisant le serveur seul (port 6668) ; réappairage Smart Life + Tuya Local.
 
 ## Côté Hugo
 - [ ] « Adresse Wi-Fi privée » sur **Fixe** pour le réseau de la maison : iPhone, iPad et MacBook de Flo.
@@ -28,4 +26,4 @@ Retirer une ligne quand c'est fait ou abandonné ; ajouter ce qui est reporté. 
 ## Abandonné (14/12/2026)
 Test de l'alerte porte du frigo, serveur en câble Ethernet, prise connectée pour le sèche-linge (Electrolux non
 connectable), dongle Thread + OTBR, Google Drive avec son propre client OAuth, Coach
-(eau, repas, poids, Garmin) avec PostgreSQL.
+(eau, repas, poids, Garmin) avec PostgreSQL, ampoules sur La Bourgogne (elles restent sur le réseau principal).

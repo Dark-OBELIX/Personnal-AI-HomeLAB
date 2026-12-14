@@ -538,8 +538,7 @@ Appareils connectés (réservations du Pi, `uci show dhcp | grep host`) :
 | `192.168.20.11` | Lave-linge LG (`lave-linge-lg`, MAC `0c:0f:d8:08:28:bc`) | LG ThinQ, cloud ; même procédure d'appairage |
 
 Rangement : `.10 – .49` électroménager, `.50 – .99` objets divers, `.100 – .200` dynamique.
- Plus tard : ampoules (sans Internet ; il faudra une route
-`192.168.20.0/24 via 192.168.1.10` sur le serveur et une règle du Pi autorisant le serveur seul, port 6668).
+ Les ampoules du salon restent sur le réseau principal (décision du 14/12/2026).
 
 ## Blocage des publicités (AdGuard Home)
 
