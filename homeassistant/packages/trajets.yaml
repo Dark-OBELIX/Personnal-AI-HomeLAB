@@ -4,7 +4,7 @@
 # Sport, Pro) qui a un « Lieu » (adresse ou nom de lieu, pas Teams/Zoom/lien). TomTom trouve
 # l'adresse (Search API) puis calcule le trajet en voiture avec le trafic en direct (Routing API),
 # depuis la position de l'iPhone (sinon la maison).
-#   départ conseillé = début du rendez-vous − trajet − marge (5 min pour se garer)
+#   départ conseillé = début du rendez-vous − trajet − marge (10 min : 5 pour se garer + 5 d'avance)
 # Capteur « Prochain départ » (sensor.prochain_depart, horodatage) + notification 10 min avant,
 # avec un bouton « Itinéraire » qui ouvre Plans.
 #
@@ -31,7 +31,7 @@ script:
     max: 2
     variables:
       mode_trajet: car        # car, bicycle ou pedestrian
-      marge_min: 5            # minutes en plus du trajet (se garer, marcher jusqu'à l'entrée)
+      marge_min: 10           # minutes en plus du trajet : 5 pour se garer et marcher, 5 pour être en avance
       capteur: sensor.prochain_depart
       telephone: device_tracker.skywalker
     sequence:

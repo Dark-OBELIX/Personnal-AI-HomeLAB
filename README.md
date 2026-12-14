@@ -353,7 +353,7 @@ mémorisés par utilisateur : `frontend/set_user_data`, clé `homelab_agenda`).
 
 [`packages/trajets.yaml`](homeassistant/packages/trajets.yaml) : toutes les 5 min, prochain RDV des 6 h avec un
 lieu → adresse (Search API) → trajet en voiture avec trafic (Routing API) depuis l'iPhone →
-`sensor.prochain_depart` ; notification 10 min avant le départ (bouton Itinéraire). Santé :
+`sensor.prochain_depart` (départ = RDV − trajet − **10 min** de marge : se garer + avance) ; notification 10 min avant le départ (bouton Itinéraire). Santé :
 `binary_sensor.trajets_tomtom`. Clé gratuite (2 500 requêtes/jour) dans `secrets.yaml` :
 
 ```bash
