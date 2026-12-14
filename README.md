@@ -394,6 +394,8 @@ l'agenda Sport, notification, mail lu et supprimé. Santé : `binary_sensor.mail
 d'API Edenred). Apple Pay → automatisation Raccourcis *Transaction* → `script.tickets_resto_depense`
 (`montant`, `commercant`) ; carte physique : saisie sur la page ; recharge mensuelle réglable ; correction du
 solde possible. Notification après chaque dépense (solde, reste du plafond de 25 €/jour).
+Montant illisible envoyé par le raccourci → notification « Dépense non enregistrée » (valeur reçue). Dépense
+oubliée : `script.tickets_resto_rattrapage` (montant, libellé, date) l'ajoute à l'historique, puis corriger le solde.
 
 ## Sécurité
 
