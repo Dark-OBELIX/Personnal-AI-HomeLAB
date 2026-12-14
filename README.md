@@ -120,7 +120,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
-| 🏠 Maison | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
+| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Info Wi-Fi, Services, Sécurité |

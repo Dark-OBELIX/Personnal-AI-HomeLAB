@@ -271,6 +271,7 @@ VUE_SDB = {"title": "Salle de bain", "path": "salle-de-bain", "icon": "mdi:washi
      "features": [{"type": "numeric-input", "style": "buttons"}], "grid_options": {"columns": "full"}},
 ]}]}
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
+PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/system_data, clé « core »)
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
@@ -372,8 +373,12 @@ def main(storage: Path) -> None:
     # ordre de FAVORIS_ACCUEIL en tête, puis ceux ajoutés dans l'interface
     fav = [e for e in home.get("favorite_entities") or [] if e not in ANCIENS_FAVORIS and e not in FAVORIS_ACCUEIL]
     home["favorite_entities"] = FAVORIS_ACCUEIL + fav
+    # page ouverte au lancement de HA, pour tous les utilisateurs (réglage « Définir par défaut » de l'interface ;
+    # un utilisateur peut choisir autre chose dans son profil)
+    sysd["data"].setdefault("core", {})["default_panel"] = PAGE_PAR_DEFAUT
     write_json(sys_path, sysd)
     print("Vue d'ensemble : favoris " + ", ".join(home["favorite_entities"]))
+    print(f"Page par défaut (tous) : {PAGE_PAR_DEFAUT}")
 
     # Barre latérale de chaque utilisateur : panneaux natifs Calendrier et Énergie masqués, ordre
     # (fichier créé pour les utilisateurs de MASQUES_PAR_UTILISATEUR qui n'ont encore rien réglé)
