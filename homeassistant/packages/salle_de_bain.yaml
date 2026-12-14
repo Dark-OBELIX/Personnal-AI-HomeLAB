@@ -1,0 +1,37 @@
+# Salle de bain : lave-linge LG (intégration LG ThinQ, Wi-Fi La Bourgogne ; voir README « Frigo LG »).
+#
+# Notification sur l'iPhone à la fin d'un lavage (état « end » après un programme), ou en cas d'erreur.
+# États de sensor.salle_de_bain_lave_linge_etat_actuel : running, rinsing, spinning, drying, end, error,
+# pause, reserved, power_off, initial…
+
+automation:
+  - id: salle_de_bain_lave_linge_fin
+    alias: "Salle de bain : lavage terminé"
+    description: "Prévient sur l'iPhone quand le lave-linge a fini (ou s'arrête en erreur)."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.salle_de_bain_lave_linge_etat_actuel
+        to: "end"
+        id: fin
+      - trigger: state
+        entity_id: sensor.salle_de_bain_lave_linge_etat_actuel
+        to: "error"
+        id: erreur
+    conditions:
+      # seulement après un vrai programme (pas au retour du cloud après une coupure)
+      - condition: template
+        value_template: >
+          {{ trigger.from_state is not none and trigger.from_state.state not in
+             ['unknown', 'unavailable', 'power_off', 'initial', 'end', 'error'] }}
+    actions:
+      - action: notify.mobile_app_skywalker
+        data:
+          title: >-
+            {{ '🧺 Lavage terminé' if trigger.id == 'fin' else '⚠️ Lave-linge en erreur' }}
+          message: >-
+            {{ 'Le linge est prêt à être étendu.' if trigger.id == 'fin'
+               else 'Le programme s\'est arrêté : regarde l\'écran du lave-linge ou l\'appli LG ThinQ.' }}
+          data:
+            tag: lave_linge
+            url: /dashboard-maison/salle-de-bain

@@ -1,6 +1,6 @@
 """Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
-    🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Cuisine, Énergie
+    🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Cuisine, Salle de bain, Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services, Sécurité
@@ -12,7 +12,7 @@
 
 Chaque onglet reprend la vue définie dans le make_dashboard.py de son service (VIEW, et la ressource
 de sa carte : CARD_URL / CARD_VERSION). Les anciennes pages séparées sont retirées de la barre latérale.
-La page Maison (créée dans l'interface) reçoit ses onglets d'ici : VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, Énergie.
+La page Maison (créée dans l'interface) reçoit ses onglets d'ici : VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_SDB, Énergie.
 
 À lancer sur le serveur, Home Assistant ARRÊTÉ (il réécrit ses fichiers en mémoire) :
 
@@ -171,6 +171,15 @@ _FRIGO = {"porte": "binary_sensor.cuisine_refrigerateur_porte",
           "eco": "binary_sensor.cuisine_refrigerateur_ecologique",
           "energie_jour": "sensor.cuisine_refrigerateur_energie_aujourd_hui",
           "energie_mois": "sensor.cuisine_refrigerateur_energie_ce_mois_ci"}
+# Lave-linge LG (LG ThinQ, La Bourgogne) : état, fin prévue (horodatage), commandes
+_LINGE = {"etat": "sensor.salle_de_bain_lave_linge_etat_actuel",
+          "fin": "sensor.salle_de_bain_lave_linge_temps_restant",
+          "duree": "sensor.salle_de_bain_lave_linge_duree_totale",
+          "differe": "number.salle_de_bain_lave_linge_fin_differee",
+          "fonction": "select.salle_de_bain_lave_linge_fonctionnement",
+          "alim": "switch.salle_de_bain_lave_linge_alimentation",
+          "distance": "binary_sensor.salle_de_bain_lave_linge_demarrage_a_distance",
+          "cycles": "sensor.salle_de_bain_lave_linge_cycles"}
 VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_columns": 2, "sections": [
     {"type": "grid", "cards": [
         {"type": "heading", "heading": "Lumières", "icon": "mdi:lightbulb-group"},
@@ -188,6 +197,13 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
          "grid_options": {"columns": 3}},
         {"type": "tile", "entity": _FRIGO["congel"], "name": "Congélateur", "icon": "mdi:fridge-top",
          "grid_options": {"columns": 3}},
+    ]},
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Salle de bain", "icon": "mdi:washing-machine"},
+        {"type": "tile", "entity": _LINGE["etat"], "name": "Lave-linge", "icon": "mdi:washing-machine",
+         "grid_options": {"columns": 6}},
+        {"type": "tile", "entity": _LINGE["fin"], "name": "Fin prévue", "icon": "mdi:timer-sand",
+         "grid_options": {"columns": 6}},
     ]},
 ]}
 # Salon (packages/salon.yaml) : 3 boutons, choix de l'ampoule (les deux, 1 ou 2), carte couleur du bandeau
@@ -232,6 +248,25 @@ VUE_CUISINE = {"title": "Cuisine", "path": "cuisine", "icon": "mdi:fridge", "typ
     {"type": "heading", "heading": "Consommation", "icon": "mdi:lightning-bolt", "heading_style": "subtitle"},
     {"type": "tile", "entity": _FRIGO["energie_jour"], "name": "Aujourd'hui", "grid_options": {"columns": 6}},
     {"type": "tile", "entity": _FRIGO["energie_mois"], "name": "Ce mois-ci", "grid_options": {"columns": 6}},
+]}]}
+# Salle de bain : lave-linge LG (état, fin prévue, démarrage à distance, fin différée)
+VUE_SDB = {"title": "Salle de bain", "path": "salle-de-bain", "icon": "mdi:washing-machine", "type": "sections",
+           "max_columns": 2, "sections": [{"type": "grid", "cards": [
+    {"type": "heading", "heading": "Lave-linge LG", "icon": "mdi:washing-machine"},
+    {"type": "tile", "entity": _LINGE["etat"], "name": "État", "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": _LINGE["fin"], "name": "Fin prévue", "icon": "mdi:timer-sand",
+     "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": _LINGE["duree"], "name": "Durée du programme", "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": _LINGE["cycles"], "name": "Lavages", "icon": "mdi:counter",
+     "grid_options": {"columns": 6}},
+    {"type": "heading", "heading": "Commandes", "icon": "mdi:gesture-tap", "heading_style": "subtitle"},
+    {"type": "tile", "entity": _LINGE["alim"], "name": "Alimentation", "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": _LINGE["distance"], "name": "Démarrage à distance autorisé",
+     "icon": "mdi:cellphone-arrow-down", "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": _LINGE["fonction"], "name": "Démarrer / arrêter",
+     "features": [{"type": "select-options"}], "grid_options": {"columns": "full"}},
+    {"type": "tile", "entity": _LINGE["differe"], "name": "Fin différée (h)",
+     "features": [{"type": "numeric-input", "style": "buttons"}], "grid_options": {"columns": "full"}},
 ]}]}
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
@@ -320,11 +355,11 @@ def main(storage: Path) -> None:
             f.unlink()
     print("Anciennes pages retirées : " + ", ".join(sorted(ANCIENNES_PAGES)))
 
-    # Maison : onglets Maison (boutons simples), Salon, Chambre, Cuisine (réglages détaillés), Énergie
+    # Maison : onglets Maison (boutons simples), Salon, Chambre, Cuisine, Salle de bain (réglages détaillés), Énergie
     maison_path = storage / f"lovelace.{MAISON}"
     if maison_path.exists():
         maison = read_json(maison_path, {})
-        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_ENERGIE)]
+        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_SDB, VUE_ENERGIE)]
         write_json(maison_path, maison)
         print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
 

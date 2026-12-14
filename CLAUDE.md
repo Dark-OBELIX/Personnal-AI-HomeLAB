@@ -67,7 +67,7 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
   (YAML + Jinja2) ; macros partagées dans `homeassistant/custom_templates/` ; cartes maison en JavaScript
   (Web Components) dans `homeassistant/www/*-card.js` ; intégration maison `custom_components/bloqueur_pub`.
 - **Pages** : toutes écrites par `services/navigation/make_navigation.py` dans `.storage` : Maison (Maison,
-  Salon, Chambre, Cuisine, Énergie), Perso, Outils, Bureau, Listes, ordre et masquage de la barre latérale, favoris de
+  Salon, Chambre, Cuisine, Salle de bain, Énergie), Perso, Outils, Bureau, Listes, ordre et masquage de la barre latérale, favoris de
   la Vue d'ensemble. **Une modification faite dans l'interface de HA est écrasée** au prochain lancement.
 - La **Vue d'ensemble** (panneau `home`, HA ≥ 2026.2) et ses pages de pièces sont générées par HA : on ne
   peut y mettre que des **favoris** (`FAVORIS_ACCUEIL`), pas de cartes.
