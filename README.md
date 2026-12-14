@@ -1135,7 +1135,7 @@ volontairement non figée au correctif près : chaque reconstruction récupère 
 
 | Service | Image |
 |---|---|
-| Home Assistant | `ghcr.io/home-assistant/home-assistant:2026.12.0` |
+| Home Assistant | `ghcr.io/home-assistant/home-assistant:2026.12.2` |
 | Mosquitto | `eclipse-mosquitto:2.1.4-alpine` |
 | Z-Wave JS UI | `zwavejs/zwave-js-ui:11.27.1` |
 | go2rtc (webcam) | `alexxit/go2rtc:1.10.0-hardware` |

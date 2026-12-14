@@ -22,7 +22,7 @@ services:
 
   # ── Domotique ──
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.12.0   # version épinglée (voir README « Versions »)
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2   # version épinglée (voir README « Versions »)
     container_name: homeassistant
     restart: unless-stopped
     network_mode: host            # découverte mDNS, ESPHome, Matter
