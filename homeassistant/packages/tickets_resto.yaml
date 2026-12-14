@@ -132,6 +132,31 @@ script:
             group: tickets_resto
             url: /perso/tickets-resto
 
+  tickets_resto_rattrapage:
+    alias: "Tickets resto : ajouter une opération passée à l'historique"
+    description: >-
+      Rattrapage d'une dépense oubliée, avec sa vraie date (ne touche PAS au solde : le corriger à part).
+    mode: queued
+    fields:
+      montant:
+        description: "Montant signé (négatif = dépense)"
+        example: -17.75
+        required: true
+      libelle:
+        example: "Bk Merignac"
+        required: true
+      date:
+        description: "Date ISO de l'opération"
+        example: "2026-12-11T12:30:00+01:00"
+        required: true
+    sequence:
+      - event: tickets_resto_operation
+        event_data:
+          montant: "{{ montant | float(0) }}"
+          libelle: "{{ libelle }}"
+          source: rattrapage
+          date: "{{ date }}"
+
   tickets_resto_depense_carte:
     alias: "Tickets resto : dépense avec la carte"
     description: "Bouton de la page : enregistre le montant et le commerçant saisis, puis vide les champs."
