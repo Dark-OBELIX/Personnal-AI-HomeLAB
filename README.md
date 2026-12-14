@@ -191,7 +191,8 @@ Firmware [`firmware/led_web/`](firmware/led_web/README.md) (ESP32, ESP-IDF 5.2, 
 
 ### Ampoules Wi-Fi Energizer du salon (Tuya Local)
 
-Deux ampoules Tuya RGB + blanc (2 700–6 500 K), protocole 3.5, pilotées **en local** par l'intégration
+Deux ampoules Tuya RGB + blanc (2 700–6 500 K), protocole **3.52** (3.5 avec détection « device22 », voir
+error.md), pilotées **en local** par l'intégration
 communautaire [Tuya Local](https://github.com/make-all/tuya-local) 2026.11.2 (non versionnée) :
 `light.ampoule_energizer_1` (192.168.1.21) et `light.ampoule_energizer_2` (192.168.1.22).
 

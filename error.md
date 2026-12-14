@@ -103,6 +103,17 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 
 ## Appareils
 
+### Ampoules « hors ligne » dans HA alors qu'elles répondent au ping (14/12/2026)
+- **Symptôme** : plus de contrôle depuis HA ; Tuya Local en « device offline », journal `901 Unable to Connect`
+  puis `receive loop has terminated`. Les ampoules répondent au ping et le port 6668 est ouvert.
+- **Cause** : après un redémarrage (interrupteur, changement d'IP), les ampoules refusent la demande d'état
+  classique (`Err 900 : json obj data unvalid`) ; la clé est bonne (les commandes passent). Elles demandent la
+  variante « device22 » (identifiant de 22 caractères), que Tuya Local n'active qu'en version **3.52**.
+- **Correction** : `protocol_version: 3.52` pour les deux ampoules (modifié dans `core.config_entries`, HA
+  arrêté, car le formulaire d'options redemande la clé locale) ; vérifié par une commande sans erreur.
+- **Diagnostic rapide** : dans le conteneur HA, `tinytuya.Device(id, ip, clé, version=3.5)` : `status()` en
+  erreur 900 mais `updatedps([20])` qui répond = clé bonne, problème de variante.
+
 ### Ampoules Energizer « Indisponible » (11/12/2026)
 - **Cause** : l'interrupteur mural coupe le courant ; erreur Tuya Local `901: Network Error: Unable to Connect`.
 - **Correction** : aucune ; laisser l'interrupteur allumé et éteindre depuis HA.
