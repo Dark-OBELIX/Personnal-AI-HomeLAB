@@ -12,7 +12,6 @@ Retirer une ligne quand c'est fait ou abandonné ; ajouter ce qui est reporté. 
 - [ ] **Page d'accueil propre à Flo.**
 - [ ] **Siri** : réexposer à HomeKit « Verre d'eau », « Bouteille d'eau », « Créatine ».
 - [ ] **Énergie / Linky** ; intégration **HomePod**.
-- [ ] **Webcam** de l'imprimante : test d'exposition (v4l2).
 
 ## Réseau et sécurité
 - [ ] **AdGuard pour toute la maison** (DNS distribué par la Bbox : accord de Hugo), avec un second AdGuard

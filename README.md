@@ -283,6 +283,9 @@ Sony CEVCECM (YUYV brut), encodée en H.264 par le GPU Intel (VAAPI), flux seule
 ([`go2rtc/go2rtc.yaml`](go2rtc/go2rtc.yaml)). Dans HA : **Caméra générique**, image
 `http://127.0.0.1:1984/api/frame.jpeg?src=webcam`, flux `rtsp://127.0.0.1:8554/webcam` (TCP) →
 `camera.bureau_cam_imprimante`.
+Exposition : **automatique** (`auto_exposure=3`, réglage d'origine) gardée après test le 14/12/2026 : en manuel
+(`exposure_time_absolute` 100 / 50 / 25) l'image est bien plus sombre, et `backlight_compensation=0` ne change
+presque rien ; la rampe LED sous l'étagère reste surexposée dans tous les cas. Une image noire = pièce éteinte.
 
 ### Siri et HomeKit
 
