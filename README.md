@@ -469,6 +469,12 @@ réservations par adresse MAC dans la Bbox (Réseau → DHCP), rangées par usag
   Tailscale 8443, intégration Moonraker, `~/.ssh/config` du serveur) ; **ampoules** (hôte Tuya Local) ;
   **laptop** (`trusted_clients` de Moonraker sur l'imprimante).
 - Réservations désactivées laissées dans la Bbox : anciennes adresses privées (« CHEPA-* », PRO_Floriane_1).
+- **Wi-Fi de la Bbox** : 2,4 GHz en **Wi-Fi 4 (11bgn)** depuis le 14/12/2026 (était en « anciennes versions » 11bg,
+  plafonné à 54 Mbit/s), canal 1, 20 MHz (ne pas passer en 40 MHz : chevaucherait le canal 11 de La Bourgogne) ;
+  5 GHz en Wi-Fi 5. Par l'API : `PUT /api/v1/wireless/24` avec `radio=11bgn` (nom piégeux, repris de l'interface).
+- **Serveur en Wi-Fi** : clé USB Realtek RTL8188EUS (pilote `rtl8xxxu`), 2,4 GHz seulement ; elle reste en débits
+  « anciens » (54 Mbit/s annoncés, ~10 Mbit/s mesurés) même en 11bgn : c'est le maillon faible (câble ou clé
+  5 GHz à pilote MediaTek pour mieux).
 
 ### Réseau Wi-Fi « La Bourgogne » (objets connectés, Raspberry Pi)
 
