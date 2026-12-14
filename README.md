@@ -434,7 +434,7 @@ réservations par adresse MAC dans la Bbox (Réseau → DHCP), rangées par usag
 
 | Plage | Usage | Réservations |
 |---|---|---|
-| .2 – .19 | Infrastructure | (libre ; le serveur reste en `.112` pour ne pas reflasher le bandeau LED) |
+| .2 – .19 | Infrastructure | `.10` Pi 3B `pi-bourgogne` (routeur de La Bourgogne) ; le serveur reste en `.112` pour ne pas reflasher le bandeau LED |
 | .20 – .39 | Domotique | `.20` bandeau LED chambre, `.21` ampoule 1, `.22` ampoule 2, `.23` imprimante, `.24` Salon |
 | .40 – .59 | Hugo | `.40` Vador-2 (laptop), `.41` Skywalker (iPhone) |
 | .60 – .79 | Flo | `.60` PC pro, `.61` MacBook, `.62` iPad, `.63` téléphone A36 |
@@ -449,6 +449,43 @@ réservations par adresse MAC dans la Bbox (Réseau → DHCP), rangées par usag
   Tailscale 8443, intégration Moonraker, `~/.ssh/config` du serveur) ; **ampoules** (hôte Tuya Local) ;
   **laptop** (`trusted_clients` de Moonraker sur l'imprimante).
 - Réservations désactivées laissées dans la Bbox : anciennes adresses privées (« CHEPA-* », PRO_Floriane_1).
+
+### Réseau Wi-Fi « La Bourgogne » (objets connectés, Raspberry Pi)
+
+Réseau séparé pour l'électroménager et les objets connectés : un **Raspberry Pi 3B sous OpenWrt 25.12**
+(`pi-bourgogne`), branché **en câble sur la Bbox** (`192.168.1.10`), diffuse son propre Wi-Fi.
+
+```
+Bbox 192.168.1.254 ──(câble)── Pi 192.168.1.10 ── Wi-Fi « La Bourgogne » 192.168.20.0/24 (Pi = .20.1)
+```
+
+| Quoi | Réglage |
+|---|---|
+| Wi-Fi | « La Bourgogne », WPA2 (`psk2+ccmp`), 2,4 GHz, canal 11 (la Bbox est sur le 1), 20 MHz |
+| Adresses | DHCP `.100 – .200` (bail 12 h) ; réservations sous `.100` (OpenWrt → Réseau → DHCP) |
+| DNS | le Pi relaie vers AdGuard `192.168.1.112`, Bbox en secours (blocage pubs et traqueurs) |
+| Pare-feu | La Bourgogne → Internet **autorisé** (frigos et autres objets « cloud ») ; → `192.168.1.0/24` **bloqué** (règle placée avant l'autorisation) ; → Pi : DHCP et DNS seulement |
+| Accès au Pi | `ssh root@192.168.1.10` **par clé** (mots de passe refusés) ; interface web `http://192.168.1.10` (mot de passe root), joignable seulement depuis la maison |
+
+Côté Bbox, le Pi est un client normal (aucun serveur DHCP sur le réseau de la maison : `dhcp.lan.ignore=1`) ;
+le trafic de La Bourgogne sort masqué derrière `192.168.1.10`. Info Wi-Fi et Sentinelle ne voient donc pas les
+appareils de La Bourgogne (baux : `cat /tmp/dhcp.leases` sur le Pi).
+
+**Remonter le Pi** (scripts dans [`services/bourgogne/`](services/bourgogne/)) :
+
+1. Image `openwrt-25.12.x-bcm27xx-bcm2710-rpi-3-ext4-factory.img.gz` (downloads.openwrt.org), somme SHA-256
+   vérifiée ; carte microSD dans le laptop.
+2. `sudo bash services/bourgogne/preparer-sd.sh <image> /dev/sdX` : écrit OpenWrt et ajoute la config du
+   1er démarrage (client DHCP de la Bbox, pas de serveur DHCP, SSH par clé, nom, fuseau, pays FR). Évite le
+   piège de l'IP par défaut d'OpenWrt `192.168.1.1`, dans le même réseau que la Bbox.
+3. Pi branché en câble sur la Bbox ; réservation `.10` dans la Bbox (MAC `b8:27:eb:07:34:90`).
+4. `ssh root@192.168.1.10 passwd` (Hugo tape le mot de passe).
+5. `scp -O services/bourgogne/{configurer-reseau.sh,cle-wifi.sh} root@192.168.1.10:/root/` puis
+   `ssh root@192.168.1.10 sh /root/configurer-reseau.sh`.
+6. `ssh -t root@192.168.1.10 /root/cle-wifi.sh` : clé Wi-Fi tapée par Hugo (jamais dans Git).
+
+Appareils connectés : à venir (frigo). Plus tard : ampoules (sans Internet ; il faudra une route
+`192.168.20.0/24 via 192.168.1.10` sur le serveur et une règle du Pi autorisant le serveur seul, port 6668).
 
 ## Blocage des publicités (AdGuard Home)
 
@@ -551,4 +588,4 @@ Tailscale) : `apt update && apt upgrade` (Docker redémarre tous les conteneurs)
 3. Dongle Thread / Zigbee (SONOFF ZBDongle-E) et OTBR ; Énergie / Linky
 4. AdGuard pour toute la maison (avec un secours sur Raspberry Pi)
 5. Coach (eau, repas, poids, Garmin) dans HA ou un bot, avec PostgreSQL
-6. Plus tard : réseau domotique séparé (Raspberry Pi sous OpenWrt)
+6. Réseau domotique séparé « La Bourgogne » (Raspberry Pi sous OpenWrt) : en place, voir Plan d'adressage

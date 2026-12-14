@@ -48,6 +48,21 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 - **Correction** : remis en état ; cliquer par `ref` (après `scroll_to`), jamais par coordonnées après un
   défilement, un changement à la fois, puis **recharger la page et relire** (`[role=switch]` `aria-checked`).
 
+### OpenWrt : la saisie « masquée » affiche la clé Wi-Fi (14/12/2026)
+- **Cause** : `stty` n'existe pas sur OpenWrt (BusyBox) ; `stty -echo` échoue et la clé s'affiche en clair.
+- **Correction** : `read -rs` (géré par le shell de BusyBox) dans `services/bourgogne/cle-wifi.sh`.
+- **Prévention** : tester un script de saisie de secret avec une valeur bidon avant de le donner à Hugo.
+
+### Commande SSH coupée par une apostrophe (14/12/2026)
+- **Symptôme** : la fin d'un script destiné au Pi s'est exécutée sur le laptop.
+- **Cause** : `ssh hôte '…l'enregistre…'` : l'apostrophe du texte ferme la chaîne.
+- **Prévention** : écrire le script dans un fichier puis `scp -O` (le Pi n'a pas de serveur SFTP), jamais de
+  heredoc avec du texte français dans `ssh '…'`.
+
+### Garde-fou de `preparer-sd.sh` déclenché à tort (14/12/2026)
+- **Cause** : `lsblk -dno RM` renvoie `  1` (espaces) ; la comparaison avec `1` échoue.
+- **Correction** : `| tr -d " "` ; rien n'avait été écrit sur la carte.
+
 ## Home Assistant
 
 ### Relais HTTP Tailscale → erreur 400 (24/11/2026)
