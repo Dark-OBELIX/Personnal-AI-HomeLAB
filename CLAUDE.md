@@ -102,6 +102,8 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
 - Révoquer l'ancien jeton du bot Discord Yuca (portail développeur Discord, côté Hugo).
 - Imprimante (à son prochain allumage) : remplacer `192.168.1.36` par `192.168.1.40` dans `trusted_clients` de
   `moonraker.conf`, vérifier Moonraker dans HA et le relais 8443 ; puis vérifier les ampoules en `.21`/`.22`.
+- Serveur en câble Ethernet sur la Bbox (clé Wi-Fi RTL8188EUS ~10 Mbit/s) : nouvelle MAC → déplacer la réservation
+  `.112`, `/etc/network/interfaces`, vérifier HA, Tailscale, bandeau LED (MQTT). Reporté par Hugo le 14/12/2026.
 - Maison comme tableau de bord par défaut (réglage par utilisateur ou global : accord de Hugo).
 - Test d'exposition de la webcam (v4l2) ; page d'accueil propre à Flo ; AdGuard pour toute la maison
   (réglage Bbox) ; Google Drive pour la sauvegarde avec son propre client OAuth ; Énergie / Linky ; HomePod ;
