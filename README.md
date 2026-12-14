@@ -44,7 +44,7 @@ printf 'deb http://deb.debian.org/debian trixie main contrib non-free-firmware\n
 apt update && apt upgrade -y
 ```
 
-IP `192.168.1.112` réservée dans la Bbox (MAC `70:f1:1c:49:2a:66`).
+IP `192.168.1.112` réservée dans la Bbox (MAC `70:f1:1c:49:2a:66`), voir [Plan d'adressage](#plan-dadressage-du-réseau).
 
 **2. SSH par clé** :
 
@@ -107,7 +107,7 @@ Puis les relais HTTPS (liste aussi dans chaque sauvegarde, `infos/tailscale-serv
 tailscale serve --bg --tls-terminated-tcp=443 tcp://localhost:8123   # Home Assistant
 for p in "5001 5001" "8444 8095" "8445 8096" "8446 8097" "8447 8098" "8448 8099" "8449 8091" "8450 3003"; do
   set -- $p; tailscale serve --bg --https=$1 http://127.0.0.1:$2; done
-tailscale serve --bg --https=8443 http://192.168.1.197:80            # Fluidd
+tailscale serve --bg --https=8443 http://192.168.1.23:80            # Fluidd
 ```
 
 Les relais HTTP de HA donnent une erreur 400 (voir [error.md](error.md)) : on passe en TCP. Les connexions
@@ -179,7 +179,7 @@ systemctl daemon-reload && systemctl enable --now homelab-etat.timer
 
 Firmware [`firmware/led_web/`](firmware/led_web/README.md) (ESP32, ESP-IDF 5.2, `.env` propre : Wi-Fi, pixels,
 `MQTT_URI=mqtt://192.168.1.112:1883`, OTA), découverte MQTT : `light.chambre_bandeau_chambre`,
-`select.chambre_bandeau_chambre_preset`, bouton « Enregistrer comme preset ». IP `.9` réservée.
+`select.chambre_bandeau_chambre_preset`, bouton « Enregistrer comme preset ». IP `.20` réservée.
 
 - Intégration **MQTT** de HA : broker `127.0.0.1:1883`, identifiants `MQTT_USER` / `MQTT_PASSWORD` du `.env`.
 - Carte `custom:led-strip-card` (couleurs rapides, couleur personnalisée, luminosité, presets) : onglet
@@ -193,7 +193,7 @@ Firmware [`firmware/led_web/`](firmware/led_web/README.md) (ESP32, ESP-IDF 5.2, 
 
 Deux ampoules Tuya RGB + blanc (2 700–6 500 K), protocole 3.5, pilotées **en local** par l'intégration
 communautaire [Tuya Local](https://github.com/make-all/tuya-local) 2026.11.2 (non versionnée) :
-`light.ampoule_energizer_1` (192.168.1.15) et `light.ampoule_energizer_2` (192.168.1.85).
+`light.ampoule_energizer_1` (192.168.1.21) et `light.ampoule_energizer_2` (192.168.1.22).
 
 ```bash
 cd /opt/stacks/homelab && T=$(mktemp -d)
@@ -230,14 +230,14 @@ Clé sur un port **USB 2** (`/dev/serial/by-id/usb-0658_0200-if00`) → `zwave-j
 
 ### Imprimante 3D (Elegoo Neptune 4 Pro, Klipper)
 
-Carte MKS Pi embarquée (Klipper, Moonraker `:7125`, Fluidd `:80`), Wi-Fi par antenne USB, IP `.197`.
+Carte MKS Pi embarquée (Klipper, Moonraker `:7125`, Fluidd `:80`), Wi-Fi par antenne USB, IP `.23`.
 
 - Wi-Fi confié à NetworkManager par [`services/imprimante/wifi-networkmanager.sh`](services/imprimante/wifi-networkmanager.sh),
   économie d'énergie Wi-Fi coupée (`802-11-wireless.powersave 2`).
 - `ssh imprimante` depuis le serveur (clé `/root/.ssh/id_ed25519_imprimante`). Moonraker n'accepte que le
-  serveur et le laptop Vador-2 (`192.168.1.36`, OrcaSlicer).
+  serveur et le laptop Vador-2 (`192.168.1.40`, OrcaSlicer).
 - Intégration communautaire [Moonraker](https://github.com/marcolivierarsenault/moonraker-home-assistant)
-  1.14.0 (non versionnée) : hôte `192.168.1.197`, port `7125`, appareil `mkspi`.
+  1.14.0 (non versionnée) : hôte `192.168.1.23`, port `7125`, appareil `mkspi`.
 
 ```bash
 cd /opt/stacks/homelab && T=$(mktemp -d)
@@ -424,6 +424,29 @@ systemctl daemon-reload && systemctl enable --now homelab-sentinelle.timer
 6. Clé SSH du PC protégée par phrase de passe, sans seconde clé : secours = clavier + écran.
 7. Garder les deux clés de chiffrement de la sauvegarde hors du serveur ; tester une restauration de temps
    en temps.
+
+## Plan d'adressage du réseau
+
+Box : Bbox `192.168.1.254`. Plage **dynamique** (DHCP) réduite à **.100 – .200** ; les IP **fixes** sont des
+réservations par adresse MAC dans la Bbox (Réseau → DHCP), rangées par usage :
+
+| Plage | Usage | Réservations |
+|---|---|---|
+| .2 – .19 | Infrastructure | (libre ; le serveur reste en `.112` pour ne pas reflasher le bandeau LED) |
+| .20 – .39 | Domotique | `.20` bandeau LED chambre, `.21` ampoule 1, `.22` ampoule 2, `.23` imprimante, `.24` Salon |
+| .40 – .59 | Hugo | `.40` Vador-2 (laptop), `.41` Skywalker (iPhone) |
+| .60 – .79 | Flo | `.60` PC pro, `.61` MacBook, `.62` iPad, `.63` téléphone A36 |
+| .100 – .200 | Dynamique | invités, appareils inconnus |
+| `.112` | Serveur | exception, dans la plage dynamique mais réservé |
+
+- Une réservation suit l'adresse MAC : sur iPhone, iPad et Mac, régler « Adresse Wi-Fi privée » sur **Fixe**
+  (ou désactivée) pour ce réseau, sinon l'appareil reprend une IP dynamique.
+- Un appareil prend sa nouvelle IP au renouvellement du bail (24 h max) ou en se reconnectant.
+- IP écrites en dur à changer si on déplace l'appareil : **serveur** (firmware du bandeau LED pour MQTT,
+  `advertise_ip` dans `routines_siri.yaml`, SSH) ; **imprimante** (`imprimante.yaml`, `sauvegarde.sh`, relais
+  Tailscale 8443, intégration Moonraker, `~/.ssh/config` du serveur) ; **ampoules** (hôte Tuya Local) ;
+  **laptop** (`trusted_clients` de Moonraker sur l'imprimante).
+- Réservations désactivées laissées dans la Bbox : anciennes adresses privées (« CHEPA-* », PRO_Floriane_1).
 
 ## Blocage des publicités (AdGuard Home)
 

@@ -6,10 +6,10 @@
 # - automatisations : liste des fichiers, notification iPhone en fin d'impression ou en cas d'incident,
 #   avec l'image de la caméra camera.bureau_cam_imprimante (webcam USB du serveur, service webcam)
 #
-# Adresse de l'imprimante : 192.168.1.197 (bail à réserver dans la Bbox).
+# Adresse de l'imprimante : 192.168.1.23 (réservée dans la Bbox).
 
 rest:
-  - resource: http://192.168.1.197:7125/server/files/list?root=gcodes
+  - resource: http://192.168.1.23:7125/server/files/list?root=gcodes
     scan_interval: 60
     timeout: 10
     sensor:

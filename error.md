@@ -9,7 +9,7 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 - **Symptôme** : HA injoignable en local, le bandeau LED ne trouve plus MQTT.
 - **Cause** : pas de réservation DHCP, le serveur est revenu en `.111` après le redémarrage du dimanche.
 - **Correction** : baux réservés dans la Bbox : serveur `.112` (`70:f1:1c:49:2a:66`), bandeau `.9`,
-  imprimante `.197`, ampoules `.15` et `.85`.
+  imprimante `.197`, ampoules `.15` et `.85` (déplacés le 14/12/2026 : voir « Plan d'adressage » du README).
 - **Prévention** : tout appareil appelé par son IP → réservation dans la Bbox.
 
 ### Les conteneurs ne résolvent plus aucun nom (5/12/2026)
@@ -117,7 +117,7 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 - **Cause** : le Wi-Fi de l'imprimante décroche (économie d'énergie Wi-Fi).
 - **Correction** : `802-11-wireless.powersave 2` sur l'imprimante ; secours : fin détectée par la prise
   (< 30 W pendant 3 min) et alerte « injoignable ».
-- Erreurs `Cannot connect to host 192.168.1.197:7125` dans le journal HA = imprimante éteinte : normal.
+- Erreurs `Cannot connect to host 192.168.1.23:7125` dans le journal HA = imprimante éteinte : normal.
 
 ### Wi-Fi de l'imprimante caché (« wpa_supplicant couldn't grab this interface »)
 - **Cause** : l'image MKS lance son propre `wpa_supplicant` (service `makerbase-wlan0`).

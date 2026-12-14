@@ -16,7 +16,8 @@ après chaque nouvelle erreur résolue.
 | Repo sur le serveur | `/opt/stacks/homelab` (autres stacks : `/opt/stacks/yuca`, Dockge dans `dockge/`) |
 | Clone local (laptop Vador-2) | `/home/hugo/Documents/0_Perso/0_2_Projets_perso/4-HomeLab-Appart/homelab` |
 | Home Assistant | `http://192.168.1.112:8123`, `https://serveurhome.tail935d3b.ts.net` ; version épinglée dans `docker-compose.yml` |
-| Box | Bbox (Bouygues), `192.168.1.254` / `mabbox.bytel.fr` ; pas de Wi-Fi invité |
+| Box | Bbox (Bouygues), `192.168.1.254` / `mabbox.bytel.fr` ; pas de Wi-Fi invité ; DHCP dynamique .100–.200, IP fixes rangées (README « Plan d'adressage ») |
+| IP fixes | bandeau `.20`, ampoules `.21` `.22`, imprimante `.23`, Salon `.24`, Vador-2 `.40`, Skywalker `.41`, Flo `.60–.63` |
 | Comptes HA | `Home_hugo` (admin), `Flo` (non admin) ; notifications iPhone : `notify.mobile_app_skywalker` |
 
 Un connecteur MCP Home Assistant (`mcp__home-assistant__*`) est souvent disponible : l'utiliser pour lire des
@@ -98,6 +99,8 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
 ## En cours / idées en attente (à proposer, pas à faire d'office)
 
 - Révoquer l'ancien jeton du bot Discord Yuca (portail développeur Discord, côté Hugo).
+- Imprimante (à son prochain allumage) : remplacer `192.168.1.36` par `192.168.1.40` dans `trusted_clients` de
+  `moonraker.conf`, vérifier Moonraker dans HA et le relais 8443 ; puis vérifier les ampoules en `.21`/`.22`.
 - Maison comme tableau de bord par défaut (réglage par utilisateur ou global : accord de Hugo).
 - Test d'exposition de la webcam (v4l2) ; page d'accueil propre à Flo ; AdGuard pour toute la maison
   (réglage Bbox) ; Google Drive pour la sauvegarde avec son propre client OAuth ; Énergie / Linky ; HomePod ;

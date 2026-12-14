@@ -26,7 +26,7 @@ DISQUE=/mnt/hdd
 DEST=$DISQUE/sauvegardes
 GARDER_JOURS=30
 REDEMARRAGE=dimanche
-IMPRIMANTE=http://192.168.1.197
+IMPRIMANTE=http://192.168.1.23
 [[ -r /etc/homelab/sauvegarde.conf ]] && source /etc/homelab/sauvegarde.conf
 
 JOUR=$(date +%F)
