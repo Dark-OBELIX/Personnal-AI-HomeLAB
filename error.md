@@ -1,0 +1,147 @@
+# Erreurs rencontrées et corrections
+
+Journal des pannes et pièges déjà résolus. **À lire avant de diagnostiquer** ; **à compléter** après chaque
+nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → cause → correction → prévention.
+
+## Réseau, DNS, Bbox
+
+### Le serveur change d'IP après un redémarrage (5/12/2026)
+- **Symptôme** : HA injoignable en local, le bandeau LED ne trouve plus MQTT.
+- **Cause** : pas de réservation DHCP, le serveur est revenu en `.111` après le redémarrage du dimanche.
+- **Correction** : baux réservés dans la Bbox : serveur `.112` (`70:f1:1c:49:2a:66`), bandeau `.9`,
+  imprimante `.197`, ampoules `.15` et `.85`.
+- **Prévention** : tout appareil appelé par son IP → réservation dans la Bbox.
+
+### Les conteneurs ne résolvent plus aucun nom (5/12/2026)
+- **Symptôme** : météo, radar, Yuca en erreur (DNS).
+- **Cause** : au démarrage, Docker reprend le DNS de l'hôte, que Tailscale réécrit en `100.100.100.100`,
+  injoignable depuis les conteneurs.
+- **Correction** : DNS des conteneurs fixé dans `securite/daemon.json` (Bbox puis `1.1.1.1`) ; sur le serveur,
+  `tailscale set --accept-dns=false`.
+
+### Quad9 en DNS classique ne répond pas (6/12/2026)
+- **Symptôme** : résolutions qui ratent par intermittence.
+- **Cause** : `9.9.9.9` / `149.112.112.112` en port 53 bloqués sur la ligne Bouygues.
+- **Correction** : Quad9 seulement en DNS chiffré (DoH) dans AdGuard ; retiré de `daemon.json`.
+
+### Sites et apps qui ne chargent pas avec AdGuard (6/12/2026)
+- **Symptôme** : X ne charge pas, `github.com` introuvable.
+- **Cause** : limite de débit par défaut d'AdGuard (20 requêtes/s par sous-réseau), rafales ignorées en silence.
+- **Correction** : `ratelimit: 0` (DNS joignable seulement du réseau local et de Tailscale) ; cache optimiste.
+
+### `mabbox.bytel.fr` introuvable depuis un conteneur
+- **Cause** : le nom ne se résout qu'en IPv6 à la maison, le réseau Docker est en IPv4 seul.
+- **Correction** : `extra_hosts: mabbox.bytel.fr:192.168.1.254` dans le compose (certificat toujours vérifié) ;
+  réécriture du même nom dans AdGuard.
+
+### Échec DNS sur `github.com` au `git push` depuis le laptop (11/12/2026)
+- Passager : relancer. Si ça persiste, vérifier AdGuard (Tailscale → DNS global `100.115.184.5`).
+
+### Option Bbox « Appliquer les pauses à tous vos nouveaux appareils » (11/12/2026)
+- **Piège** : activée par défaut ; avec la pause 24 h des ampoules, **tout nouvel appareil** aurait été privé
+  d'Internet.
+- **Correction** : option désactivée (Hugo veut qu'un nouvel appareil ait Internet).
+
+### Clics au mauvais endroit dans l'interface de la Bbox (11/12/2026)
+- **Symptôme** : des interrupteurs Salon et Serveurhome basculés par erreur dans le contrôle d'accès ; un
+  changement d'ampoule 2 non enregistré (clics trop rapides).
+- **Correction** : remis en état ; cliquer par `ref` (après `scroll_to`), jamais par coordonnées après un
+  défilement, un changement à la fois, puis **recharger la page et relire** (`[role=switch]` `aria-checked`).
+
+## Home Assistant
+
+### Relais HTTP Tailscale → erreur 400 (24/11/2026)
+- **Cause** : les versions récentes ignorent le bloc `http:` de `configuration.yaml`, donc le proxy n'est pas
+  « de confiance ».
+- **Correction** : relais TCP : `tailscale serve --bg --tls-terminated-tcp=443 tcp://localhost:8123`.
+  Conséquence : les connexions distantes apparaissent comme `127.0.0.1` / `::1` (Sentinelle le précise).
+
+### Automatisations faites dans l'interface impossibles à enregistrer (5/12/2026)
+- **Cause** : `automations.yaml`, `scripts.yaml`, `scenes.yaml` absents.
+- **Correction** : créés vides et inclus par `configuration.yaml`.
+
+### HACS supprimé au démarrage (HA 2026.12)
+- **Cause** : HA 2026.12 intègre HACS (Marketplace) et bloque l'ancien (`BLOCKED_CUSTOM_INTEGRATIONS`).
+- **Correction** : intégrations communautaires installées à la main (Moonraker, Tuya Local) ou par le
+  Marketplace.
+
+### Modifications de pages perdues
+- **Cause** : les pages sont réécrites par `make_navigation.py` ; HA réécrit aussi `.storage` depuis sa
+  mémoire s'il tourne pendant l'écriture.
+- **Prévention** : modifier le script, pas l'interface ; toujours **HA arrêté** pendant `make_*.py`.
+
+### Carte modifiée mais ancienne version affichée
+- **Cause** : cache du navigateur et de l'app.
+- **Correction** : incrémenter `CARD_VERSION` (ou `AUTRES_CARTES` pour `led-strip-card`) et relancer
+  `make_navigation.py`.
+
+### La Vue d'ensemble ne prend pas de cartes (11/12/2026)
+- **Constat** : depuis HA 2026.2, la Vue d'ensemble et ses pages de pièces sont générées : seulement des
+  favoris. Hugo voulait la carte couleur dans Vue d'ensemble → Salon.
+- **Contournement** : onglets Salon et Chambre dans le tableau de bord Maison (et éventuellement Maison par
+  défaut).
+
+### Capteurs d'agenda en erreur avant le premier relevé (7/12/2026)
+- **Correction** : modèles protégés (`default`, `is defined`), événements calculés après la lecture des
+  agendas.
+
+### Scène avec `brightness_pct` (11/12/2026)
+- **Piège** : non accepté de façon fiable dans une scène ; utiliser `brightness: 0–255` (40 % = 102) et
+  `color_temp_kelvin`.
+
+### Tickets resto : dépense Apple Pay comptée deux fois (8/12/2026)
+- **Cause** : la dépense était aussi enregistrée comme correction du solde.
+- **Correction** : corrections et dépenses séparées dans `packages/tickets_resto.yaml`.
+
+### Trajets : heure de départ perdue entre deux étapes (7/12/2026)
+- **Correction** : l'heure passe en texte entre les étapes de l'automatisation ; lieu nettoyé
+  (« Code Postal : / Ville : ») avant la recherche TomTom.
+
+### Notification Sentinelle de tout le journal après un redémarrage (9/12/2026)
+- **Correction** : condition sur l'ancien état (`dernier_id` défini) ; registre protégé par
+  `input_boolean.sentinelle_registre_initialise` (sinon un registre perdu accepterait tout).
+
+## Appareils
+
+### Ampoules Energizer « Indisponible » (11/12/2026)
+- **Cause** : l'interrupteur mural coupe le courant ; erreur Tuya Local `901: Network Error: Unable to Connect`.
+- **Correction** : aucune ; laisser l'interrupteur allumé et éteindre depuis HA.
+- **À savoir** : une ampoule réinitialisée change de clé locale → réappairer dans Smart Life (décocher la pause
+  Internet de la Bbox le temps de l'opération) et refaire l'ajout Tuya Local.
+
+### Installation d'une intégration par zip impossible (11/12/2026)
+- **Cause** : `unzip` absent du serveur ; dans une chaîne `&&`, `set -e` n'a pas arrêté le script.
+- **Correction** : `curl -fsSL …tar.gz | tar xz`.
+
+### Imprimante : fin d'impression non vue par HA (6/12/2026)
+- **Cause** : le Wi-Fi de l'imprimante décroche (économie d'énergie Wi-Fi).
+- **Correction** : `802-11-wireless.powersave 2` sur l'imprimante ; secours : fin détectée par la prise
+  (< 30 W pendant 3 min) et alerte « injoignable ».
+- Erreurs `Cannot connect to host 192.168.1.197:7125` dans le journal HA = imprimante éteinte : normal.
+
+### Wi-Fi de l'imprimante caché (« wpa_supplicant couldn't grab this interface »)
+- **Cause** : l'image MKS lance son propre `wpa_supplicant` (service `makerbase-wlan0`).
+- **Correction** : `services/imprimante/wifi-networkmanager.sh` confie le Wi-Fi à NetworkManager.
+
+### Radar bloqué (erreurs 429) (5/12/2026)
+- **Cause** : adsb.lol plafonne à 500 requêtes/jour.
+- **Correction** : source adsb.fi, appels espacés d'au moins 1,5 s.
+
+### Fond de carte OpenStreetMap refusé (403)
+- **Cause** : HA n'envoie pas d'en-tête Referer.
+- **Correction** : fond Esri « gris foncé ».
+
+### Flash du bandeau LED : « Input/output error » sur `/dev/ttyUSB0`
+- **Correction** : débrancher / rebrancher l'ESP32 (CH340), autre port ou autre câble.
+
+### Aeon Z-Stick S2 inutilisable
+- **Cause** : Z-Wave JS ne gère que les séries 500+. Z-Stick Gen5 : port **USB 2** obligatoire.
+
+## Accès
+
+### Compte Tailscale partagé (Flo) qui ne joint rien
+- **Cause** : pas de règle pour `autogroup:shared` dans la politique d'accès.
+- **Correction** : `{"src": ["autogroup:shared"], "dst": ["serveurhome"], "ip": ["tcp:443", "tcp:8123"]}`.
+
+### Navigateur intégré de Claude bloqué sur la page de connexion HA
+- Pas de vérification visuelle possible : Hugo vérifie sur son iPhone (ne jamais saisir son mot de passe).
