@@ -262,7 +262,8 @@ rm -rf $T && docker compose restart homeassistant
 Réfrigérateur-congélateur **LG GBBSJ10DEP**, en Wi-Fi sur **La Bourgogne** (`192.168.20.10`, voir Plan
 d'adressage), relié au cloud LG. Intégration officielle **LG ThinQ** de HA (cloud) avec un **jeton d'accès
 personnel** créé par Hugo sur `connect-pat.lgthinq.com` (toutes les autorisations ; jamais dans Git). Le même
-compte LG remonte aussi le **lave-linge** (pièce Salle de bain).
+compte LG remonte aussi le **lave-linge** (pièce Salle de bain, `*.salle_de_bain_lave_linge_*` : état, temps
+restant, fin différée, cycles, erreurs), lui aussi sur La Bourgogne (`192.168.20.11`).
 
 - Entités `*.cuisine_refrigerateur_*` (pièce Cuisine) : porte, **consignes** frigo / congélateur (`number`,
   réglables ; l'API ne donne pas la température mesurée), Super Cool (`refroidissement_express`), Super Freeze
@@ -505,6 +506,7 @@ Appareils connectés (réservations du Pi, `uci show dhcp | grep host`) :
 | IP | Appareil | Notes |
 |---|---|---|
 | `192.168.20.10` | Frigo LG GBBSJ10DEP (`frigo-lg`, MAC `90:7a:be:8f:f2:d2`) | LG ThinQ, cloud (AWS Irlande) ; appairé avec l'appli ThinQ, iPhone sur La Bourgogne |
+| `192.168.20.11` | Lave-linge LG (`lave-linge-lg`, MAC `0c:0f:d8:08:28:bc`) | LG ThinQ, cloud ; même procédure d'appairage |
 
 Rangement : `.10 – .49` électroménager, `.50 – .99` objets divers, `.100 – .200` dynamique.
  Plus tard : ampoules (sans Internet ; il faudra une route
