@@ -5,6 +5,7 @@
 #   /mnt/hdd/sauvegardes/
 #     quotidien/AAAA-MM-JJ/        une copie complète par nuit (fichiers inchangés : liens durs, ~0 octet)
 #       conf/                      tout ce qu'il faut pour remonter le serveur (stacks, .env, HA, /etc, Tailscale…)
+#         pi-bourgogne/            configuration OpenWrt du Pi « La Bourgogne » (sysupgrade -b)
 #       bases/                     bases SQLite copiées à chaud et vérifiées (HA, routines, Yuca, Dockge)
 #       donnees/                   enregistrements Pépito
 #       infos/                     paquets installés, images Docker, ports Tailscale, état des disques
@@ -82,6 +83,16 @@ rsync -aR --numeric-ids $(lien conf) \
   --exclude='home-assistant.log*' --exclude='__pycache__/' \
   --exclude='/opt/stacks/homelab/data/pepito/' --exclude='/var/lib/docker/volumes/backingFsBlockDev' \
   "${existants[@]}" "$TMP/conf/" || [[ $? == 24 ]]   # 24 : fichier disparu pendant la copie (normal)
+
+# Pi « La Bourgogne » (OpenWrt) : archive de sa configuration par l'accès SSH restreint du serveur
+# (clé /root/.ssh/id_ed25519_pi_bourgogne, commande forcée services/bourgogne/acces-serveur.sh). Contient la
+# clé Wi-Fi de La Bourgogne : reste sur le disque dur et dans la copie chiffrée, jamais dans Git.
+mkdir -p "$TMP/conf/pi-bourgogne"
+if ! timeout 90 ssh -o BatchMode=yes -o ConnectTimeout=10 pi-bourgogne sauvegarde > "$TMP/conf/pi-bourgogne/config-openwrt.tar.gz" 2>/dev/null \
+   || ! tar -tzf "$TMP/conf/pi-bourgogne/config-openwrt.tar.gz" >/dev/null 2>&1; then
+  log "Pi La Bourgogne injoignable : sa configuration n'est pas dans cette sauvegarde"
+  rm -f "$TMP/conf/pi-bourgogne/config-openwrt.tar.gz"
+fi
 
 # ── 3. Données : enregistrements Pépito ───────────────────────────────────────
 log "Données"
