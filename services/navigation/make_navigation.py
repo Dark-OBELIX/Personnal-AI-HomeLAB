@@ -1,6 +1,6 @@
 """Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
-    🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Énergie
+    🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Cuisine, Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services, Sécurité
@@ -12,7 +12,7 @@
 
 Chaque onglet reprend la vue définie dans le make_dashboard.py de son service (VIEW, et la ressource
 de sa carte : CARD_URL / CARD_VERSION). Les anciennes pages séparées sont retirées de la barre latérale.
-La page Maison (créée dans l'interface) reçoit ses onglets d'ici : VUE_MAISON, VUE_SALON, VUE_CHAMBRE, Énergie.
+La page Maison (créée dans l'interface) reçoit ses onglets d'ici : VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, Énergie.
 
 À lancer sur le serveur, Home Assistant ARRÊTÉ (il réécrit ses fichiers en mémoire) :
 
@@ -161,6 +161,16 @@ def _bouton(nom, icone, action, entite, cible=None, **plus):
 _CHAUDE = ("Lumière chaude", "mdi:candle", "scene.turn_on", "scene.salon_lumiere_chaude")
 _BLANCHE = ("Lumière blanche", "mdi:white-balance-sunny", "scene.turn_on", "scene.salon_lumiere_blanche")
 _ON_OFF_SALON = ("Allumer / éteindre", "mdi:ceiling-light", "light.toggle", "light.plafonnier_salon")
+# Frigo LG (intégration LG ThinQ, réseau La Bourgogne) : températures = CONSIGNES réglées (l'API LG ne donne
+# pas la température mesurée), porte, modes express, énergie.
+_FRIGO = {"porte": "binary_sensor.cuisine_refrigerateur_porte",
+          "frigo": "number.cuisine_refrigerateur_temperature_de_fridge",
+          "congel": "number.cuisine_refrigerateur_temperature_de_freezer",
+          "super_cool": "switch.cuisine_refrigerateur_refroidissement_express",
+          "super_freeze": "switch.cuisine_refrigerateur_mode_express",
+          "eco": "binary_sensor.cuisine_refrigerateur_ecologique",
+          "energie_jour": "sensor.cuisine_refrigerateur_energie_aujourd_hui",
+          "energie_mois": "sensor.cuisine_refrigerateur_energie_ce_mois_ci"}
 VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_columns": 2, "sections": [
     {"type": "grid", "cards": [
         {"type": "heading", "heading": "Lumières", "icon": "mdi:lightbulb-group"},
@@ -170,6 +180,14 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
         # allume le bandeau sur son dernier preset (packages/chambre.yaml), ou l'éteint
         _bouton("Bandeau chambre", "mdi:led-strip-variant", "script.turn_on", "light.chambre_bandeau_chambre",
                 cible="script.chambre_bandeau_basculer", show_state=True, state_color=True),
+    ]},
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Cuisine", "icon": "mdi:fridge"},
+        {"type": "tile", "entity": _FRIGO["porte"], "name": "Porte du frigo", "grid_options": {"columns": 6}},
+        {"type": "tile", "entity": _FRIGO["frigo"], "name": "Frigo", "icon": "mdi:fridge-bottom",
+         "grid_options": {"columns": 3}},
+        {"type": "tile", "entity": _FRIGO["congel"], "name": "Congélateur", "icon": "mdi:fridge-top",
+         "grid_options": {"columns": 3}},
     ]},
 ]}
 # Salon (packages/salon.yaml) : 3 boutons, choix de l'ampoule (les deux, 1 ou 2), carte couleur du bandeau
@@ -197,6 +215,23 @@ VUE_CHAMBRE = {"title": "Chambre", "path": "chambre", "icon": "mdi:bed", "type":
     {"type": "heading", "heading": "Chambre", "icon": "mdi:bed"},
     {"type": "custom:led-strip-card", "entity": "light.chambre_bandeau_chambre", "name": "Bandeau LED",
      "transition": 0.5, "grid_options": {"columns": "full"}},
+]}]}
+# Cuisine : frigo LG (consignes réglables, modes express, énergie)
+VUE_CUISINE = {"title": "Cuisine", "path": "cuisine", "icon": "mdi:fridge", "type": "sections", "max_columns": 2,
+               "sections": [{"type": "grid", "cards": [
+    {"type": "heading", "heading": "Frigo LG", "icon": "mdi:fridge"},
+    {"type": "tile", "entity": _FRIGO["porte"], "name": "Porte", "grid_options": {"columns": "full"}},
+    {"type": "tile", "entity": _FRIGO["frigo"], "name": "Frigo (consigne)", "icon": "mdi:fridge-bottom",
+     "features": [{"type": "numeric-input", "style": "buttons"}], "grid_options": {"columns": 6, "rows": 2}},
+    {"type": "tile", "entity": _FRIGO["congel"], "name": "Congélateur (consigne)", "icon": "mdi:fridge-top",
+     "features": [{"type": "numeric-input", "style": "buttons"}], "grid_options": {"columns": 6, "rows": 2}},
+    {"type": "tile", "entity": _FRIGO["super_cool"], "name": "Super Cool", "icon": "mdi:snowflake",
+     "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": _FRIGO["super_freeze"], "name": "Super Freeze", "icon": "mdi:snowflake-variant",
+     "grid_options": {"columns": 6}},
+    {"type": "heading", "heading": "Consommation", "icon": "mdi:lightning-bolt", "heading_style": "subtitle"},
+    {"type": "tile", "entity": _FRIGO["energie_jour"], "name": "Aujourd'hui", "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": _FRIGO["energie_mois"], "name": "Ce mois-ci", "grid_options": {"columns": 6}},
 ]}]}
 # Favoris de la « Vue d'ensemble » (panneau « home », générée par HA) : frontend/system_data, clé « home »
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
@@ -285,11 +320,11 @@ def main(storage: Path) -> None:
             f.unlink()
     print("Anciennes pages retirées : " + ", ".join(sorted(ANCIENNES_PAGES)))
 
-    # Maison : onglets Maison (boutons simples), Salon, Chambre (réglages détaillés), Énergie
+    # Maison : onglets Maison (boutons simples), Salon, Chambre, Cuisine (réglages détaillés), Énergie
     maison_path = storage / f"lovelace.{MAISON}"
     if maison_path.exists():
         maison = read_json(maison_path, {})
-        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_ENERGIE)]
+        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_ENERGIE)]
         write_json(maison_path, maison)
         print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
 

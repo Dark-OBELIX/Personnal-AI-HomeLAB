@@ -120,7 +120,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
-| 🏠 Maison | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre), **Salon**, **Chambre**, **Énergie** |
+| 🏠 Maison | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Énergie** |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Info Wi-Fi, Services, Sécurité |
@@ -256,6 +256,20 @@ rm -rf $T && docker compose restart homeassistant
   décroche : alerte « injoignable » et fin détectée par la prise (< 30 W pendant 3 min).
 - Entités de la prise renommées par [`services/imprimante/prise_registre.py`](services/imprimante/prise_registre.py)
   (HA arrêté).
+
+### Frigo LG (LG ThinQ)
+
+Réfrigérateur-congélateur **LG GBBSJ10DEP**, en Wi-Fi sur **La Bourgogne** (`192.168.20.10`, voir Plan
+d'adressage), relié au cloud LG. Intégration officielle **LG ThinQ** de HA (cloud) avec un **jeton d'accès
+personnel** créé par Hugo sur `connect-pat.lgthinq.com` (toutes les autorisations ; jamais dans Git). Le même
+compte LG remonte aussi le **lave-linge** (pièce Salle de bain).
+
+- Entités `*.cuisine_refrigerateur_*` (pièce Cuisine) : porte, **consignes** frigo / congélateur (`number`,
+  réglables ; l'API ne donne pas la température mesurée), Super Cool (`refroidissement_express`), Super Freeze
+  (`mode_express`), mode éco, énergie (jour, hier, mois), notifications (`event`).
+- Pages : tuiles porte + consignes dans l'onglet Maison, détail dans l'onglet **Cuisine**.
+- Réappairer : appli LG ThinQ, iPhone **sur La Bourgogne**, QR code à côté de l'écran du frigo, bouton
+  « Wi-Fi » 3 s sur le frigo.
 
 ### Webcam USB (go2rtc)
 
