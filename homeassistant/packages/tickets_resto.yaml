@@ -69,13 +69,39 @@ script:
         example: "apple_pay"
     variables:
       # « 12,50 € », « 12.50 », « -12,50 » → 12.5 (le signe n'est pas gardé : c'est une dépense)
+      # premier nombre trouvé (« 12,50 € », « EUR 12.50 », « 1 234,56 € », « -8,61 ») ; 0 si rien
       m: >-
-        {{ (montant | string | replace(',', '.') | regex_replace('[^0-9.]', '') | float(0)) | round(2) }}
+        {% set txt = (montant | default('') | string) | replace('\u202f', '') | replace('\xa0', '') | replace(' ', '') %}
+        {% set nums = txt | replace(',', '.') | regex_findall('[0-9]+(?:\\.[0-9]+)?') %}
+        {{ (nums[0] | float(0) if nums else 0) | round(2) }}
       nom: "{{ (commercant | default('') | string | trim) or 'Inconnu' }}"
       origine: "{{ source | default('apple_pay') }}"
+    trace:
+      stored_traces: 20   # garder les derniers appels du raccourci pour comprendre un échec
     sequence:
-      - condition: template
-        value_template: "{{ m > 0 }}"
+      # montant illisible : on ne se tait plus (avant, le script s'arrêtait sans rien dire), on montre
+      # sur l'iPhone et dans le journal ce que le raccourci a réellement envoyé
+      - if:
+          - condition: template
+            value_template: "{{ m <= 0 }}"
+        then:
+          - action: system_log.write
+            data:
+              level: warning
+              logger: tickets_resto
+              message: >-
+                Dépense ignorée : montant illisible. Reçu montant={{ montant | default('(absent)') | string | truncate(80) }}
+                commercant={{ commercant | default('(absent)') | string | truncate(60) }} source={{ origine }}
+          - action: notify.mobile_app_skywalker
+            data:
+              title: "🍽️ Dépense non enregistrée"
+              message: >-
+                Montant reçu illisible : « {{ montant | default('(absent)') | string | truncate(60) }} »
+                ({{ nom }}). Ajoute-la à la main sur la page Tickets resto.
+              data:
+                group: tickets_resto
+                url: /perso/tickets-resto
+          - stop: "Montant illisible"
       - variables:
           nouveau: "{{ [states('input_number.tickets_resto_solde') | float(0) - m, 0] | max | round(2) }}"
       - action: input_text.set_value
