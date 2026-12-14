@@ -97,14 +97,7 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
 - Le serveur est un client du Wi-Fi : pare-feu nftables (`securite/pare-feu.nft`) qui bloque tout Internet
   entrant ; rien n'est exposé hors Tailscale.
 
-## En cours / idées en attente (à proposer, pas à faire d'office)
+## En cours / idées en attente
 
-- Révoquer l'ancien jeton du bot Discord Yuca (portail développeur Discord, côté Hugo).
-- Imprimante (à son prochain allumage) : remplacer `192.168.1.36` par `192.168.1.40` dans `trusted_clients` de
-  `moonraker.conf`, vérifier Moonraker dans HA et le relais 8443 ; puis vérifier les ampoules en `.21`/`.22`.
-- Serveur en câble Ethernet sur la Bbox (clé Wi-Fi RTL8188EUS ~10 Mbit/s) : nouvelle MAC → déplacer la réservation
-  `.112`, `/etc/network/interfaces`, vérifier HA, Tailscale, bandeau LED (MQTT). Reporté par Hugo le 14/12/2026.
-- Maison comme tableau de bord par défaut (réglage par utilisateur ou global : accord de Hugo).
-- Test d'exposition de la webcam (v4l2) ; page d'accueil propre à Flo ; AdGuard pour toute la maison
-  (réglage Bbox) ; Google Drive pour la sauvegarde avec son propre client OAuth ; Énergie / Linky ; HomePod ;
-  dongle Thread (SONOFF ZBDongle-E) + OTBR quand il sera acheté ; bruit IPv6 sur 5353/18555 dans Sentinelle.
+La liste des chantiers est dans [`TODO.md`](TODO.md) (« to-do domotique ») : la ressortir quand Hugo la demande,
+la tenir à jour (retirer ce qui est fait ou abandonné, ajouter ce qui est reporté). Proposer, ne pas faire d'office.
