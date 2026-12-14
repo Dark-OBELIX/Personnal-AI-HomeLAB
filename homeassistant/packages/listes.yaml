@@ -1,0 +1,25 @@
+# Listes (page Listes) : liste de courses, to-do Hugo, to-do Flo (intégration « Liste de tâches locale »).
+#
+# Ménage hebdomadaire : les éléments cochés « terminés » sont supprimés le dimanche à 1 h 55, juste avant la
+# sauvegarde de 2 h (celle suivie du redémarrage du dimanche, voir services/sauvegarde/), pour que la
+# sauvegarde garde des listes propres. Les éléments non terminés ne sont jamais touchés.
+
+automation:
+  - id: listes_menage_dimanche
+    alias: "Listes : supprimer les éléments terminés (dimanche)"
+    description: "Avant la sauvegarde du dimanche, retire les éléments cochés des 3 listes."
+    mode: single
+    triggers:
+      - trigger: time
+        at: "01:55:00"
+    conditions:
+      - condition: time
+        weekday: sun
+    actions:
+      - action: todo.remove_completed_items
+        target:
+          entity_id:
+            - todo.liste_de_courses
+            - todo.to_do_hugo
+            - todo.to_do_flo
+        continue_on_error: true

@@ -125,7 +125,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Info Wi-Fi, Services, Sécurité |
 | 📋 Activité | `/logbook` | tous | panneau natif |
-| 📋 Listes | `/listes` | tous | 🛒 courses, 👨 To-do Hugo, 👩 To-do Flo |
+| 📋 Listes | `/listes` | tous | 🛒 courses, 👨 To-do Hugo, 👩 To-do Flo ; éléments terminés supprimés le dimanche à 1 h 55, avant la sauvegarde ([`listes.yaml`](homeassistant/packages/listes.yaml)) |
 
 **Tout est écrit par [`services/navigation/make_navigation.py`](services/navigation/make_navigation.py)** : pages,
 onglets, ressources des cartes, favoris de la Vue d'ensemble (`FAVORIS_ACCUEIL`), ordre et panneaux masqués de
