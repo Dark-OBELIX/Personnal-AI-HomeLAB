@@ -104,6 +104,17 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 - **Piège** : non accepté de façon fiable dans une scène ; utiliser `brightness: 0–255` (40 % = 102) et
   `color_temp_kelvin`.
 
+### Tickets resto : paiement Apple Pay non soustrait (14/12/2026)
+- **Symptôme** : le raccourci iPhone appelle bien `script.tickets_resto_depense` (vu dans `last_triggered`),
+  mais le solde ne bouge pas et rien n'apparaît dans l'historique.
+- **Cause** : le montant reçu n'était pas lisible (0 après nettoyage) ; la condition `m > 0` arrêtait le script
+  **sans rien dire** et sans trace gardée. Valeur exacte envoyée par le raccourci : inconnue (pas de trace).
+- **Correction** : lecture du **premier nombre** du texte reçu (espaces insécables, « EUR », parenthèses
+  tolérés) ; si illisible : notification « Dépense non enregistrée » avec la valeur reçue + entrée
+  `tickets_resto` dans le journal ; 20 traces gardées.
+- **Si ça recommence** : la notification montre ce que le raccourci envoie → corriger la variable dans
+  Raccourcis → Automatisation « Transaction » (champ `montant` = variable « Montant » de la transaction).
+
 ### Tickets resto : dépense Apple Pay comptée deux fois (8/12/2026)
 - **Cause** : la dépense était aussi enregistrée comme correction du solde.
 - **Correction** : corrections et dépenses séparées dans `packages/tickets_resto.yaml`.
