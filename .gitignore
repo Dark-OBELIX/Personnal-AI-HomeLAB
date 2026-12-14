@@ -43,3 +43,6 @@ __pycache__/
 
 # Données des services (enregistrements Pépito…)
 data/
+
+# To-do domotique : privée, sur le laptop seulement
+TODO.md

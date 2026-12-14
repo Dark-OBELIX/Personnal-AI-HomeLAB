@@ -99,5 +99,5 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
 
 ## En cours / idées en attente
 
-La liste des chantiers est dans [`TODO.md`](TODO.md) (« to-do domotique ») : la ressortir quand Hugo la demande,
+La liste des chantiers est dans `TODO.md` (« to-do domotique »), **fichier privé hors Git** (laptop seulement) : la ressortir quand Hugo la demande,
 la tenir à jour (retirer ce qui est fait ou abandonné, ajouter ce qui est reporté). Proposer, ne pas faire d'office.

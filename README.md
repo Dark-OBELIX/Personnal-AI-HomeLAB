@@ -658,5 +658,5 @@ Tailscale) : `apt update && apt upgrade` (Docker redémarre tous les conteneurs)
 3. ✅ Réseau domotique séparé « La Bourgogne » (Raspberry Pi sous OpenWrt) : voir Plan d'adressage
 4. Énergie / Linky ; AdGuard pour toute la maison (avec un secours sur le Pi)
 
-Chantiers détaillés : [`TODO.md`](TODO.md). Abandonnés : dongle Thread / OTBR, Coach (PostgreSQL : le service
+Abandonnés : dongle Thread / OTBR, Coach (PostgreSQL : le service
 `postgres` du compose, profil `a-venir`, n'est pas déployé).
