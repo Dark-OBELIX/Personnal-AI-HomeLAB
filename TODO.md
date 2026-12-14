@@ -25,9 +25,7 @@ Retirer une ligne quand c'est fait ou abandonné ; ajouter ce qui est reporté. 
 - [ ] Activer le TOTP sur le compte HA ; ranger les clés de chiffrement de la sauvegarde dans le gestionnaire de
       mots de passe. (Jeton Discord Yuca révoqué et mot de passe admin de la Bbox changé : faits le 14/12.)
 
-## Plus tard
-- [ ] **Coach** (eau, repas, poids, Garmin) avec PostgreSQL.
-
 ## Abandonné (14/12/2026)
 Test de l'alerte porte du frigo, serveur en câble Ethernet, prise connectée pour le sèche-linge (Electrolux non
-connectable), dongle Thread + OTBR, Google Drive avec son propre client OAuth.
+connectable), dongle Thread + OTBR, Google Drive avec son propre client OAuth, Coach
+(eau, repas, poids, Garmin) avec PostgreSQL.

@@ -639,7 +639,8 @@ Tailscale) : `apt update && apt upgrade` (Docker redémarre tous les conteneurs)
 
 1. ✅ Socle : Home Assistant, Tailscale, sauvegardes, sécurité
 2. ✅ Domotique : bandeau LED, ampoules du salon, Z-Wave, imprimante 3D, AdGuard
-3. Dongle Thread / Zigbee (SONOFF ZBDongle-E) et OTBR ; Énergie / Linky
-4. AdGuard pour toute la maison (avec un secours sur Raspberry Pi)
-5. Coach (eau, repas, poids, Garmin) dans HA ou un bot, avec PostgreSQL
-6. Réseau domotique séparé « La Bourgogne » (Raspberry Pi sous OpenWrt) : en place, voir Plan d'adressage
+3. ✅ Réseau domotique séparé « La Bourgogne » (Raspberry Pi sous OpenWrt) : voir Plan d'adressage
+4. Énergie / Linky ; AdGuard pour toute la maison (avec un secours sur le Pi)
+
+Chantiers détaillés : [`TODO.md`](TODO.md). Abandonnés : dongle Thread / OTBR, Coach (PostgreSQL : le service
+`postgres` du compose, profil `a-venir`, n'est pas déployé).
