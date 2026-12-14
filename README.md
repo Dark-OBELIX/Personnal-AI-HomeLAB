@@ -210,7 +210,7 @@ rm -rf $T && docker compose restart homeassistant
   d'accès** (seulement ces deux appareils ; option « nouveaux appareils » désactivée). Pour réappairer : les
   décocher le temps de l'opération.
 - **Salon** ([`packages/salon.yaml`](homeassistant/packages/salon.yaml)) : groupe `light.plafonnier_salon`,
-  scènes `scene.salon_lumiere_blanche` (4 000 K, 40 %) et `scene.salon_lumiere_chaude` (6 500 K, 100 %) : valeurs
+  scènes `scene.salon_lumiere_blanche` (4 000 K, 100 %) et `scene.salon_lumiere_chaude` (6 500 K, 40 %) : valeurs
   inversées d'après le rendu réel des ampoules (14/12/2026).
   Onglet **Salon** : 3 boutons, choix *Les deux / Ampoule 1 / Ampoule 2* (`input_select.salon_ampoule_couleur`)
   et carte couleur `led-strip-card` pour la ou les ampoules choisies.

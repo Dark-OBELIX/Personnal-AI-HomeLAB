@@ -2,7 +2,7 @@
 #
 # - light.plafonnier_salon : les 2 ampoules ensemble (luminosité, blanc, couleur)
 # - 2 préréglages (inversés le 14/12/2026 à la demande de Hugo, d'après le rendu réel des ampoules) :
-#   lumière blanche (4 000 K, 40 %) et lumière chaude (6 500 K, 100 %)
+#   lumière blanche (4 000 K, 100 %) et lumière chaude (6 500 K, 40 %)
 # - chaque ampoule reste pilotable seule : light.ampoule_energizer_1 et light.ampoule_energizer_2
 # Cartes : page Maison, section « Salon » (services/navigation/make_navigation.py) : 3 boutons (chaude,
 # blanche, allumer/éteindre), puis la carte couleur du bandeau LED pour l'ampoule choisie dans
@@ -34,7 +34,7 @@ scene:
     entities:
       light.ampoule_energizer_1: &blanche
         state: "on"
-        brightness: 102   # 40 % (255 = 100 %)
+        brightness: 255
         color_temp_kelvin: 4000   # ces ampoules inversent la température : rendu froid
       light.ampoule_energizer_2: *blanche
 
@@ -44,6 +44,6 @@ scene:
     entities:
       light.ampoule_energizer_1: &chaude
         state: "on"
-        brightness: 255
+        brightness: 102   # 40 % (255 = 100 %)
         color_temp_kelvin: 6500   # ces ampoules inversent la température : rendu chaud
       light.ampoule_energizer_2: *chaude
