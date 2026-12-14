@@ -1,0 +1,7 @@
+[Unit]
+Description=Appareils du réseau La Bourgogne pour Home Assistant (homeassistant/bourgogne.json)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/stacks/homelab/services/bourgogne/releve.py

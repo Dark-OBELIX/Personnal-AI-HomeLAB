@@ -1,0 +1,34 @@
+# Réseau Wi-Fi « La Bourgogne » (Pi 3B OpenWrt, objets connectés ; voir README) : appareils vus par le Pi.
+#
+# Relevé toutes les 2 min sur l'hôte par services/bourgogne/releve.py (homelab-bourgogne.timer), qui écrit
+# /config/bourgogne.json. Info Wi-Fi (Bbox) ne voit pas ces appareils : ils sont derrière le Pi.
+#   sensor.la_bourgogne              nombre d'appareils connectés au Wi-Fi (attribut « appareils » : la liste)
+#   binary_sensor.la_bourgogne_pi    le Pi répond-il ? (et relevé récent)
+
+command_line:
+  - sensor:
+      name: "La Bourgogne"
+      unique_id: la_bourgogne_appareils
+      icon: mdi:wifi-star
+      command: "cat /config/bourgogne.json"
+      scan_interval: 60
+      unit_of_measurement: "appareils"
+      state_class: measurement
+      value_template: >-
+        {{ value_json.appareils | selectattr('connecte') | list | count if value_json.pi_ok else 0 }}
+      json_attributes:
+        - appareils
+        - maj
+        - pi_ok
+
+template:
+  - binary_sensor:
+      - name: "La Bourgogne : Pi"
+        unique_id: la_bourgogne_pi
+        icon: mdi:raspberry-pi
+        device_class: connectivity
+        # en ligne si le dernier relevé a réussi et date de moins de 10 min
+        state: >-
+          {% set maj = as_datetime(state_attr('sensor.la_bourgogne', 'maj')) %}
+          {{ state_attr('sensor.la_bourgogne', 'pi_ok') == true and maj is not none
+             and (now() - maj).total_seconds() < 600 }}

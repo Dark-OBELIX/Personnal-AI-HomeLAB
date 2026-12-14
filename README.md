@@ -496,8 +496,16 @@ Bbox 192.168.1.254 ──(câble)── Pi 192.168.1.10 ── Wi-Fi « La Bourg
 | Accès au Pi | `ssh root@192.168.1.10` **par clé** (mots de passe refusés) ; interface web `http://192.168.1.10` (mot de passe root), joignable seulement depuis la maison |
 
 Côté Bbox, le Pi est un client normal (aucun serveur DHCP sur le réseau de la maison : `dhcp.lan.ignore=1`) ;
-le trafic de La Bourgogne sort masqué derrière `192.168.1.10`. Info Wi-Fi et Sentinelle ne voient donc pas les
-appareils de La Bourgogne (baux : `cat /tmp/dhcp.leases` sur le Pi).
+le trafic de La Bourgogne sort masqué derrière `192.168.1.10`. La Bbox (donc Info Wi-Fi et Sentinelle) ne voit
+pas ces appareils : le serveur les relève lui-même toutes les 2 min
+([`services/bourgogne/releve.py`](services/bourgogne/releve.py), `homelab-bourgogne.timer` →
+`homeassistant/bourgogne.json` → [`packages/bourgogne.yaml`](homeassistant/packages/bourgogne.yaml) :
+`sensor.la_bourgogne`, `binary_sensor.la_bourgogne_pi`), tableau dans **Bureau → Info Wi-Fi**.
+
+**Accès du serveur au Pi** : clé `/root/.ssh/id_ed25519_pi_bourgogne` (hôte `pi-bourgogne` dans `~/.ssh/config`),
+**commande forcée** sur le Pi ([`acces-serveur.sh`](services/bourgogne/acces-serveur.sh)) : seulement
+`appareils` (baux + Wi-Fi) et `sauvegarde` (`sysupgrade -b`, copiée chaque nuit dans
+`conf/pi-bourgogne/` de la sauvegarde du serveur ; contient la clé Wi-Fi).
 
 **Remonter le Pi** (scripts dans [`services/bourgogne/`](services/bourgogne/)) :
 
@@ -511,6 +519,13 @@ appareils de La Bourgogne (baux : `cat /tmp/dhcp.leases` sur le Pi).
 5. `scp -O services/bourgogne/{configurer-reseau.sh,cle-wifi.sh} root@192.168.1.10:/root/` puis
    `ssh root@192.168.1.10 sh /root/configurer-reseau.sh`.
 6. `ssh -t root@192.168.1.10 /root/cle-wifi.sh` : clé Wi-Fi tapée par Hugo (jamais dans Git).
+7. Agrandir la partition (carte entière) : `apk add parted losetup resize2fs`, `parted -s /dev/mmcblk0 resizepart 2 100%`,
+   **puis corriger `root=PARTUUID=` dans `/boot/cmdline.txt`** (parted change l'identifiant du disque, voir
+   error.md), redémarrer, `losetup /dev/loop1 /dev/mmcblk0p2 && resize2fs -f /dev/loop1`, redémarrer.
+8. Accès du serveur : copier `acces-serveur.sh` dans `/root/`, ajouter la clé du serveur dans
+   `/etc/dropbear/authorized_keys` précédée de `command="/root/acces-serveur.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty` ;
+   sur le serveur : `cp services/bourgogne/homelab-bourgogne.{service,timer} /etc/systemd/system/ && systemctl enable --now homelab-bourgogne.timer`.
+   Restaurer une config : `sysupgrade -r <archive>` sur le Pi.
 
 Appareils connectés (réservations du Pi, `uci show dhcp | grep host`) :
 

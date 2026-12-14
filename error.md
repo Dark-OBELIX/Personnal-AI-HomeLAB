@@ -48,6 +48,15 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 - **Correction** : remis en état ; cliquer par `ref` (après `scroll_to`), jamais par coordonnées après un
   défilement, un changement à la fois, puis **recharger la page et relire** (`[role=switch]` `aria-checked`).
 
+### Pi La Bourgogne ne démarre plus après l'agrandissement de la partition (14/12/2026)
+- **Symptôme** : LED verte qui clignote, mais pas de réseau ni de Wi-Fi « La Bourgogne ».
+- **Cause** : `parted resizepart` a réécrit la table MBR avec un **nouvel identifiant de disque** ; `cmdline.txt`
+  cherchait encore `root=PARTUUID=fc439108-02` (nouveau : `f4894e3c-02`).
+- **Correction** : carte dans le laptop, `root=PARTUUID=` corrigé dans `boot/cmdline.txt` (copie
+  `cmdline.txt.avant-partuuid`), puis `resize2fs` par `losetup` ; carte entière (14 Go) utilisable.
+- **Prévention** : après tout changement de partition, comparer `blkid` (PARTUUID) et `/boot/cmdline.txt` avant
+  de redémarrer. `resize2fs` à chaud échoue sur ce noyau (« on-line resizing support ») : passer par `losetup`.
+
 ### OpenWrt : la saisie « masquée » affiche la clé Wi-Fi (14/12/2026)
 - **Cause** : `stty` n'existe pas sur OpenWrt (BusyBox) ; `stty -echo` échoue et la clé s'affiche en clair.
 - **Correction** : `read -rs` (géré par le shell de BusyBox) dans `services/bourgogne/cle-wifi.sh`.

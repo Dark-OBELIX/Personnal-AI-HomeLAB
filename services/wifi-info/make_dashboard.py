@@ -33,6 +33,24 @@ mis à jour à {{ as_timestamp(state_attr('sensor.wifi_liste', 'mise_a_jour')) |
 {% endif %}
 """
 
+TABLE_BOURGOGNE = """\
+{% set l = state_attr('sensor.la_bourgogne', 'appareils') or [] %}
+{% if not is_state('binary_sensor.la_bourgogne_pi', 'on') %}
+⚠️ Pi « La Bourgogne » injoignable (`192.168.1.10`) ou relevé arrêté (`homelab-bourgogne.timer`).
+{% elif not l %}
+Aucun appareil.
+{% else %}
+| | Appareil | IP | Connecté depuis |
+|:-:|---|---|---|
+{%- for a in l %}
+| {{ '🟢' if a.connecte else '⚪' }} | **{{ a.nom }}**{{ '' if a.connu else ' ⚠️ inconnu' }} | {{ a.ip or '—' }} | {{ (a.depuis_min ~ ' min') if a.depuis_min is not none else ('hors ligne' if not a.connecte else '—') }} |
+{%- endfor %}
+
+<sub>Wi-Fi objets connectés derrière le Pi (Internet oui, maison bloquée) · \
+relevé à {{ as_timestamp(state_attr('sensor.la_bourgogne', 'maj')) | timestamp_custom('%H:%M') }}</sub>
+{% endif %}
+"""
+
 VIEW = {
     "title": "Info Wi-Fi",
     "path": "appareils",
@@ -62,6 +80,10 @@ VIEW = {
             "cards": [
                 {"type": "heading", "heading": "Appareils connectés", "icon": "mdi:devices"},
                 {"type": "markdown", "content": TABLE, "grid_options": {"columns": "full"}},
+                {"type": "heading", "heading": "La Bourgogne (Wi-Fi objets)", "icon": "mdi:wifi-star"},
+                {"type": "tile", "entity": "binary_sensor.la_bourgogne_pi", "name": "Pi", "grid_options": {"columns": 6}},
+                {"type": "tile", "entity": "sensor.la_bourgogne", "name": "Connectés", "grid_options": {"columns": 6}},
+                {"type": "markdown", "content": TABLE_BOURGOGNE, "grid_options": {"columns": "full"}},
             ],
         },
     ],
