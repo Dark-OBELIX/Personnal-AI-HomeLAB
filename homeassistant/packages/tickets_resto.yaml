@@ -154,7 +154,8 @@ script:
           value: ""
 
 template:
-  # historique des 30 dernières opérations (dépenses, recharges, corrections), gardé dans les attributs
+  # historique des 30 dernières opérations (dépenses, recharges, corrections), gardé dans les attributs ;
+  # « date » facultative dans l'événement (rattrapage d'une dépense passée), sinon maintenant
   - triggers:
       - trigger: event
         event_type: tickets_resto_operation
@@ -166,7 +167,7 @@ template:
         device_class: timestamp
         attributes:
           historique: >-
-            {% set op = {'date': now().isoformat(), 'montant': trigger.event.data.montant | float(0),
+            {% set op = {'date': trigger.event.data.date | default(now().isoformat(), true), 'montant': trigger.event.data.montant | float(0),
                          'libelle': trigger.event.data.libelle, 'source': trigger.event.data.source} %}
             {{ ([op] + (this.attributes.historique | default([])))[:30] }}
 
