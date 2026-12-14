@@ -264,7 +264,8 @@ d'adressage), relié au cloud LG. Intégration officielle **LG ThinQ** de HA (cl
 personnel** créé par Hugo sur `connect-pat.lgthinq.com` (toutes les autorisations ; jamais dans Git). Le même
 compte LG remonte aussi le **lave-linge** (pièce Salle de bain, `*.salle_de_bain_lave_linge_*` : état, temps
 restant, fin différée, cycles, erreurs), lui aussi sur La Bourgogne (`192.168.20.11`). Onglet **Salle de bain**
-(état, fin prévue, démarrage / arrêt, fin différée) et notification iPhone en fin de lavage ou en erreur
+(état, fin prévue, démarrage / arrêt, fin différée ; le départ depuis HA n'est possible qu'après avoir activé
+« Remote Start » sur la machine : porte fermée, programme choisi, appui long 3 s — sécurité LG) et notification iPhone en fin de lavage ou en erreur
 ([`packages/salle_de_bain.yaml`](homeassistant/packages/salle_de_bain.yaml)).
 
 - Entités `*.cuisine_refrigerateur_*` (pièce Cuisine) : porte, **consignes** frigo / congélateur (`number`,

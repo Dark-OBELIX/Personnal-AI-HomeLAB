@@ -261,8 +261,10 @@ VUE_SDB = {"title": "Salle de bain", "path": "salle-de-bain", "icon": "mdi:washi
      "grid_options": {"columns": 6}},
     {"type": "heading", "heading": "Commandes", "icon": "mdi:gesture-tap", "heading_style": "subtitle"},
     {"type": "tile", "entity": _LINGE["alim"], "name": "Alimentation", "grid_options": {"columns": 6}},
-    {"type": "tile", "entity": _LINGE["distance"], "name": "Démarrage à distance autorisé",
-     "icon": "mdi:cellphone-arrow-down", "grid_options": {"columns": 6}},
+    # voyant (lecture seule) : s'active sur la machine (porte fermée, programme choisi, appui long Remote Start)
+    {"type": "tile", "entity": _LINGE["distance"], "name": "Voyant : départ à distance (activer sur la machine)",
+     "icon": "mdi:cellphone-arrow-down", "tap_action": {"action": "none"}, "hold_action": {"action": "more-info"},
+     "grid_options": {"columns": 6}},
     {"type": "tile", "entity": _LINGE["fonction"], "name": "Démarrer / arrêter",
      "features": [{"type": "select-options"}], "grid_options": {"columns": "full"}},
     {"type": "tile", "entity": _LINGE["differe"], "name": "Fin différée (h)",
