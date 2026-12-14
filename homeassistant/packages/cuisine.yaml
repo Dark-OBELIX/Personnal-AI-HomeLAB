@@ -1,0 +1,59 @@
+# Cuisine : frigo LG GBBSJ10DEP (intégration LG ThinQ, Wi-Fi La Bourgogne ; voir README « Frigo LG »).
+#
+# Alerte porte : notification sur l'iPhone si la porte du frigo reste ouverte 2 min, rappel 10 min plus tard
+# si elle l'est toujours ; la notification disparaît de l'iPhone quand la porte se ferme.
+# (L'état de la porte vient du cloud LG : il peut arriver avec quelques secondes de retard.)
+
+automation:
+  - id: cuisine_frigo_porte_ouverte
+    alias: "Cuisine : porte du frigo restée ouverte"
+    description: "Prévient sur l'iPhone si la porte du frigo reste ouverte 2 min (rappel à 12 min)."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.cuisine_refrigerateur_porte
+        to: "on"
+        for: "00:02:00"
+    actions:
+      - action: notify.mobile_app_skywalker
+        data:
+          title: "🧊 Porte du frigo ouverte"
+          message: "Elle est ouverte depuis 2 minutes."
+          data:
+            tag: frigo_porte
+            url: /dashboard-maison/cuisine
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: binary_sensor.cuisine_refrigerateur_porte
+            to: "off"
+        timeout: "00:10:00"
+      - if:
+          - condition: state
+            entity_id: binary_sensor.cuisine_refrigerateur_porte
+            state: "on"
+        then:
+          - action: notify.mobile_app_skywalker
+            data:
+              title: "🧊 Porte du frigo toujours ouverte"
+              message: "Ouverte depuis 12 minutes : le froid s'échappe."
+              data:
+                tag: frigo_porte
+                url: /dashboard-maison/cuisine
+                push:
+                  interruption-level: time-sensitive
+          - wait_for_trigger:
+              - trigger: state
+                entity_id: binary_sensor.cuisine_refrigerateur_porte
+                to: "off"
+            timeout: "01:00:00"
+      # porte refermée : on retire l'alerte de l'iPhone
+      - if:
+          - condition: state
+            entity_id: binary_sensor.cuisine_refrigerateur_porte
+            state: "off"
+        then:
+          - action: notify.mobile_app_skywalker
+            data:
+              message: clear_notification
+              data:
+                tag: frigo_porte

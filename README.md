@@ -268,6 +268,8 @@ compte LG remonte aussi le **lave-linge** (pièce Salle de bain).
   réglables ; l'API ne donne pas la température mesurée), Super Cool (`refroidissement_express`), Super Freeze
   (`mode_express`), mode éco, énergie (jour, hier, mois), notifications (`event`).
 - Pages : tuiles porte + consignes dans l'onglet Maison, détail dans l'onglet **Cuisine**.
+- **Alerte porte** ([`packages/cuisine.yaml`](homeassistant/packages/cuisine.yaml)) : notification iPhone si la porte
+  reste ouverte 2 min, rappel « urgent » à 12 min, notification retirée quand elle se ferme.
 - Réappairer : appli LG ThinQ, iPhone **sur La Bourgogne**, QR code à côté de l'écran du frigo, bouton
   « Wi-Fi » 3 s sur le frigo.
 
