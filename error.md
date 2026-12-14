@@ -138,6 +138,17 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 
 ## Appareils
 
+### Ampoules : température de couleur inversée (14/12/2026)
+- **Symptôme** : la scène « blanche » (6 500 K) donnait une lumière chaude et inversement ; Hugo avait fait
+  inverser les deux scènes en attendant.
+- **Cause** : Tuya Local avait choisi le profil `rgbwc_lightbulb`, dont la température est inversée
+  (`invert: true` sur le DP 23) ; ces ampoules Energizer suivent l'échelle Tuya standard (0 = chaud).
+- **Correction** : `type: rgbcw_lightbulb` (mêmes DP, sans inversion) dans les deux entrées Tuya Local
+  (`core.config_entries`, HA arrêté) ; scènes remises aux vraies valeurs (chaude 2 700 K 40 %, blanche
+  5 200 K 100 %, le rendu validé par Hugo).
+- **À savoir** : en cas de réajout de l'ampoule, Tuya Local reproposera `rgbwc_lightbulb` : choisir
+  `rgbcw_lightbulb`.
+
 ### Ampoules « hors ligne » dans HA alors qu'elles répondent au ping (14/12/2026)
 - **Symptôme** : plus de contrôle depuis HA ; Tuya Local en « device offline », journal `901 Unable to Connect`
   puis `receive loop has terminated`. Les ampoules répondent au ping et le port 6668 est ouvert.

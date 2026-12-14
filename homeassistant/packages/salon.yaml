@@ -1,8 +1,9 @@
 # Salon : plafonnier à 2 ampoules Wi-Fi Energizer (Tuya Local, sans Internet ; voir README).
 #
 # - light.plafonnier_salon : les 2 ampoules ensemble (luminosité, blanc, couleur)
-# - 2 préréglages (inversés le 14/12/2026 à la demande de Hugo, d'après le rendu réel des ampoules) :
-#   lumière blanche (4 000 K, 100 %) et lumière chaude (6 500 K, 40 %)
+# - 2 préréglages réglés par Hugo le 14/12/2026 d'après le rendu réel : lumière blanche (5 200 K, 100 %) et
+#   lumière chaude (2 700 K, 40 %). Tuya Local en profil « rgbcw_lightbulb » (l'ancien profil
+#   « rgbwc_lightbulb » inversait la température de ces ampoules : voir error.md)
 # - chaque ampoule reste pilotable seule : light.ampoule_energizer_1 et light.ampoule_energizer_2
 # Cartes : page Maison, section « Salon » (services/navigation/make_navigation.py) : 3 boutons (chaude,
 # blanche, allumer/éteindre), puis la carte couleur du bandeau LED pour l'ampoule choisie dans
@@ -35,7 +36,7 @@ scene:
       light.ampoule_energizer_1: &blanche
         state: "on"
         brightness: 255
-        color_temp_kelvin: 4000   # ces ampoules inversent la température : rendu froid
+        color_temp_kelvin: 5200
       light.ampoule_energizer_2: *blanche
 
   - id: salon_lumiere_chaude
@@ -45,5 +46,5 @@ scene:
       light.ampoule_energizer_1: &chaude
         state: "on"
         brightness: 102   # 40 % (255 = 100 %)
-        color_temp_kelvin: 6500   # ces ampoules inversent la température : rendu chaud
+        color_temp_kelvin: 2700
       light.ampoule_energizer_2: *chaude

@@ -9,7 +9,6 @@ Retirer une ligne quand c'est fait ou abandonné ; ajouter ce qui est reporté. 
 - [ ] **Lave-linge** : la notification « Lavage terminé » arrive à la fin d'un vrai lavage.
 
 ## Home Assistant
-- [ ] **Ampoules du salon** : corriger la température inversée partout (pas seulement les 2 boutons de scène).
 - [ ] **Page d'accueil propre à Flo.**
 - [ ] **Siri** : réexposer à HomeKit « Verre d'eau », « Bouteille d'eau », « Créatine ».
 - [ ] **Énergie / Linky** ; intégration **HomePod**.
@@ -23,16 +22,13 @@ Retirer une ligne quand c'est fait ou abandonné ; ajouter ce qui est reporté. 
       serveur + règle du Pi autorisant le serveur seul (port 6668) ; réappairage Smart Life + Tuya Local.
 
 ## Côté Hugo
-- [ ] Fermer l'onglet du terminal où la clé Wi-Fi de La Bourgogne s'est affichée.
 - [ ] « Adresse Wi-Fi privée » sur **Fixe** pour le réseau de la maison : iPhone, iPad et MacBook de Flo.
-- [ ] Révoquer l'ancien jeton du bot Discord Yuca ; activer le TOTP sur le compte HA ; changer le mot de passe
-      d'administration de la Bbox ; ranger les clés de chiffrement de la sauvegarde dans le gestionnaire de mots
-      de passe.
+- [ ] Activer le TOTP sur le compte HA ; ranger les clés de chiffrement de la sauvegarde dans le gestionnaire de
+      mots de passe. (Jeton Discord Yuca révoqué et mot de passe admin de la Bbox changé : faits le 14/12.)
 
 ## Plus tard
-- [ ] Sauvegarde hors site sur Google Drive avec son propre client OAuth.
 - [ ] **Coach** (eau, repas, poids, Garmin) avec PostgreSQL.
 
 ## Abandonné (14/12/2026)
 Test de l'alerte porte du frigo, serveur en câble Ethernet, prise connectée pour le sèche-linge (Electrolux non
-connectable), dongle Thread + OTBR.
+connectable), dongle Thread + OTBR, Google Drive avec son propre client OAuth.
