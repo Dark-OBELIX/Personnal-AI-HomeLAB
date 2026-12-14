@@ -8,6 +8,14 @@ Retirer une ligne quand c'est fait ou abandonné ; ajouter ce qui est reporté. 
       « Dépense non enregistrée » montre ce qu'envoie le raccourci → corriger le raccourci (variable Montant).
 - [ ] **Lave-linge** : la notification « Lavage terminé » arrive à la fin d'un vrai lavage.
 
+## Barre du bureau (demain, quand le boîtier est imprimé)
+- [ ] Brancher l'Uno sur le serveur, relever `ls /dev/serial/by-id/` → `BARRE_PORT=` dans `.env`.
+- [ ] Téléverser le firmware si besoin (`firmware/yeelight_remote/arduino.sh upload`, depuis le serveur ou le laptop).
+- [ ] `docker compose --profile bureau up -d --build barre-bureau` ; vérifier l'appareil « Barre du bureau » dans HA.
+- [ ] **Calibration** : avec « Commande brute », compter les crans entre deux niveaux (luminosité, température),
+      le sens, la durée de phase ; régler les entités de calibration ; « Recaler » ; tester 0, 8, 16.
+- [ ] Interrupteur (lumière) dans la page Maison, rubrique Bureau ; README.
+
 ## Home Assistant
 - [ ] **Page d'accueil propre à Flo.**
 - [ ] **Siri** : réexposer à HomeKit « Verre d'eau », « Bouteille d'eau », « Créatine ».

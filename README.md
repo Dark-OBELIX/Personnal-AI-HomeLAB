@@ -277,6 +277,23 @@ restant, fin différée, cycles, erreurs), lui aussi sur La Bourgogne (`192.168.
 - Réappairer : appli LG ThinQ, iPhone **sur La Bourgogne**, QR code à côté de l'écran du frigo, bouton
   « Wi-Fi » 3 s sur le frigo.
 
+### Barre lumineuse du bureau (Yeelight + Arduino) — à intégrer
+
+Barre Yeelight pilotée par sa **télécommande** (Remote Ctrl V0.3, BLE), dont l'encodeur rotatif est simulé
+par un **Arduino Uno** branché en USB sur le serveur ([`firmware/yeelight_remote`](firmware/yeelight_remote),
+câblage et principe : README d'origine dans `~/Data_transfer/yeelight_remote` sur le laptop) :
+commandes série `p` (clic on/off), `+N`/`-N` (luminosité), `t+N`/`t-N` (température, bouton enfoncé).
+
+- **Firmware** (laptop ou serveur, Docker, rien à installer) : `firmware/yeelight_remote/arduino.sh compile |
+  upload | monitor` (image `arduino-cli-avr:1.6.0-1.8.8` : arduino-cli 1.6.0 + cœur AVR 1.8.8).
+- **Service** [`services/barre-bureau`](services/barre-bureau/barre_bureau.py) (conteneur `barre-bureau`, profil
+  `bureau`) : MQTT avec découverte → `light.bureau_barre` (pièce Bureau) : on/off, luminosité et température sur
+  **17 niveaux (0–16)**. La barre ne renvoie rien : **état supposé** (`data/barre-bureau/etat.json`), recalé en
+  butée quand on vise 0 ou 16 ou avec le bouton « Recaler ».
+- **Calibration** (entités « configuration » de l'appareil « Barre du bureau ») : crans par niveau (luminosité,
+  température), marge de recalage, durée de phase (ms), sens inversé, demi-séquence, « Corriger l'état on/off »,
+  « Commande brute » (ex. `+1`, `t-1`, `p`, `h`).
+
 ### Webcam USB (go2rtc)
 
 Sony CEVCECM (YUYV brut), encodée en H.264 par le GPU Intel (VAAPI), flux seulement quand on regarde

@@ -255,6 +255,34 @@ services:
         max-size: 5m
         max-file: "2"
 
+  # Barre lumineuse du bureau : Arduino Uno (USB) qui pilote la télécommande Yeelight → MQTT → HA
+  # (services/barre-bureau, firmware/yeelight_remote). Profil « bureau » tant que le boîtier n'est pas branché :
+  #   BARRE_PORT=/dev/serial/by-id/usb-Arduino… dans .env, puis docker compose --profile bureau up -d --build barre-bureau
+  barre-bureau:
+    build: ./services/barre-bureau
+    image: barre-bureau:local
+    profiles: ["bureau"]
+    container_name: barre-bureau
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+      SERIAL_PORT: /dev/arduino
+      MQTT_HOST: host.docker.internal   # Mosquitto est sur le réseau de l'hôte
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    devices:
+      - ${BARRE_PORT:-/dev/ttyACM0}:/dev/arduino
+    volumes:
+      - ./data/barre-bureau:/data      # état supposé et calibration (etat.json)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
   # ── Base de données ──
   postgres:
     image: postgres:17.12-alpine
