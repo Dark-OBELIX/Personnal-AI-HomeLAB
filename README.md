@@ -125,7 +125,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 | 🤖 Jarvis | `/jarvis` | tous | console de l'assistant vocal : **Parler à Jarvis** (Assist, micro allumé) et **Écrire à Jarvis** (texte), exemples de phrases ; micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
-| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Info Wi-Fi, Services, Sécurité |
+| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité |
 | 📋 Activité | `/logbook` | tous | panneau natif |
 | 📋 Listes | `/listes` | tous | 🛒 courses, 👨 To-do Hugo, 👩 To-do Flo ; éléments terminés supprimés le dimanche à 1 h 55, avant la sauvegarde ([`listes.yaml`](homeassistant/packages/listes.yaml)) |
 
@@ -299,7 +299,9 @@ commande dans le fichier ; taper des nombres : `+5`, pas `+N`).
   « Mise en veille de la télécommande » secondes (10 par défaut) sans commande, le service clique **deux fois**
   (réveil, 1 s, vrai clic) ; sinon une seule fois. Ne plus se servir de la télécommande à la main (l'état
   supposé serait faux ; sinon « Corriger l'état on/off »).
-- **Assist** : « allume / éteins la barre du bureau » (alias : barre, barre lumineuse, barrette).
+- **Assist** : « allume / éteins la barre du bureau » (alias : barre, barre lumineuse, barrette) ; preset « ok au
+  boulot » (section Jarvis).
+- **Page Bureau → Lumière** : barre (on/off, curseur de luminosité), « Corriger l'état », délai de veille.
 - **Branchement** (15/12/2026) : Uno sur le serveur, `BARRE_PORT=/dev/serial/by-id/usb-Arduino_Srl_Arduino_Uno_…`
   dans `.env` (**pas `ttyACM0`** : c'est la clé Z-Wave ; sans `BARRE_PORT`, le conteneur refuse de démarrer), puis
   `docker compose --profile bureau up -d --build barre-bureau`. Bouton **« Barre bureau »** dans Maison → Lumières
@@ -350,6 +352,10 @@ Les nombres peuvent être en chiffres ou **en lettres** (« deux cent cinquante 
 français (« mets le salon en lumière froide » finissait en « pas compris »). Phrases : « mets les lumières du salon
 en lumière froide », « lumière chaude dans la chambre », « passe la lumière en blanc neutre » → 6500 / 4000 / 2700 K ;
 pièce dite = toutes ses lumières réglables en blanc, sinon les lumières allumées ; pièce inconnue → liste « pas compris ».
+**Preset « au boulot »** (automatisation `jarvis_boulot`) : « ok au boulot », « on se met au travail », « mode
+boulot » → allume la prise de l'imprimante si elle est coupée, la barre de l'écran, et lance
+`script.jarvis_boulot_leds_imprimante`, qui attend (5 min au plus) que Klipper réponde pour allumer les deux LED
+(`caselight` buse, `caselight1` logo). Jarvis répond tout de suite, sans attendre l'imprimante.
 Chaque phrase maison laisse une ligne **« 🤖 Jarvis »** dans **Activité** (qui, phrase dite, résultat ou erreur),
 et les 20 dernières exécutions sont dans les traces des automatisations `jarvis_*`. Les commandes de base
 (« allume le salon ») n'y laissent que le changement d'état de l'appareil.

@@ -3,7 +3,7 @@
     🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Cuisine, Salle de bain, Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
-    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services, Sécurité
+    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
     🤖 Jarvis  (/jarvis, tous)                    : console de l'assistant vocal (parler ou écrire à Assist)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
@@ -162,6 +162,7 @@ EXEMPLES_JARVIS = """\
 - « Ajoute du pain à la liste de courses »
 - « Mets un minuteur de 10 minutes »
 - « Quelle heure est-il ? »
+- « Ok au boulot » : imprimante, LED de l'imprimante, barre de l'écran
 
 **Routines** (compte connecté ; micro du bureau → Hugo)
 - « Je viens de boire 500 ml » · « J'ai bu un verre d'eau » · « J'ai bu 1 litre et demi »
@@ -231,7 +232,7 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
         # allume le bandeau sur son dernier preset (packages/chambre.yaml), ou l'éteint
         _bouton("Bandeau chambre", "mdi:led-strip-variant", "script.turn_on", "light.chambre_bandeau_chambre",
                 cible="script.chambre_bandeau_basculer", show_state=True, state_color=True),
-        # barre Yeelight du bureau (services/barre-bureau) : état supposé ; appui long = luminosité, température
+        # barre Yeelight du bureau (services/barre-bureau) : état supposé ; appui long = luminosité
         _bouton("Barre bureau", "mdi:wall-sconce-flat", "light.toggle", "light.bureau_barre",
                 show_state=True, state_color=True),
     ]},
@@ -251,6 +252,18 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
          "grid_options": {"columns": 6}},
     ]},
 ]}
+# Bureau → Lumière : barre Yeelight de l'écran (services/barre-bureau) ; état supposé, luminosité sans garantie
+VUE_LUMIERE_BUREAU = {"title": "Lumière", "path": "lumiere", "icon": "mdi:wall-sconce-flat", "type": "sections",
+                      "max_columns": 2, "sections": [{"type": "grid", "cards": [
+    {"type": "heading", "heading": "Barre de l'écran", "icon": "mdi:wall-sconce-flat"},
+    {"type": "tile", "entity": "light.bureau_barre", "name": "Barre de l'écran", "icon": "mdi:wall-sconce-flat",
+     "features": [{"type": "light-brightness"}], "grid_options": {"columns": "full", "rows": 2}},
+    {"type": "tile", "entity": "button.bureau_barre_du_bureau_corriger_l_etat_on_off_sans_cliquer",
+     "name": "Corriger l'état (si la barre fait l'inverse)", "icon": "mdi:swap-horizontal",
+     "grid_options": {"columns": "full"}},
+    {"type": "tile", "entity": "number.bureau_barre_du_bureau_mise_en_veille_de_la_telecommande",
+     "name": "Mise en veille de la télécommande", "grid_options": {"columns": "full"}},
+]}]}
 # Salon (packages/salon.yaml) : 3 boutons, choix de l'ampoule (les deux, 1 ou 2), carte couleur du bandeau
 _CIBLES = {"Les deux": ("light.plafonnier_salon", "Plafonnier (2 ampoules)"),
            "Ampoule 1": ("light.ampoule_energizer_1", "Ampoule 1"),
@@ -333,7 +346,7 @@ GROUPES = [
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
-     [("imprimante", "imprimante"), ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
+     [("imprimante", "imprimante"), VUE_LUMIERE_BUREAU, ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
     ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS]),
 ]
