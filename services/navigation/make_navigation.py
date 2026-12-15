@@ -231,6 +231,9 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
         # allume le bandeau sur son dernier preset (packages/chambre.yaml), ou l'éteint
         _bouton("Bandeau chambre", "mdi:led-strip-variant", "script.turn_on", "light.chambre_bandeau_chambre",
                 cible="script.chambre_bandeau_basculer", show_state=True, state_color=True),
+        # barre Yeelight du bureau (services/barre-bureau) : état supposé ; appui long = luminosité, température
+        _bouton("Barre bureau", "mdi:wall-sconce-flat", "light.toggle", "light.bureau_barre",
+                show_state=True, state_color=True),
     ]},
     {"type": "grid", "cards": [
         {"type": "heading", "heading": "Cuisine", "icon": "mdi:fridge"},

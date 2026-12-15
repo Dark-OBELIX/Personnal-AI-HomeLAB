@@ -367,7 +367,7 @@ services:
       MQTT_USER: ${MQTT_USER}
       MQTT_PASSWORD: ${MQTT_PASSWORD}
     devices:
-      - ${BARRE_PORT:-/dev/ttyACM0}:/dev/arduino
+      - ${BARRE_PORT:-/dev/BARRE_PORT-absent-du-.env}:/dev/arduino   # pas ttyACM0 : c'est la clé Z-Wave
     volumes:
       - ./data/barre-bureau:/data      # état supposé et calibration (etat.json)
     extra_hosts:
