@@ -279,7 +279,7 @@ restant, fin différée, cycles, erreurs), lui aussi sur La Bourgogne (`192.168.
 - Réappairer : appli LG ThinQ, iPhone **sur La Bourgogne**, QR code à côté de l'écran du frigo, bouton
   « Wi-Fi » 3 s sur le frigo.
 
-### Barre lumineuse du bureau (Yeelight + Arduino) — à intégrer
+### Barre lumineuse du bureau (Yeelight + Arduino)
 
 Barre Yeelight pilotée par sa **télécommande** (Remote Ctrl V0.3, BLE), dont l'encodeur rotatif est simulé
 par un **Arduino Uno** branché en USB sur le serveur ([`firmware/yeelight_remote`](firmware/yeelight_remote),
@@ -292,6 +292,11 @@ commandes série `p` (clic on/off), `+N`/`-N` (luminosité), `t+N`/`t-N` (tempé
   `bureau`) : MQTT avec découverte → `light.bureau_barre` (pièce Bureau) : on/off, luminosité et température sur
   **17 niveaux (0–16)**. La barre ne renvoie rien : **état supposé** (`data/barre-bureau/etat.json`), recalé en
   butée quand on vise 0 ou 16 ou avec le bouton « Recaler ».
+- **Branchement** (15/12/2026) : Uno sur le serveur, `BARRE_PORT=/dev/serial/by-id/usb-Arduino_Srl_Arduino_Uno_…`
+  dans `.env` (**pas `ttyACM0`** : c'est la clé Z-Wave ; sans `BARRE_PORT`, le conteneur refuse de démarrer), puis
+  `docker compose --profile bureau up -d --build barre-bureau`. Bouton **« Barre bureau »** dans Maison → Lumières
+  (appui = on/off, appui long = luminosité et température). Test sans toucher à la barre : « Commande brute » `h`
+  → l'aide de l'Uno revient dans le champ.
 - **Calibration** (entités « configuration » de l'appareil « Barre du bureau ») : crans par niveau (luminosité,
   température), marge de recalage, durée de phase (ms), sens inversé, demi-séquence, « Corriger l'état on/off »,
   « Commande brute » (ex. `+1`, `t-1`, `p`, `h`).
