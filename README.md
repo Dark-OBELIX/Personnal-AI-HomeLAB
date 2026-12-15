@@ -332,6 +332,9 @@ bouteille d'eau » → Hydratation, en litres), cases (« j'ai pris ma créatine
 (`trigger.user_input.context.user_id`, appli ou page Jarvis) ; sans compte (micro du bureau) → Hugo. Jarvis
 répond avec le total du jour ; un compte sans tableau du mois (Flo) reçoit l'erreur, rien n'est saisi.
 Une saisie de trop se corrige dans la page Routines (le service refuse les quantités négatives).
+Chaque phrase maison laisse une ligne **« 🤖 Jarvis »** dans **Activité** (qui, phrase dite, résultat ou erreur),
+et les 20 dernières exécutions sont dans les traces des automatisations `jarvis_*`. Les commandes de base
+(« allume le salon ») n'y laissent que le changement d'état de l'appareil.
 
 Mesuré le 15/12/2026 : Piper dit « Allume la lumière du salon » en 0,5 s, whisper le retranscrit en 0,3 s.
 

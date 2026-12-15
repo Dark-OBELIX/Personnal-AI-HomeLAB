@@ -12,6 +12,7 @@ assist_pipeline:
 # La saisie passe par la commande interne du service routines (rest_command.routines_aujourdhui, dans
 # routines_siri.yaml) ; Jarvis répond avec le total du jour. Un utilisateur sans tableau Routines ce mois-ci
 # (Flo aujourd'hui) reçoit le message d'erreur du service, rien n'est enregistré pour Hugo à sa place.
+# Chaque phrase laisse une ligne « 🤖 Jarvis » dans Activité (qui, phrase, résultat) ; 20 traces gardées.
 
 script:
   jarvis_routine:
@@ -50,6 +51,8 @@ script:
 automation:
   # ── Eau → Hydratation (litres) ──
   - id: jarvis_eau
+    trace:
+      stored_traces: 20
     alias: "Jarvis : eau bue → Hydratation"
     mode: queued
     triggers:
@@ -101,6 +104,11 @@ automation:
       - if: "{{ litres | float(0) == 0 }}"
         then:
           - set_conversation_response: "Je n'ai pas compris la quantité. Dis par exemple : je viens de boire 500 millilitres."
+          - action: logbook.log
+            data:
+              name: "🤖 Jarvis"
+              entity_id: "{{ this.entity_id }}"
+              message: "— {{ prenom if parle and prenom else ('micro sans compte → ' ~ prenom) }} : « {{ trigger.sentence }} » → quantité incomprise, rien d'enregistré"
           - stop: "Quantité incomprise"
       - action: script.jarvis_routine
         data: {utilisateur: "{{ utilisateur }}", routine: Hydratation, ajouter: "{{ litres }}"}
@@ -110,9 +118,19 @@ automation:
           {% if r.ok %}C'est noté{{ ', ' ~ prenom if parle and prenom else '' }} : {{ f }} litre{{ 's' if litres | float >= 2 else '' }}.
           Tu en es à {{ ('%g' | format(r.valeur | float(0))) | replace('.', ',') }} litre{{ 's' if r.valeur | float(0) >= 2 else '' }} aujourd'hui.
           {% else %}Je n'ai pas pu l'enregistrer : {{ r.message }}.{% endif %}
+      - action: logbook.log
+        data:
+          name: "🤖 Jarvis"
+          entity_id: "{{ this.entity_id }}"
+          message: >-
+            — {{ prenom if parle and prenom else ('micro sans compte → ' ~ prenom) }} : « {{ trigger.sentence }} » →
+            {% if r.ok %}Hydratation +{{ ('%g' | format(litres | float)) | replace('.', ',') }} L
+            ({{ ('%g' | format(r.valeur | float(0))) | replace('.', ',') }} L aujourd'hui){% else %}non enregistré : {{ r.message }}{% endif %}
 
   # ── Routines à cocher : créatine, renfo du cou, pas d'alcool ──
   - id: jarvis_cases
+    trace:
+      stored_traces: 20
     alias: "Jarvis : créatine, renfo cou, pas d'alcool → Routines"
     mode: queued
     triggers:
@@ -140,9 +158,18 @@ automation:
                         'Pas alcool': "journée sans alcool"}[trigger.id] %}
           {% if r.ok %}C'est noté{{ ', ' ~ prenom if parle and prenom else '' }} : {{ dit }}.
           {% else %}Je n'ai pas pu l'enregistrer : {{ r.message }}.{% endif %}
+      - action: logbook.log
+        data:
+          name: "🤖 Jarvis"
+          entity_id: "{{ this.entity_id }}"
+          message: >-
+            — {{ prenom if parle and prenom else ('micro sans compte → ' ~ prenom) }} : « {{ trigger.sentence }} » →
+            {% if r.ok %}{{ trigger.id }} ✓{% else %}non enregistré : {{ r.message }}{% endif %}
 
   # ── Séances de sport → Sport (noms = séances prédéfinies du tableau) ──
   - id: jarvis_sport
+    trace:
+      stored_traces: 20
     alias: "Jarvis : séance de sport → Routines"
     mode: queued
     triggers:
@@ -184,3 +211,10 @@ automation:
           {% if r.ok %}C'est noté{{ ', ' ~ prenom if parle and prenom else '' }} : {{ trigger.id | lower }}.
           {% if r.valeur is iterable and r.valeur is not string and r.valeur | count > 1 %}Aujourd'hui : {{ r.valeur | join(', ') | lower }}.{% endif %}
           {% else %}Je n'ai pas pu l'enregistrer : {{ r.message }}.{% endif %}
+      - action: logbook.log
+        data:
+          name: "🤖 Jarvis"
+          entity_id: "{{ this.entity_id }}"
+          message: >-
+            — {{ prenom if parle and prenom else ('micro sans compte → ' ~ prenom) }} : « {{ trigger.sentence }} » →
+            {% if r.ok %}Sport : {{ trigger.id }}{% else %}non enregistré : {{ r.message }}{% endif %}
