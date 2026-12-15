@@ -1,15 +1,18 @@
 """Barre lumineuse du bureau : télécommande Yeelight pilotée par un Arduino Uno (USB) ↔ MQTT ↔ Home Assistant.
 
 L'Uno (firmware/yeelight_remote) simule l'encodeur rotatif de la télécommande : il ne connaît que des
-mouvements RELATIFS (« +3 » = 3 crans de luminosité, « t-2 » = 2 crans de température, « p » = clic on/off)
-et la barre ne renvoie aucun état. Ce service garde donc un état SUPPOSÉ (allumée, luminosité 0–16,
-chaleur 0–16) dans /data/etat.json, et le recale en butée quand on vise 0 ou 16 (ou avec le bouton « Recaler »).
+mouvements RELATIFS (« +3 » = 3 crans de luminosité, « p » = clic on/off) et la barre ne renvoie aucun
+état. Ce service garde donc un état SUPPOSÉ (allumée, luminosité 0–16) dans /data/etat.json, et le recale
+en butée quand on vise 0 ou 16 (ou avec le bouton « Recaler »). La température n'est pas pilotée.
+
+Veille : la télécommande s'endort quand on ne s'en sert pas, et le premier appui ne fait que la réveiller.
+Après plus de « veille_s » secondes sans commande, on clique donc deux fois (réveil, 1 s, vrai clic).
 
 Entités créées (appareil « Barre du bureau », pièce Bureau) :
-  light.bureau_barre                 allumer / éteindre, luminosité (17 niveaux), température (17 niveaux)
-  réglages de calibration (catégorie « configuration ») : crans par niveau (luminosité, température), marge
-  de recalage, durée de phase, sens inversé (luminosité, température), demi-séquence, bouton « Recaler »,
-  bouton « Corriger l'état on/off », texte « Commande brute » (envoyée telle quelle à l'Uno, pour les essais).
+  light.bureau_barre                 allumer / éteindre, luminosité (17 niveaux, sans garantie)
+  réglages (catégorie « configuration ») : délai de mise en veille, crans par niveau, marge de recalage,
+  durée de phase, sens inversé, demi-séquence, bouton « Recaler », bouton « Corriger l'état on/off »,
+  texte « Commande brute » (envoyée telle quelle à l'Uno, pour les essais).
 """
 
 from __future__ import annotations
@@ -28,31 +31,30 @@ import serial
 
 log = logging.getLogger("barre-bureau")
 
-NIVEAUX = 16                     # niveaux 0..16 pour la luminosité et la chaleur
-K_MIN, K_MAX = 2700, 6500        # plage de température annoncée à HA (barre Yeelight : 2700–6500 K)
+NIVEAUX = 16                     # niveaux de luminosité 0..16
 ETAT_FICHIER = Path(os.getenv("ETAT", "/data/etat.json"))
 BASE = os.getenv("MQTT_BASE_TOPIC", "barre_bureau")
 DISC = os.getenv("HA_DISCOVERY_PREFIX", "homeassistant")
 
 # Réglages de calibration : valeur par défaut, min, max, pas, nom affiché, unité
 CALIB = {
+    "veille_s":   (10, 0, 600, 1, "Mise en veille de la télécommande", "s"),
     "crans_lum":  (1, 1, 10, 1, "Crans par niveau de luminosité", None),
-    "crans_temp": (1, 1, 10, 1, "Crans par niveau de température", None),
     "marge":      (4, 0, 32, 1, "Marge de recalage (crans)", None),
     "phase_ms":   (5, 1, 100, 1, "Durée d'une phase", "ms"),
 }
 OPTIONS = {   # interrupteurs de calibration
     "inverse_lum":  (False, "Luminosité : sens inversé"),
-    "inverse_temp": (False, "Température : sens inversé"),
     "demi_seq":     (True, "Demi-séquence par cran"),
 }
+ANCIENS = {"number": ["crans_temp"], "switch": ["inverse_temp"]}   # entités retirées (température)
 
 
 # ── État supposé ─────────────────────────────────────────────────────────────
 
 def etat_defaut() -> dict:
-    # recale_* : la position est connue (après un passage en butée) ; sinon le prochain réglage balaie tout
-    e = {"allumee": False, "lum": 8, "temp": 8, "recale_lum": False, "recale_temp": False}
+    # recale_lum : la position est connue (après un passage en butée) ; sinon le prochain réglage balaie tout
+    e = {"allumee": False, "lum": 8, "recale_lum": False}
     e.update({k: v[0] for k, v in CALIB.items()})
     e.update({k: v[0] for k, v in OPTIONS.items()})
     return e
@@ -128,20 +130,33 @@ class Barre:
     def __init__(self, arduino: Arduino) -> None:
         self.a = arduino
         self.e = charger()
+        self.derniere = float("-inf")         # dernière action sur la télécommande (time.monotonic)
 
     def _delai(self, crans: int) -> float:
         # un cran ≈ 2 phases + pause de 2 phases (demi-séquence) ; large marge
         return 3.0 + abs(crans) * self.e["phase_ms"] * 8 / 1000
 
-    def _tourner(self, crans: int, temperature: bool) -> None:
+    def _envoyer(self, cmd: str, delai: float = 3.0) -> str:
+        rep = self.a.commande(cmd, delai)
+        self.derniere = time.monotonic()
+        return rep
+
+    def clic(self) -> None:
+        """Clic on/off. Télécommande endormie : un premier appui pour la réveiller, 1 s, puis le vrai clic."""
+        if time.monotonic() - self.derniere > self.e["veille_s"]:
+            self._envoyer("p")
+            time.sleep(1)
+        self._envoyer("p")
+
+    def _tourner(self, crans: int) -> None:
         if crans == 0:
             return
-        if self.e["inverse_temp" if temperature else "inverse_lum"]:
+        if self.e["inverse_lum"]:
             crans = -crans
         reste = crans
         while reste:                         # par paquets (commande courte, réponse rapide)
             n = max(-40, min(40, reste))
-            self.a.commande(("t" if temperature else "") + f"{n:+d}", self._delai(n))
+            self._envoyer(f"{n:+d}", self._delai(n))
             reste -= n
 
     def appliquer_firmware(self) -> None:
@@ -150,59 +165,50 @@ class Barre:
         if not self.e["demi_seq"]:
             self.a.commande("m")
 
-    def _aller(self, cle: str, cible: int, temperature: bool) -> None:
+    def _aller(self, cible: int) -> None:
         cible = max(0, min(NIVEAUX, cible))
-        pas = self.e["crans_temp" if temperature else "crans_lum"]
+        pas = self.e["crans_lum"]
         marge = self.e["marge"] * pas
-        connu = self.e[f"recale_{cle}"]
-        actuel = self.e[cle]
+        connu = self.e["recale_lum"]
+        actuel = self.e["lum"]
         if cible == NIVEAUX:                 # butée haute : on dépasse de la marge
-            self._tourner(((NIVEAUX - actuel) if connu else NIVEAUX) * pas + marge, temperature)
+            self._tourner(((NIVEAUX - actuel) if connu else NIVEAUX) * pas + marge)
         elif cible == 0 or not connu:        # butée basse (ou position inconnue), puis remontée
-            self._tourner(-((actuel if connu else NIVEAUX) * pas + marge), temperature)
-            self._tourner(cible * pas, temperature)
+            self._tourner(-((actuel if connu else NIVEAUX) * pas + marge))
+            self._tourner(cible * pas)
         else:
-            self._tourner((cible - actuel) * pas, temperature)
-        self.e[cle] = cible
-        self.e[f"recale_{cle}"] = True
+            self._tourner((cible - actuel) * pas)
+        self.e["lum"] = cible
+        self.e["recale_lum"] = True
 
     def recaler(self) -> None:
-        """Ramène luminosité et température en butée basse puis aux niveaux supposés : l'état redevient sûr."""
-        self.e["recale_lum"] = self.e["recale_temp"] = False
-        self._aller("lum", self.e["lum"], False)
-        self._aller("temp", self.e["temp"], True)
+        """Ramène la luminosité en butée basse puis au niveau supposé : l'état redevient sûr."""
+        self.e["recale_lum"] = False
+        self._aller(self.e["lum"])
         sauver(self.e)
 
     def commande_lumiere(self, msg: dict) -> None:
         etat = msg.get("state")
         if etat == "OFF":
             if self.e["allumee"]:
-                self.a.commande("p")
+                self.clic()
                 self.e["allumee"] = False
             sauver(self.e)
             return
         if not self.e["allumee"]:
-            self.a.commande("p")
+            self.clic()
             self.e["allumee"] = True
             time.sleep(0.4)                  # laisse la barre s'allumer avant de tourner
         if "brightness" in msg:              # 1–255 → niveau 0–16
-            self._aller("lum", round(int(msg["brightness"]) * NIVEAUX / 255), False)
-        if "color_temp" in msg and "color_temp_kelvin" not in msg:   # ancien format (mireds)
-            msg["color_temp_kelvin"] = round(1_000_000 / int(msg["color_temp"]))
-        if "color_temp_kelvin" in msg:       # kelvin → niveau 0 (chaud) .. 16 (froid)
-            k = max(K_MIN, min(K_MAX, int(msg["color_temp_kelvin"])))
-            self._aller("temp", round((k - K_MIN) * NIVEAUX / (K_MAX - K_MIN)), True)
+            self._aller(round(int(msg["brightness"]) * NIVEAUX / 255))
         sauver(self.e)
 
     def etat_ha(self) -> dict:
         return {
             "state": "ON" if self.e["allumee"] else "OFF",
             "brightness": max(1, round(self.e["lum"] * 255 / NIVEAUX)),
-            "color_mode": "color_temp",
-            "color_temp": round(1_000_000 / (K_MIN + self.e["temp"] * (K_MAX - K_MIN) / NIVEAUX)),
-            "color_temp_kelvin": round(K_MIN + self.e["temp"] * (K_MAX - K_MIN) / NIVEAUX),
+            "color_mode": "brightness",
             "niveau_luminosite": self.e["lum"],
-            "niveau_chaleur": self.e["temp"],
         }
 
 
@@ -244,10 +250,12 @@ class Pont:
         pub("light", "lumiere", {
             **commun, "name": None, "unique_id": "barre_bureau_lumiere", "default_entity_id": "light.bureau_barre",
             "schema": "json", "command_topic": f"{BASE}/lumiere/set", "state_topic": f"{BASE}/lumiere/state",
-            "brightness": True, "supported_color_modes": ["color_temp"], "color_temp_kelvin": True,
-            "min_kelvin": K_MIN, "max_kelvin": K_MAX, "icon": "mdi:led-strip-variant",
+            "brightness": True, "supported_color_modes": ["brightness"], "icon": "mdi:led-strip-variant",
             "json_attributes_topic": f"{BASE}/lumiere/state",
         })
+        for dom, cles in ANCIENS.items():   # config vide retenue = HA supprime l'entité
+            for cle in cles:
+                self.c.publish(f"{DISC}/{dom}/barre_bureau/{cle}/config", "", retain=True)
         for cle, (_, mn, mx, pas, nom, unite) in CALIB.items():
             pub("number", cle, {**commun, "name": nom, "unique_id": f"barre_bureau_{cle}",
                                 "command_topic": f"{BASE}/reglage/{cle}/set", "state_topic": f"{BASE}/reglage/{cle}",
@@ -296,6 +304,7 @@ class Pont:
             sauver(e)
         elif sujet == f"{BASE}/brute/set":
             rep = b.a.commande(texte.strip()[:20], b._delai(60), brute=True)
+            b.derniere = time.monotonic()
             self.c.publish(f"{BASE}/brute/reponse", rep[:255], retain=False)
         else:
             return                           # nos propres publications d'état

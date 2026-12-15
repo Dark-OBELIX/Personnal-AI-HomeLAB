@@ -21,6 +21,8 @@
  *   d MS       duree d'une phase de quadrature en ms (defaut 5)
  *   inv        inverse le sens de rotation
  *   m          bascule demi-sequence / sequence complete par cran
+ *   w          reveil : la telecommande s'endort ; un front sur A seul (sans
+ *              cran complet) la reveille sans changer la luminosite
  *   h          aide
  */
 
@@ -82,6 +84,14 @@ void click() {
   openContact(PIN_SW);  delay(80);
 }
 
+// Reveil : un aller-retour de A seul (B ne bouge pas -> pas de cran compte),
+// puis laisse le temps au MCU de se reveiller. A revient a son etat de repos.
+void wake() {
+  if (linesClosed) { openContact(PIN_A);  delay(20); closeContact(PIN_A); }
+  else             { closeContact(PIN_A); delay(20); openContact(PIN_A);  }
+  delay(300);
+}
+
 void rotatePressed(int steps) {
   closeContact(PIN_SW); delay(150);  // bouton enfonce avant de tourner
   rotate(steps);
@@ -106,6 +116,7 @@ void help() {
   Serial.println(F("  d MS       duree d'une phase (ms)"));
   Serial.println(F("  inv        inverse le sens"));
   Serial.println(F("  m          demi-sequence <-> sequence complete"));
+  Serial.println(F("  w          reveil (sans clic ni cran)"));
   Serial.println(F("  h          aide"));
 }
 
@@ -127,6 +138,9 @@ void loop() {
   if (cmd == "p") {
     click();
     Serial.println(F("OK clic"));
+  } else if (cmd == "w") {
+    wake();
+    Serial.println(F("OK reveil"));
   } else if (cmd == "h") {
     help();
   } else if (cmd == "inv") {
