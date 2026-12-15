@@ -122,6 +122,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
 | 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
+| 🤖 Jarvis | `/jarvis` | tous | console de l'assistant vocal : **Parler à Jarvis** (Assist, micro allumé) et **Écrire à Jarvis** (texte), exemples de phrases ; micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Info Wi-Fi, Services, Sécurité |
@@ -345,7 +346,7 @@ Puis HA → Ajouter une intégration → **ESPHome** → hôte `127.0.0.1`, port
 coupé), et choisir le pipeline Jarvis sur l'appareil. Réglages (volume et gain du micro, sensibilité du mot
 d'activation, sourdine) : page de l'appareil dans HA. Sans micro USB, celui de la webcam Sony est vu par PipeWire.
 
-Essayer : appli HA → icône **Assist** (bulle en haut à droite d'une page) → taper ou parler. Reste à faire : un
+Essayer : page **🤖 Jarvis** de la barre latérale, ou icône **Assist** (bulle en haut à droite d'une page) → taper ou parler. Reste à faire : un
 **micro dans le bureau** (boîtier HA Voice PE, ESP32-S3 + INMP441, ou `wyoming-satellite` sur le PC), des phrases
 maison (« je suis bien rentré »…) et, si besoin, un modèle de langage pour les questions libres.
 
