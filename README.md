@@ -327,6 +327,24 @@ Stocké dans `.storage/assist_pipeline.pipelines` ; à refaire dans l'interface 
 après une réinstallation : ajouter 3 fois l'intégration **Wyoming Protocol** (`127.0.0.1`, ports 10300, 10200,
 10400), puis créer le pipeline.
 
+**Satellite du bureau `jarvis-bureau`** (micro + haut-parleur branchés sur le serveur) : conteneur
+[Linux Voice Assistant](https://github.com/OHF-Voice/linux-voice-assistant) (successeur de wyoming-satellite,
+archivé), profil `voix`, vu par HA comme un appareil **ESPHome** ; il détecte « Hey Jarvis » lui-même. Il passe
+par **PipeWire** sur l'hôte (paquets `pipewire pipewire-pulse wireplumber pipewire-alsa alsa-utils
+pulseaudio-utils`, sans recommandés), lancé par l'utilisateur système **`voix`** (uid 1000, groupe `audio`, session
+permanente `loginctl enable-linger voix`). Mise en route :
+
+```bash
+R="runuser -u voix -- env XDG_RUNTIME_DIR=/run/user/1000"
+$R pactl list short sources ; $R pactl list short sinks          # repérer le micro et le haut-parleur USB
+$R pactl set-default-source <micro> ; $R pactl set-default-sink <haut-parleur>
+cd /opt/stacks/homelab && docker compose --profile voix up -d jarvis-bureau
+```
+
+Puis HA → Ajouter une intégration → **ESPHome** → hôte `127.0.0.1`, port `6053` (API locale seulement, mDNS
+coupé), et choisir le pipeline Jarvis sur l'appareil. Réglages (volume et gain du micro, sensibilité du mot
+d'activation, sourdine) : page de l'appareil dans HA. Sans micro USB, celui de la webcam Sony est vu par PipeWire.
+
 Essayer : appli HA → icône **Assist** (bulle en haut à droite d'une page) → taper ou parler. Reste à faire : un
 **micro dans le bureau** (boîtier HA Voice PE, ESP32-S3 + INMP441, ou `wyoming-satellite` sur le PC), des phrases
 maison (« je suis bien rentré »…) et, si besoin, un modèle de langage pour les questions libres.
@@ -664,6 +682,7 @@ chaque reconstruction).
 | Z-Wave JS UI | `zwavejs/zwave-js-ui:11.27.1` |
 | go2rtc (webcam) | `alexxit/go2rtc:1.10.0-hardware` |
 | Wyoming (assistant vocal) | `rhasspy/wyoming-whisper:3.12.0`, `rhasspy/wyoming-piper:2.5.6`, `rhasspy/wyoming-openwakeword:2.1.0` |
+| Satellite du bureau | `ghcr.io/ohf-voice/linux-voice-assistant:2.2.1` (profil `voix`) |
 | Dockge | `louislam/dockge:1.5.0` |
 | AdGuard Home | `adguard/adguardhome:v1.0.1` |
 | PostgreSQL | `postgres:17.12-alpine` (profil `a-venir`, pas déployé) |

@@ -338,6 +338,7 @@ services:
       HOST: 127.0.0.1
       ENABLE_ZEROCONF: "0"
       WAKE_MODEL: hey_jarvis
+      ENABLE_SENDSPIN_BRIDGE: "0"     # pas de lecteur Music Assistant sur le serveur
     volumes:
       - ./data/jarvis-bureau/configuration:/app/configuration   # réglages faits depuis HA (preferences.json)
       - ./data/jarvis-bureau/wakewords:/app/wakewords/downloaded
