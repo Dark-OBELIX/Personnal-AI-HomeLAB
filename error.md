@@ -227,6 +227,14 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 ### Aeon Z-Stick S2 inutilisable
 - **Cause** : Z-Wave JS ne gère que les séries 500+. Z-Stick Gen5 : port **USB 2** obligatoire.
 
+### Barre du bureau : les clics de l'Uno ne font rien (15/12/2026)
+- **Cause** : la télécommande Yeelight s'endort ; le premier appui ne fait que la réveiller.
+- **Correction** : le service clique deux fois (réveil, 1 s, clic) après « Mise en veille » secondes sans commande.
+- **Éviter** : `BARRE_PORT` = chemin `/dev/serial/by-id/…` de l'Uno, **pas `ttyACM0`** (clé Z-Wave), et le numéro
+  ttyACM change à chaque rebranchement. Fichier `data/barre-bureau/` créé en root → « Permission denied » sur
+  `etat.tmp` : `chown -R 1000:999 data/barre-bureau`. Conteneur d'essai resté lancé → il garde le port :
+  `docker ps | grep barre-bureau:local`. Dans `essai.py`, `+N` tel quel vaut 0 cran.
+
 ## Accès
 
 ### Compte Tailscale partagé (Flo) qui ne joint rien

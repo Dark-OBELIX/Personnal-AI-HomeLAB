@@ -284,22 +284,30 @@ restant, fin différée, cycles, erreurs), lui aussi sur La Bourgogne (`192.168.
 Barre Yeelight pilotée par sa **télécommande** (Remote Ctrl V0.3, BLE), dont l'encodeur rotatif est simulé
 par un **Arduino Uno** branché en USB sur le serveur ([`firmware/yeelight_remote`](firmware/yeelight_remote),
 câblage et principe : README d'origine dans `~/Data_transfer/yeelight_remote` sur le laptop) :
-commandes série `p` (clic on/off), `+N`/`-N` (luminosité), `t+N`/`t-N` (température, bouton enfoncé).
+commandes série `p` (clic on/off), `+N`/`-N` (luminosité), `t+N`/`t-N` (température, bouton enfoncé),
+`w` (essai de réveil). Essais à la main : [`essai.py`](firmware/yeelight_remote/essai.py) (service arrêté ;
+commande dans le fichier ; taper des nombres : `+5`, pas `+N`).
 
 - **Firmware** (laptop ou serveur, Docker, rien à installer) : `firmware/yeelight_remote/arduino.sh compile |
   upload | monitor` (image `arduino-cli-avr:1.6.0-1.8.8` : arduino-cli 1.6.0 + cœur AVR 1.8.8).
 - **Service** [`services/barre-bureau`](services/barre-bureau/barre_bureau.py) (conteneur `barre-bureau`, profil
-  `bureau`) : MQTT avec découverte → `light.bureau_barre` (pièce Bureau) : on/off, luminosité et température sur
-  **17 niveaux (0–16)**. La barre ne renvoie rien : **état supposé** (`data/barre-bureau/etat.json`), recalé en
+  `bureau`) : MQTT avec découverte → `light.bureau_barre` (pièce Bureau) : **on/off** (fiable) et luminosité sur
+  17 niveaux (sans garantie) ; **pas de température** (abandonnée le 15/12/2026, la barre reste en blanc froid).
+  La barre ne renvoie rien : **état supposé** (`data/barre-bureau/etat.json`, propriétaire `1000:999`), recalé en
   butée quand on vise 0 ou 16 ou avec le bouton « Recaler ».
+- **Veille de la télécommande** : elle s'endort et le premier appui ne fait que la réveiller. Après plus de
+  « Mise en veille de la télécommande » secondes (10 par défaut) sans commande, le service clique **deux fois**
+  (réveil, 1 s, vrai clic) ; sinon une seule fois. Ne plus se servir de la télécommande à la main (l'état
+  supposé serait faux ; sinon « Corriger l'état on/off »).
+- **Assist** : « allume / éteins la barre du bureau » (alias : barre, barre lumineuse, barrette).
 - **Branchement** (15/12/2026) : Uno sur le serveur, `BARRE_PORT=/dev/serial/by-id/usb-Arduino_Srl_Arduino_Uno_…`
   dans `.env` (**pas `ttyACM0`** : c'est la clé Z-Wave ; sans `BARRE_PORT`, le conteneur refuse de démarrer), puis
   `docker compose --profile bureau up -d --build barre-bureau`. Bouton **« Barre bureau »** dans Maison → Lumières
-  (appui = on/off, appui long = luminosité et température). Test sans toucher à la barre : « Commande brute » `h`
+  (appui = on/off, appui long = luminosité). Test sans toucher à la barre : « Commande brute » `h`
   → l'aide de l'Uno revient dans le champ.
-- **Calibration** (entités « configuration » de l'appareil « Barre du bureau ») : crans par niveau (luminosité,
-  température), marge de recalage, durée de phase (ms), sens inversé, demi-séquence, « Corriger l'état on/off »,
-  « Commande brute » (ex. `+1`, `t-1`, `p`, `h`).
+- **Réglages** (entités « configuration » de l'appareil « Barre du bureau ») : mise en veille (s), crans par
+  niveau, marge de recalage, durée de phase (ms), sens inversé, demi-séquence, « Corriger l'état on/off »,
+  « Commande brute » (ex. `+1`, `p`, `h`).
 
 ### Webcam USB (go2rtc)
 
