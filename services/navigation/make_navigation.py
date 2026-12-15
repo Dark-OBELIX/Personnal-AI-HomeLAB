@@ -158,6 +158,7 @@ EXEMPLES_JARVIS = """\
 **Exemples**
 - « Allume le plafonnier du salon » · « Éteins toutes les lumières »
 - « Quelles lumières sont allumées ? »
+- « Mets les lumières du salon en lumière froide » · « Lumière chaude dans la chambre »
 - « Ajoute du pain à la liste de courses »
 - « Mets un minuteur de 10 minutes »
 - « Quelle heure est-il ? »

@@ -333,6 +333,10 @@ bouteille d'eau » → Hydratation, en litres), cases (« j'ai pris ma créatine
 répond avec le total du jour ; un compte sans tableau du mois (Flo) reçoit l'erreur, rien n'est saisi.
 Les nombres peuvent être en chiffres ou **en lettres** (« deux cent cinquante », macro `nombre_fr` de
 [`custom_templates/nombres.jinja`](homeassistant/custom_templates/nombres.jinja)). Une saisie de trop se corrige dans la page Routines (le service refuse les quantités négatives).
+**Blanc froid / neutre / chaud** (automatisation `jarvis_blanc`) : HA ne connaît pas la température de blanc en
+français (« mets le salon en lumière froide » finissait en « pas compris »). Phrases : « mets les lumières du salon
+en lumière froide », « lumière chaude dans la chambre », « passe la lumière en blanc neutre » → 6500 / 4000 / 2700 K ;
+pièce dite = toutes ses lumières réglables en blanc, sinon les lumières allumées ; pièce inconnue → liste « pas compris ».
 Chaque phrase maison laisse une ligne **« 🤖 Jarvis »** dans **Activité** (qui, phrase dite, résultat ou erreur),
 et les 20 dernières exécutions sont dans les traces des automatisations `jarvis_*`. Les commandes de base
 (« allume le salon ») n'y laissent que le changement d'état de l'appareil.
