@@ -162,6 +162,11 @@ EXEMPLES_JARVIS = """\
 - « Mets un minuteur de 10 minutes »
 - « Quelle heure est-il ? »
 
+**Routines** (compte connecté ; micro du bureau → Hugo)
+- « Je viens de boire 500 ml » · « J'ai bu un verre d'eau » · « J'ai bu 1 litre et demi »
+- « J'ai pris ma créatine » · « J'ai fait mon renfo du cou » · « Pas d'alcool aujourd'hui »
+- « Je sors du crossfit » · « J'ai fait un entraînement de rugby » · « J'ai joué un match »
+
 Jarvis ne voit que les appareils **exposés à Assist** (Paramètres → Assistants vocaux → Exposer).
 """
 VUE_JARVIS = {"title": "Jarvis", "path": "jarvis", "icon": "mdi:robot", "type": "sections", "max_columns": 2,

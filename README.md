@@ -324,6 +324,15 @@ Exposés en plus (15/12/2026), avec des noms pour la voix : `switch.imprimante_p
 l'imprimante », « imprimante » : **Jarvis peut couper une impression**) et `lock.bloqueur_de_pub` (« bloqueur de
 pubs », « bloqueur » ; verrouillé = pubs bloquées). Toute personne près d'un micro de Jarvis peut les piloter.
 
+**Phrases maison → Routines** ([`packages/assistant_vocal.yaml`](homeassistant/packages/assistant_vocal.yaml),
+déclencheurs `conversation`) : eau (« je viens de boire 500 ml / 50 cl / 1 litre et demi / un verre d'eau / une
+bouteille d'eau » → Hydratation, en litres), cases (« j'ai pris ma créatine », « j'ai fait mon renfo du cou »,
+« pas d'alcool aujourd'hui »), séances (« je sors du crossfit », « RPM », « entraînement de rugby / Hyrox »,
+« j'ai joué un match », « pas de sport » → Sport, noms = séances prédéfinies). **Qui** : le compte HA connecté
+(`trigger.user_input.context.user_id`, appli ou page Jarvis) ; sans compte (micro du bureau) → Hugo. Jarvis
+répond avec le total du jour ; un compte sans tableau du mois (Flo) reçoit l'erreur, rien n'est saisi.
+Une saisie de trop se corrige dans la page Routines (le service refuse les quantités négatives).
+
 Mesuré le 15/12/2026 : Piper dit « Allume la lumière du salon » en 0,5 s, whisper le retranscrit en 0,3 s.
 
 **Pipeline « Jarvis »** (pipeline **par défaut** ; celui d'origine, « Home Assistant », était en anglais) :
