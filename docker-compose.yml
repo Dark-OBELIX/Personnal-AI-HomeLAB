@@ -12,6 +12,7 @@
 #   radar          avions autour de la maison ou de l'appareil (adsb.fi), page « Radar » de HA
 #   wifi-info      appareils connectés à la Bbox, publiés dans Home Assistant (MQTT)
 #   wyoming-*      assistant vocal « Jarvis » : voix → texte, texte → voix, mot d'activation (Assist de HA)
+#   jarvis-bureau  satellite vocal du bureau (micro + haut-parleur du serveur, profil "voix")
 #   assistant      bot Discord (profil "bot", à activer quand le code existe)
 #
 # Docker contourne ufw pour les ports publiés : rien n'est publié sur 0.0.0.0.
@@ -304,6 +305,45 @@ services:
     volumes:
       - ./data/wyoming/openwakeword:/custom
     mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # Micro + haut-parleur du bureau branchés sur le serveur = satellite « Jarvis bureau » (Linux Voice Assistant,
+  # vu par HA comme un appareil ESPHome). Il détecte lui-même « Hey Jarvis » et passe par le son de l'hôte :
+  # PipeWire, utilisateur « voix » (uid 1000, session permanente). Micro et haut-parleur = ceux par défaut de
+  # PipeWire (README « Assistant vocal »). API ESPHome sur 127.0.0.1:6053 seulement (HA l'ajoute à la main).
+  #   docker compose --profile voix up -d jarvis-bureau
+  jarvis-bureau:
+    image: ghcr.io/ohf-voice/linux-voice-assistant:2.2.1
+    profiles: ["voix"]
+    container_name: jarvis-bureau
+    restart: unless-stopped
+    network_mode: host
+    user: "1000:1000"
+    group_add:
+      - audio
+    cap_add:
+      - SYS_NICE                      # priorité du traitement audio
+    environment:
+      TZ: ${TZ}
+      LVA_COMPOSE_VERSION: "2"        # format de compose attendu par l'image
+      XDG_RUNTIME_DIR: /run/user/1000
+      PULSE_SERVER: /run/user/1000/pulse/native
+      PULSE_COOKIE: /app/configuration/tmp_pulse_cookie
+      CLIENT_NAME: jarvis-bureau
+      MAC_ADDRESS: "02:00:00:00:10:01"  # identité fixe dans HA
+      HOST: 127.0.0.1
+      ENABLE_ZEROCONF: "0"
+      WAKE_MODEL: hey_jarvis
+    volumes:
+      - ./data/jarvis-bureau/configuration:/app/configuration   # réglages faits depuis HA (preferences.json)
+      - ./data/jarvis-bureau/wakewords:/app/wakewords/downloaded
+      - /run/user/1000:/run/user/1000                          # socket PipeWire de l'utilisateur voix
+      - /etc/localtime:/etc/localtime:ro
+    mem_limit: 512m
     logging:
       driver: json-file
       options:
