@@ -1,0 +1,7 @@
+# Assistant vocal « Jarvis » (Assist + Wyoming) : voir README « Assistant vocal ».
+#
+# TEMPORAIRE (15/12/2026) : enregistre l'audio de chaque requête vocale en WAV dans
+# /config/assist_debug/<pipeline>/<date>/ (hors Git), pour comprendre pourquoi whisper rend un texte vide
+# depuis l'iPhone. À retirer une fois le problème trouvé, puis effacer homeassistant/assist_debug/.
+assist_pipeline:
+  debug_recording_dir: /config/assist_debug
