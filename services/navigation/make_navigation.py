@@ -184,6 +184,10 @@ VUE_JARVIS = {"title": "Jarvis", "path": "jarvis", "icon": "mdi:robot", "type": 
         {"type": "heading", "heading": "Ce qu'il comprend", "icon": "mdi:message-text-outline"},
         {"type": "markdown", "content": EXEMPLES_JARVIS},
     ]},
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Pas compris", "icon": "mdi:message-question-outline"},
+        {"type": "todo-list", "entity": "todo.jarvis_pas_compris", "hide_create": True},
+    ]},
 ]}
 
 MAISON = "dashboard_maison"

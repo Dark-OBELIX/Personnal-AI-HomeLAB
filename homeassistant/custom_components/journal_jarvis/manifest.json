@@ -1,0 +1,10 @@
+{
+  "domain": "journal_jarvis",
+  "name": "Journal de Jarvis",
+  "codeowners": [],
+  "dependencies": ["conversation"],
+  "documentation": "https://github.com/Dark-OBELIX/Personnal-AI-HomeLAB",
+  "iot_class": "calculated",
+  "requirements": [],
+  "version": "1.0.0"
+}

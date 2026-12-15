@@ -22,4 +22,5 @@ automation:
             - todo.liste_de_courses
             - todo.to_do_hugo
             - todo.to_do_flo
+            - todo.jarvis_pas_compris
         continue_on_error: true

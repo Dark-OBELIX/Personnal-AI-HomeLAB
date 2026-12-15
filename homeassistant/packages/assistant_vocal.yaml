@@ -6,6 +6,11 @@
 assist_pipeline:
   debug_recording_dir: /config/assist_debug
 
+# Phrases qu'Assist n'a pas comprises → événement jarvis_incompris (intégration maison
+# custom_components/journal_jarvis) → liste « 🤖 Jarvis : pas compris » (page Jarvis) + ligne dans Activité.
+# Cocher une phrase une fois traitée (ajoutée aux phrases maison) ; les cochées sont effacées le dimanche.
+journal_jarvis:
+
 # ── Phrases maison : saisie dans Routines à la voix ou au texte ──────────────────────────────────────────
 # « je viens de boire 500 ml », « j'ai pris ma créatine », « j'ai fait du crossfit »…
 # Qui parle : le compte HA connecté (appli, page Jarvis) ; sans compte (micro du bureau) → Hugo.
@@ -49,6 +54,36 @@ script:
         response_variable: resultat
 
 automation:
+  - id: jarvis_incompris
+    alias: "Jarvis : phrase pas comprise → liste"
+    mode: queued
+    trace:
+      stored_traces: 20
+    triggers:
+      - trigger: event
+        event_type: jarvis_incompris
+    actions:
+      - variables:
+          libelle: >-
+            {% if trigger.event.data.type == 'phrase' %}« {{ trigger.event.data.texte | trim }} »
+            {% else %}Appareil ou pièce inconnu : {{ trigger.event.data.inconnu }} ({{ trigger.event.data.intention }}){% endif %}
+      - action: todo.get_items
+        target: {entity_id: todo.jarvis_pas_compris}
+        data: {status: needs_action}
+        response_variable: liste
+      - if: "{{ libelle not in (liste['todo.jarvis_pas_compris']['items'] | map(attribute='summary') | list) }}"
+        then:
+          - action: todo.add_item
+            target: {entity_id: todo.jarvis_pas_compris}
+            data:
+              item: "{{ libelle }}"
+              description: "{{ now().strftime('%d/%m %H:%M') }}"
+      - action: logbook.log
+        data:
+          name: "🤖 Jarvis"
+          entity_id: todo.jarvis_pas_compris
+          message: "pas compris : {{ libelle }}"
+
   # ── Eau → Hydratation (litres) ──
   - id: jarvis_eau
     trace:
