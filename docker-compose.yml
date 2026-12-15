@@ -11,6 +11,7 @@
 #   webcam         webcam USB → flux H.264 local pour Home Assistant (go2rtc)
 #   radar          avions autour de la maison ou de l'appareil (adsb.fi), page « Radar » de HA
 #   wifi-info      appareils connectés à la Bbox, publiés dans Home Assistant (MQTT)
+#   wyoming-*      assistant vocal « Jarvis » : voix → texte, texte → voix, mot d'activation (Assist de HA)
 #   assistant      bot Discord (profil "bot", à activer quand le code existe)
 #
 # Docker contourne ufw pour les ports publiés : rien n'est publié sur 0.0.0.0.
@@ -249,6 +250,60 @@ services:
     volumes:
       - ./data/zwave-js-ui:/usr/src/app/store
     mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # ── Assistant vocal « Jarvis » : briques Wyoming pour Assist de HA (voir README « Assistant vocal ») ──
+  # HA (réseau de l'hôte) s'y connecte sur 127.0.0.1 ; rien n'est publié sur le réseau. Les modèles se
+  # téléchargent au premier démarrage dans data/wyoming/ (exclu de la sauvegarde : re-téléchargeable).
+  # Voix → texte. En français, la version 3.12 choisit d'elle-même Fluid Speech Pro (Parakeet, ~1 Go de RAM).
+  wyoming-whisper:
+    image: rhasspy/wyoming-whisper:3.12.0
+    container_name: wyoming-whisper
+    restart: unless-stopped
+    command: --language fr --uri tcp://0.0.0.0:10300 --data-dir /data --download-dir /data
+    ports:
+      - "127.0.0.1:10300:10300"
+    volumes:
+      - ./data/wyoming/whisper:/data
+    mem_limit: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # Texte → voix (voix française).
+  wyoming-piper:
+    image: rhasspy/wyoming-piper:2.5.6
+    container_name: wyoming-piper
+    restart: unless-stopped
+    command: --voice fr_FR-siwis-medium --uri tcp://0.0.0.0:10200 --data-dir /data --download-dir /data
+    ports:
+      - "127.0.0.1:10200:10200"
+    volumes:
+      - ./data/wyoming/piper:/data
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # Mot d'activation (« Hey Jarvis » fourni) pour les micros qui ne le détectent pas eux-mêmes (PC, ESP32).
+  wyoming-openwakeword:
+    image: rhasspy/wyoming-openwakeword:2.1.0
+    container_name: wyoming-openwakeword
+    restart: unless-stopped
+    command: --uri tcp://0.0.0.0:10400 --custom-model-dir /custom
+    ports:
+      - "127.0.0.1:10400:10400"
+    volumes:
+      - ./data/wyoming/openwakeword:/custom
+    mem_limit: 256m
     logging:
       driver: json-file
       options:

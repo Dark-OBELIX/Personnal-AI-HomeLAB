@@ -81,7 +81,8 @@ existants=(); for p in "${CONF[@]}"; do [[ -e $p ]] && existants+=("$p"); done
 rsync -aR --numeric-ids $(lien conf) \
   --exclude='*.db' --exclude='*.db-wal' --exclude='*.db-shm' --exclude='*.db-journal' \
   --exclude='home-assistant.log*' --exclude='__pycache__/' \
-  --exclude='/opt/stacks/homelab/data/pepito/' --exclude='/var/lib/docker/volumes/backingFsBlockDev' \
+  --exclude='/opt/stacks/homelab/data/pepito/' --exclude='/opt/stacks/homelab/data/wyoming/' \
+  --exclude='/var/lib/docker/volumes/backingFsBlockDev' \
   "${existants[@]}" "$TMP/conf/" || [[ $? == 24 ]]   # 24 : fichier disparu pendant la copie (normal)
 
 # Pi « La Bourgogne » (OpenWrt) : archive de sa configuration par l'accès SSH restreint du serveur
