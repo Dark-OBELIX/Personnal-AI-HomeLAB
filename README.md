@@ -320,6 +320,10 @@ modèles téléchargés au premier démarrage dans `data/wyoming/`, hors sauvega
 | Texte → voix | `wyoming-piper` (10200) | voix `fr_FR-siwis-medium` | `tts.piper` |
 | Mot d'activation | `wyoming-openwakeword` (10400) | modèles fournis, dont **`hey_jarvis`** ; les siens dans `data/wyoming/openwakeword/` | `wake_word.openwakeword` |
 
+Exposés en plus (15/12/2026), avec des noms pour la voix : `switch.imprimante_prise` (« prise de
+l'imprimante », « imprimante » : **Jarvis peut couper une impression**) et `lock.bloqueur_de_pub` (« bloqueur de
+pubs », « bloqueur » ; verrouillé = pubs bloquées). Toute personne près d'un micro de Jarvis peut les piloter.
+
 Mesuré le 15/12/2026 : Piper dit « Allume la lumière du salon » en 0,5 s, whisper le retranscrit en 0,3 s.
 
 **Pipeline « Jarvis »** (pipeline **par défaut** ; celui d'origine, « Home Assistant », était en anglais) :

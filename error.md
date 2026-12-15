@@ -74,6 +74,16 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 
 ## Home Assistant
 
+### Exposer une entité à Assist : le fichier `exposed_entities` ne suffit pas (15/12/2026)
+- **Symptôme** : après `should_expose: true` dans `.storage/homeassistant.exposed_entities`, Assist répond
+  encore « Désolé, cet appareil n'est pas exposé » (`lock.bloqueur_de_pub`).
+- **Cause** : pour une entité du registre, HA lit l'exposition dans `core.entity_registry`
+  (`options.conversation.should_expose`), qui valait `false` ; le fichier `exposed_entities` ne sert qu'aux
+  entités sans identifiant unique.
+- **Correction** : `should_expose: true` dans `core.entity_registry`, HA arrêté (ou Paramètres → Assistants
+  vocaux → Exposer, dans l'interface).
+- **Prévention** : vérifier avec une question sans effet (« est-ce que le bloqueur de pub est verrouillé ? »).
+
 ### Assist ne comprend pas le français (15/12/2026)
 - **Symptôme** : des phrases françaises tapées dans Assist ne sont pas reconnues.
 - **Cause** : le pipeline créé à l'installation (« Home Assistant ») était en **anglais**, alors que HA est en français.
