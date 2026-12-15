@@ -16,6 +16,7 @@ uniquement.
 | `adguardhome` | Blocage pubs et pisteurs par DNS (appareils Tailscale) | DNS `:53` (local + Tailscale), admin HTTPS `:8450` |
 | `zwave-js-ui` | Clé Z-Wave Aeotec Z-Stick Gen5 → HA | interface HTTPS `:8449`, WebSocket `127.0.0.1:3000` |
 | `webcam` | go2rtc : webcam USB → H.264 (GPU Intel) → caméra HA | `127.0.0.1:1984` / `:8554` |
+| `wyoming-whisper`, `wyoming-piper`, `wyoming-openwakeword` | Assistant vocal « Jarvis » : voix → texte, texte → voix, mot d'activation | `127.0.0.1:10300` / `10200` / `10400` |
 | `wifi-info` | Appareils connectés à la Bbox → MQTT | aucun port |
 | `radar` | Avions autour de la maison (adsb.fi) → MQTT + API | HTTPS `:8444` |
 | `meteo` | Météo très locale (Météo-France, Open-Meteo, RainViewer) | `:8097` local, HTTPS `:8446` |
@@ -303,6 +304,32 @@ Sony CEVCECM (YUYV brut), encodée en H.264 par le GPU Intel (VAAPI), flux seule
 Exposition : **automatique** (`auto_exposure=3`, réglage d'origine) gardée après test le 14/12/2026 : en manuel
 (`exposure_time_absolute` 100 / 50 / 25) l'image est bien plus sombre, et `backlight_compensation=0` ne change
 presque rien ; la rampe LED sous l'étagère reste surexposée dans tous les cas. Une image noire = pièce éteinte.
+
+### Assistant vocal « Jarvis » (Assist + Wyoming)
+
+Assist de HA comprend déjà des **phrases françaises toutes faites**, sans IA et en local (« allume le plafonnier
+du salon », « quelles lumières sont allumées ? », « ajoute du pain à la liste de courses ») : il les compare à des
+modèles de phrases remplis avec les noms des entités **exposées à Assist** (lumières, capteurs de température,
+listes… par défaut ; Paramètres → Assistants vocaux → Exposer). Les briques **Wyoming** (conteneurs du compose,
+modèles téléchargés au premier démarrage dans `data/wyoming/`, hors sauvegarde) ajoutent la voix :
+
+| Brique | Conteneur | Réglage | Dans HA |
+|---|---|---|---|
+| Voix → texte | `wyoming-whisper` (port 10300) | `--language fr` : la v3.12 choisit Fluid Speech Pro (Parakeet), ~780 Mo de RAM | `stt.faster_whisper` |
+| Texte → voix | `wyoming-piper` (10200) | voix `fr_FR-siwis-medium` | `tts.piper` |
+| Mot d'activation | `wyoming-openwakeword` (10400) | modèles fournis, dont **`hey_jarvis`** ; les siens dans `data/wyoming/openwakeword/` | `wake_word.openwakeword` |
+
+Mesuré le 15/12/2026 : Piper dit « Allume la lumière du salon » en 0,5 s, whisper le retranscrit en 0,3 s.
+
+**Pipeline « Jarvis »** (pipeline **par défaut** ; celui d'origine, « Home Assistant », était en anglais) :
+français, whisper → agent Home Assistant avec « traiter d'abord en local » → Piper, mot d'activation Hey Jarvis.
+Stocké dans `.storage/assist_pipeline.pipelines` ; à refaire dans l'interface (Paramètres → Assistants vocaux)
+après une réinstallation : ajouter 3 fois l'intégration **Wyoming Protocol** (`127.0.0.1`, ports 10300, 10200,
+10400), puis créer le pipeline.
+
+Essayer : appli HA → icône **Assist** (bulle en haut à droite d'une page) → taper ou parler. Reste à faire : un
+**micro dans le bureau** (boîtier HA Voice PE, ESP32-S3 + INMP441, ou `wyoming-satellite` sur le PC), des phrases
+maison (« je suis bien rentré »…) et, si besoin, un modèle de langage pour les questions libres.
 
 ### Siri et HomeKit
 
@@ -636,6 +663,7 @@ chaque reconstruction).
 | Mosquitto | `eclipse-mosquitto:2.1.4-alpine` |
 | Z-Wave JS UI | `zwavejs/zwave-js-ui:11.27.1` |
 | go2rtc (webcam) | `alexxit/go2rtc:1.10.0-hardware` |
+| Wyoming (assistant vocal) | `rhasspy/wyoming-whisper:3.12.0`, `rhasspy/wyoming-piper:2.5.6`, `rhasspy/wyoming-openwakeword:2.1.0` |
 | Dockge | `louislam/dockge:1.5.0` |
 | AdGuard Home | `adguard/adguardhome:v1.0.1` |
 | PostgreSQL | `postgres:17.12-alpine` (profil `a-venir`, pas déployé) |

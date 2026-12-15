@@ -74,6 +74,18 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 
 ## Home Assistant
 
+### Assist ne comprend pas le français (15/12/2026)
+- **Symptôme** : des phrases françaises tapées dans Assist ne sont pas reconnues.
+- **Cause** : le pipeline créé à l'installation (« Home Assistant ») était en **anglais**, alors que HA est en français.
+- **Correction** : pipeline « Jarvis » en français, mis par défaut (README « Assistant vocal »).
+- **Prévention** : après une réinstallation, vérifier la langue du pipeline (Paramètres → Assistants vocaux).
+
+### `wyoming-whisper` « unhealthy » au premier démarrage (15/12/2026)
+- **Symptôme** : le conteneur reste `unhealthy` une dizaine de minutes, HA ne peut pas l'ajouter.
+- **Cause** : il télécharge d'abord son modèle (~750 Mo, lent en Wi-Fi) et n'écoute qu'après.
+- **Correction** : attendre `INFO:__main__:Ready` dans `docker logs wyoming-whisper`, puis ajouter l'intégration.
+- **Prévention** : `du -sh data/wyoming/whisper` montre l'avancement ; ne pas effacer `data/wyoming/`.
+
 ### Relais HTTP Tailscale → erreur 400 (24/11/2026)
 - **Cause** : les versions récentes ignorent le bloc `http:` de `configuration.yaml`, donc le proxy n'est pas
   « de confiance ».
