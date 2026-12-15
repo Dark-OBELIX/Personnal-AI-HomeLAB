@@ -251,3 +251,71 @@ automation:
           message: >-
             — {{ prenom if parle and prenom else ('micro sans compte → ' ~ prenom) }} : « {{ trigger.sentence }} » →
             {% if r.ok %}Sport : {{ trigger.id }}{% else %}non enregistré : {{ r.message }}{% endif %}
+
+  # ── Blanc froid / neutre / chaud (HA ne connaît pas la température de blanc en français) ──
+  # « mets les lumières du salon en lumière froide », « lumière chaude dans la chambre »,
+  # « passe la lumière en blanc neutre » (sans pièce : les lumières allumées).
+  - id: jarvis_blanc
+    trace:
+      stored_traces: 20
+    alias: "Jarvis : lumière froide, neutre ou chaude"
+    mode: queued
+    triggers:
+      - trigger: conversation
+        id: "6500"
+        command:
+          - "(mets|met|passe|règle|allume) [moi] [les|la|le|l'] (lumière|lumières|lampe|lampes|ampoule|ampoules|plafonnier) [du|de la|de l'|des|de|dans le|dans la|dans l'] {piece} en [lumière|blanc|mode] (froide|froid|blanche|blanc)"
+          - "(lumière|blanc) (froide|froid) [dans le|dans la|dans l'|au|à la|à l'|pour le|pour la] {piece}"
+          - "(mets|met|passe|règle) [moi] [les|la|le|l'] (lumière|lumières|lampe|lampes|ampoules) en [lumière|blanc|mode] (froide|froid)"
+          - "(lumière|blanc) (froide|froid)"
+      - trigger: conversation
+        id: "4000"
+        command:
+          - "(mets|met|passe|règle|allume) [moi] [les|la|le|l'] (lumière|lumières|lampe|lampes|ampoule|ampoules|plafonnier) [du|de la|de l'|des|de|dans le|dans la|dans l'] {piece} en [lumière|blanc|mode] (neutre|naturelle|naturel)"
+          - "(lumière|blanc) (neutre|naturelle|naturel) [dans le|dans la|dans l'|au|à la|à l'|pour le|pour la] {piece}"
+          - "(mets|met|passe|règle) [moi] [les|la|le|l'] (lumière|lumières|lampe|lampes|ampoules) en [lumière|blanc|mode] (neutre|naturelle|naturel)"
+          - "(lumière|blanc) (neutre|naturelle|naturel)"
+      - trigger: conversation
+        id: "2700"
+        command:
+          - "(mets|met|passe|règle|allume) [moi] [les|la|le|l'] (lumière|lumières|lampe|lampes|ampoule|ampoules|plafonnier) [du|de la|de l'|des|de|dans le|dans la|dans l'] {piece} en [lumière|blanc|mode] (chaude|chaud|douce|doux|jaune|tamisée)"
+          - "(lumière|blanc) (chaude|chaud|douce) [dans le|dans la|dans l'|au|à la|à l'|pour le|pour la] {piece}"
+          - "(mets|met|passe|règle) [moi] [les|la|le|l'] (lumière|lumières|lampe|lampes|ampoules) en [lumière|blanc|mode] (chaude|chaud|douce|doux|jaune|tamisée)"
+          - "(lumière|blanc) (chaude|chaud|douce)"
+    actions:
+      - variables:
+          kelvin: "{{ trigger.id | int }}"
+          teinte: "{{ {'6500': 'froide', '4000': 'neutre', '2700': 'chaude'}[trigger.id] }}"
+          dit: "{{ (trigger.slots.piece | default('')) | lower | trim }}"
+          piece: >-
+            {%- set ns = namespace(id='') -%}
+            {%- for a in areas() if not ns.id and (area_name(a) | lower) in dit -%}{%- set ns.id = a -%}{%- endfor -%}
+            {{- ns.id -}}
+          lumieres: >-
+            {%- set blanc = states.light | selectattr('attributes.supported_color_modes', 'defined')
+                            | selectattr('attributes.supported_color_modes', 'contains', 'color_temp')
+                            | map(attribute='entity_id') | list -%}
+            {%- set liste = area_entities(piece) if piece else
+                            states.light | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list -%}
+            {{- liste | select('in', blanc) | list -}}
+      - if: "{{ dit and not piece }}"
+        then:
+          - set_conversation_response: "Je ne connais pas la pièce « {{ dit }} »."
+          - event: jarvis_incompris
+            event_data: {type: appareil, texte: "", intention: "lumière {{ teinte }}", inconnu: "pièce={{ dit }}"}
+          - stop: pièce inconnue
+      - if: "{{ lumieres | count == 0 }}"
+        then:
+          - set_conversation_response: >-
+              {% if piece %}Aucune lumière réglable en blanc dans {{ area_name(piece) | lower }}.{% else %}Aucune lumière n'est allumée.{% endif %}
+          - stop: aucune lumière
+      - action: light.turn_on
+        target: {entity_id: "{{ lumieres }}"}
+        data: {color_temp_kelvin: "{{ kelvin }}"}
+      - set_conversation_response: >-
+          C'est fait : lumière {{ teinte }}{{ ' (' ~ area_name(piece) | lower ~ ')' if piece else '' }}.
+      - action: logbook.log
+        data:
+          name: "🤖 Jarvis"
+          entity_id: "{{ this.entity_id }}"
+          message: "— « {{ trigger.sentence }} » → lumière {{ teinte }} ({{ kelvin }} K) : {{ lumieres | join(', ') }}"
