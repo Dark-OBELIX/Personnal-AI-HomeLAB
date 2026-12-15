@@ -74,6 +74,17 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 
 ## Home Assistant
 
+### Phrases de Jarvis non comprises à la voix (15/12/2026)
+- **Symptôme** : « je viens de boire vingt-cinq centilitres » → « quantité incomprise » ; « j'ai bien pris ma
+  créatine aujourd'hui » → « Désolé, je n'ai pas compris ».
+- **Cause** : whisper écrit les nombres **en lettres** et transcrit « renfo cou » de travers (« rof au cou »,
+  « renfaucou ») ; les phrases maison n'acceptaient que des chiffres et pas les mots en plus (« bien »,
+  « aujourd'hui »).
+- **Correction** : macro `nombre_fr` (`custom_templates/nombres.jinja`) ; `[bien]`, `[aujourd'hui]` et variantes
+  de transcription dans `packages/assistant_vocal.yaml`.
+- **Prévention** : écrire une phrase maison en pensant à la transcription réelle ; la ligne « 🤖 Jarvis »
+  d'Activité montre ce que whisper a écrit.
+
 ### Exposer une entité à Assist : le fichier `exposed_entities` ne suffit pas (15/12/2026)
 - **Symptôme** : après `should_expose: true` dans `.storage/homeassistant.exposed_entities`, Assist répond
   encore « Désolé, cet appareil n'est pas exposé » (`lock.bloqueur_de_pub`).

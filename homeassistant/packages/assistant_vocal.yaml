@@ -59,28 +59,28 @@ automation:
       - trigger: conversation
         id: ml
         command:
-          - "(je viens de boire|j'ai bu|je bois|ajoute) {quantite} (ml|millilitre|millilitres) [d'eau]"
+          - "(je viens de boire|j'ai [bien] bu|je bois|ajoute) {quantite} (ml|millilitre|millilitres) [d'eau] [aujourd'hui]"
       - trigger: conversation
         id: cl
         command:
-          - "(je viens de boire|j'ai bu|je bois|ajoute) {quantite} (cl|centilitre|centilitres) [d'eau]"
+          - "(je viens de boire|j'ai [bien] bu|je bois|ajoute) {quantite} (cl|centilitre|centilitres) [d'eau] [aujourd'hui]"
       - trigger: conversation
         id: litre_et_demi
         command:
-          - "(je viens de boire|j'ai bu|je bois|ajoute) {quantite} (l|litre|litres) et demi [d'eau]"
+          - "(je viens de boire|j'ai [bien] bu|je bois|ajoute) {quantite} (l|litre|litres) et demi [d'eau] [aujourd'hui]"
       - trigger: conversation
         id: litre
         command:
-          - "(je viens de boire|j'ai bu|je bois|ajoute) {quantite} (l|litre|litres) [d'eau]"
+          - "(je viens de boire|j'ai [bien] bu|je bois|ajoute) {quantite} (l|litre|litres) [d'eau] [aujourd'hui]"
       - trigger: conversation
         id: verre
         command:
-          - "(je viens de boire|j'ai bu|je bois|ajoute) un verre [d'eau]"
+          - "(je viens de boire|j'ai [bien] bu|je bois|ajoute) un verre [d'eau] [aujourd'hui]"
       - trigger: conversation
         id: bouteille
         command:
-          - "(je viens de boire|j'ai bu|je bois|ajoute) une [petite] bouteille [d'eau]"
-          - "(je viens de boire|j'ai bu|je bois|ajoute) un (demi-litre|demi litre) [d'eau]"
+          - "(je viens de boire|j'ai [bien] bu|je bois|ajoute) une [petite] bouteille [d'eau] [aujourd'hui]"
+          - "(je viens de boire|j'ai [bien] bu|je bois|ajoute) un (demi-litre|demi litre) [d'eau] [aujourd'hui]"
     actions:
       - variables: &qui
           hugo: d98af1534ae04e0d9e9a25b22767ef1a
@@ -93,10 +93,8 @@ automation:
             {{ states.person | selectattr('attributes.user_id', 'eq', utilisateur)
                | map(attribute='name') | first | default('') }}
           litres: >-
-            {% set mots = {'un': 1, 'une': 1, 'deux': 2, 'trois': 3, 'quatre': 4, 'cinq': 5, 'six': 6,
-                           'dix': 10, 'vingt': 20, 'cinquante': 50, 'cent': 100} %}
-            {% set q = (trigger.slots.quantite | default('') | string | lower | trim | replace(',', '.')) %}
-            {% set n = mots[q] if q in mots else q | float(0) %}
+            {% from 'nombres.jinja' import nombre_fr %}
+            {% set n = nombre_fr(trigger.slots.quantite | default('')) | float(0) %}
             {% set facteur = {'ml': 0.001, 'cl': 0.01, 'litre': 1, 'litre_et_demi': 1}.get(trigger.id, 0) %}
             {% set fixe = {'verre': 0.25, 'bouteille': 0.5}.get(trigger.id, 0) %}
             {% set l = fixe if fixe else n * facteur + (0.5 if trigger.id == 'litre_et_demi' else 0) %}
@@ -137,17 +135,17 @@ automation:
       - trigger: conversation
         id: Creatine
         command:
-          - "(j'ai pris|je viens de prendre|je prends) [ma|la|de la] (créatine|creatine)"
-          - "[ma] (créatine|creatine) [est] prise"
+          - "(j'ai [bien] pris|je viens de prendre|je prends) [ma|la|de la] (créatine|creatine) [aujourd'hui]"
+          - "[ma] (créatine|creatine) [aujourd'hui] [est] (prise|pris|faite|fait) [aujourd'hui]"
       - trigger: conversation
         id: Renfo coup
         command:
-          - "(j'ai fait|je viens de faire|je fais) [mon|le|du|ma] (renfo|renforcement) [de|du] (cou|coup)"
-          - "[mon] (renfo|renforcement) [de|du] (cou|coup) [est] fait"
+          - "(j'ai [bien] fait|je viens de faire|je fais) [mon|le|du|ma] ((renfo|renfort|renforcement|rof|reinfo) [de|du|au|à|a] (cou|coup)|renfaucou|renfocou|renforcou|renfortcou) [aujourd'hui]"
+          - "[mon] ((renfo|renfort|renforcement|rof|reinfo) [de|du|au|à|a] (cou|coup)|renfaucou|renfocou|renforcou|renfortcou) [aujourd'hui] [est] fait [aujourd'hui]"
       - trigger: conversation
         id: Pas alcool
         command:
-          - "(je n'ai pas bu d'alcool|j'ai pas bu d'alcool|pas d'alcool|zéro alcool) [aujourd'hui]"
+          - "(je n'ai pas bu d'alcool|j'ai pas bu d'alcool|pas d'alcool|zéro alcool|aucun alcool) [aujourd'hui]"
     actions:
       - variables: *qui
       - action: script.jarvis_routine
@@ -176,28 +174,28 @@ automation:
       - trigger: conversation
         id: Crossfit
         command:
-          - "(j'ai fait|je viens de faire|je sors de|je reviens de|je rentre de) [du|une séance de|mon|le] (crossfit|cross fit|crossefit)"
+          - "(j'ai [bien] fait|je viens de faire|je sors de|je reviens de|je rentre de) [du|une séance de|mon|le] (crossfit|cross fit|crossefit) [aujourd'hui]"
       - trigger: conversation
         id: RPM
         command:
-          - "(j'ai fait|je viens de faire|je sors de|je reviens de|je rentre de) [du|une séance de|un cours de|mon|le] (rpm|r p m|vélo|spinning)"
+          - "(j'ai [bien] fait|je viens de faire|je sors de|je reviens de|je rentre de) [du|une séance de|un cours de|mon|le] (rpm|r p m|vélo|spinning) [aujourd'hui]"
       - trigger: conversation
         id: Entrainement Hyrox
         command:
-          - "(j'ai fait|je viens de faire|je sors de|je reviens de|je rentre de) [un|mon|l'] (entraînement|entrainement) [de|d'] hyrox"
+          - "(j'ai [bien] fait|je viens de faire|je sors de|je reviens de|je rentre de) [un|mon|l'] (entraînement|entrainement) [de|d'] hyrox [aujourd'hui]"
       - trigger: conversation
         id: Hyrox
         command:
-          - "(j'ai fait|je viens de faire|je sors de|je reviens de|je rentre de) [un|une|mon|ma|la|le|l'] (hyrox|course hyrox|compétition hyrox)"
+          - "(j'ai [bien] fait|je viens de faire|je sors de|je reviens de|je rentre de) [un|une|mon|ma|la|le|l'] (hyrox|course hyrox|compétition hyrox) [aujourd'hui]"
       - trigger: conversation
         id: Entrainement Rugby
         command:
-          - "(j'ai fait|je viens de faire|je sors de|je reviens de|je rentre de) [un|mon|l'] (entraînement|entrainement) [de] rugby"
-          - "(j'ai fait|je viens de faire|je reviens de|je rentre de) [du] rugby"
+          - "(j'ai [bien] fait|je viens de faire|je sors de|je reviens de|je rentre de) [un|mon|l'] (entraînement|entrainement) [de] rugby [aujourd'hui]"
+          - "(j'ai [bien] fait|je viens de faire|je reviens de|je rentre de) [du] rugby [aujourd'hui]"
       - trigger: conversation
         id: Match
         command:
-          - "(j'ai fait|j'ai joué|je viens de faire|je viens de jouer|je sors de|je reviens de|je rentre de) [un|mon|le] match [de rugby]"
+          - "(j'ai [bien] fait|j'ai [bien] joué|je viens de faire|je viens de jouer|je sors de|je reviens de|je rentre de) [un|mon|le] match [de rugby] [aujourd'hui]"
       - trigger: conversation
         id: Pas de sport
         command:

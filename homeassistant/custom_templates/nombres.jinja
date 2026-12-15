@@ -1,0 +1,26 @@
+{#- Nombres français écrits en lettres → nombre (pour les phrases de Jarvis : whisper écrit souvent
+    « vingt-cinq », « deux cent cinquante », « quatre-vingt-dix »). Accepte aussi les chiffres (« 250 », « 1,5 »).
+    Renvoie 0 si un mot n'est pas un nombre. Usage : {% from 'nombres.jinja' import nombre_fr %}
+    {{ nombre_fr('deux cent cinquante') | float }} → 250 -#}
+{% macro nombre_fr(texte) -%}
+{%- set t = (texte | string | lower | replace('-', ' ') | replace(',', '.') | trim) -%}
+{%- if t | regex_match('^[0-9]+(\\.[0-9]+)?$') -%}{{ t | float }}
+{%- else -%}
+{%- set v = {'zéro': 0, 'zero': 0, 'un': 1, 'une': 1, 'deux': 2, 'trois': 3, 'quatre': 4, 'cinq': 5, 'six': 6,
+             'sept': 7, 'huit': 8, 'neuf': 9, 'dix': 10, 'onze': 11, 'douze': 12, 'treize': 13, 'quatorze': 14,
+             'quinze': 15, 'seize': 16, 'vingt': 20, 'vingts': 20, 'trente': 30, 'quarante': 40,
+             'cinquante': 50, 'soixante': 60, 'demi': 0.5} -%}
+{%- set ns = namespace(total=0, courant=0, prec='', ok=true, vu=false) -%}
+{%- for m in t.split(' ') if m and m != 'et' -%}
+  {%- if m in ['cent', 'cents'] -%}{%- set ns.courant = (ns.courant if ns.courant else 1) * 100 -%}
+  {%- elif m == 'mille' -%}{%- set ns.total = ns.total + (ns.courant if ns.courant else 1) * 1000 -%}{%- set ns.courant = 0 -%}
+  {%- elif m == 'demi' and ns.prec in ['un', 'une'] -%}{%- set ns.courant = ns.courant - 0.5 -%}
+  {%- elif m in ['vingt', 'vingts'] and ns.prec == 'quatre' -%}{%- set ns.courant = ns.courant + 76 -%}
+  {%- elif m in v -%}{%- set ns.courant = ns.courant + v[m] -%}
+  {%- elif m | regex_match('^[0-9]+(\\.[0-9]+)?$') -%}{%- set ns.courant = ns.courant + m | float -%}
+  {%- else -%}{%- set ns.ok = false -%}{%- endif -%}
+  {%- set ns.prec = m -%}{%- set ns.vu = true -%}
+{%- endfor -%}
+{{ (ns.total + ns.courant) if ns.ok and ns.vu else 0 }}
+{%- endif -%}
+{%- endmacro %}
