@@ -354,6 +354,7 @@ automation:
     actions:
       - variables:
           imprimante_eteinte: "{{ is_state('switch.imprimante_prise', 'off') }}"
+          klipper_pret: "{{ states('switch.bureau_neptune_4pro_output_pin_caselight') not in ['unavailable', 'unknown'] }}"
       - if: "{{ imprimante_eteinte }}"
         then:
           - action: switch.turn_on
@@ -364,8 +365,9 @@ automation:
         target: {entity_id: script.jarvis_boulot_leds_imprimante}
       - set_conversation_response: >-
           C'est parti : barre de l'écran allumée,
-          {{ "j'allume l'imprimante, ses LED suivront dans une minute ou deux" if imprimante_eteinte
-             else "LED de l'imprimante allumées" }}.
+          {% if imprimante_eteinte %}j'allume l'imprimante, ses LED suivront dans une minute ou deux
+          {%- elif klipper_pret %}LED de l'imprimante allumées
+          {%- else %}l'imprimante ne répond pas encore, ses LED s'allumeront dès qu'elle sera prête{% endif %}.
       - action: logbook.log
         data:
           name: "🤖 Jarvis"
