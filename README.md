@@ -556,7 +556,7 @@ réservations par adresse MAC dans la Bbox (Réseau → DHCP), rangées par usag
 | .2 – .19 | Infrastructure | `.10` Pi 3B `pi-bourgogne` (routeur de La Bourgogne) ; le serveur reste en `.112` pour ne pas reflasher le bandeau LED |
 | .20 – .39 | Domotique | `.20` bandeau LED chambre, `.21` ampoule 1, `.22` ampoule 2, `.23` imprimante, `.24` Salon |
 | .40 – .59 | Hugo | `.40` Vador-2 (laptop), `.41` Skywalker (iPhone) |
-| .60 – .79 | Flo | `.60` PC pro, `.61` MacBook, `.62` iPad, `.63` téléphone A36 |
+| .60 – .79 | Flo | `.60` PC pro, `.61` MacBook, `.62` iPad, `.63` téléphone A36, `.72` iPhone (`IPHONE-de-Floriane`) |
 | .100 – .200 | Dynamique | invités, appareils inconnus |
 | `.112` | Serveur | exception, dans la plage dynamique mais réservé |
 
