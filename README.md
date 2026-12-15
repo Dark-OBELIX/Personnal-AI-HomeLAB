@@ -337,6 +337,16 @@ Chaque phrase maison laisse une ligne **« 🤖 Jarvis »** dans **Activité** (
 et les 20 dernières exécutions sont dans les traces des automatisations `jarvis_*`. Les commandes de base
 (« allume le salon ») n'y laissent que le changement d'état de l'appareil.
 
+**Phrases pas comprises** : l'intégration maison
+[`custom_components/journal_jarvis`](homeassistant/custom_components/journal_jarvis/__init__.py) écoute les lignes
+de débogage d'Assist (« No intent was matched », « … but had unmatched ») et émet l'événement `jarvis_incompris` ;
+l'automatisation `jarvis_incompris` les ajoute (sans doublon, avec la date) à la liste **« 🤖 Jarvis : pas
+compris »** (`todo.jarvis_pas_compris`, affichée sur la page Jarvis) et dans Activité. Une phrase complètement
+inconnue est notée telle quelle ; une action comprise sur un appareil inconnu donne « Appareil ou pièce inconnu :
+area=garage (HassTurnOn) ». Cocher une ligne une fois traitée : les cochées sont effacées le dimanche
+([`listes.yaml`](homeassistant/packages/listes.yaml)). Si une mise à jour de HA change ces lignes de débogage,
+la liste reste vide : relancer « fais-moi un café » dans Assist pour vérifier.
+
 Mesuré le 15/12/2026 : Piper dit « Allume la lumière du salon » en 0,5 s, whisper le retranscrit en 0,3 s.
 
 **Pipeline « Jarvis »** (pipeline **par défaut** ; celui d'origine, « Home Assistant », était en anglais) :
