@@ -5,6 +5,7 @@
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Info Wi-Fi, Services, Sécurité
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
+    🤖 Jarvis  (/jarvis, tous)                    : console de l'assistant vocal (parler ou écrire à Assist)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
       tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
     + par utilisateur (MASQUES_PAR_UTILISATEUR) : autres panneaux masqués, ex. pour Flo Énergie, Activité,
@@ -149,6 +150,37 @@ VUE_TICKETS = {"title": "Tickets resto", "path": "tickets-resto", "type": "secti
         ]},
     ]},
 ]}
+# Jarvis : console de l'assistant vocal. L'action « assist » ouvre la fenêtre Assist sur le pipeline Jarvis
+# (français, whisper → Assist → Piper ; README « Assistant vocal »), micro allumé ou en mode texte.
+# Le micro du navigateur ne marche qu'en HTTPS (appli HA, ou adresse Tailscale) : pas sur http://192.168.1.112:8123.
+PIPELINE_JARVIS = "01jarvisfr0000000000000000"
+EXEMPLES_JARVIS = """\
+**Exemples**
+- « Allume le plafonnier du salon » · « Éteins toutes les lumières »
+- « Quelles lumières sont allumées ? »
+- « Ajoute du pain à la liste de courses »
+- « Mets un minuteur de 10 minutes »
+- « Quelle heure est-il ? »
+
+Jarvis ne voit que les appareils **exposés à Assist** (Paramètres → Assistants vocaux → Exposer).
+"""
+VUE_JARVIS = {"title": "Jarvis", "path": "jarvis", "icon": "mdi:robot", "type": "sections", "max_columns": 2,
+              "sections": [
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Jarvis", "icon": "mdi:robot"},
+        {"type": "button", "name": "Parler à Jarvis", "icon": "mdi:microphone", "show_state": False,
+         "grid_options": {"columns": 6, "rows": 3},
+         "tap_action": {"action": "assist", "pipeline_id": PIPELINE_JARVIS, "start_listening": True}},
+        {"type": "button", "name": "Écrire à Jarvis", "icon": "mdi:keyboard-outline", "show_state": False,
+         "grid_options": {"columns": 6, "rows": 3},
+         "tap_action": {"action": "assist", "pipeline_id": PIPELINE_JARVIS, "start_listening": False}},
+    ]},
+    {"type": "grid", "cards": [
+        {"type": "heading", "heading": "Ce qu'il comprend", "icon": "mdi:message-text-outline"},
+        {"type": "markdown", "content": EXEMPLES_JARVIS},
+    ]},
+]}
+
 MAISON = "dashboard_maison"
 # Page Maison : onglet Maison simple (boutons), puis un onglet détaillé par pièce, puis Énergie.
 # Les vues sont entièrement définies ici : une modification faite dans l'interface est écrasée au prochain
@@ -279,7 +311,7 @@ PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison 
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
 MASQUES_PAR_UTILISATEUR = {"Flo": ["energy", "logbook", "history", "media-browser"]}
-ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "perso", "outils", "bureau", "logbook", "listes"]
+ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "jarvis", "perso", "outils", "bureau", "logbook", "listes"]
 
 # Un onglet : (dossier du service, chemin) pour une vue définie par un make_dashboard.py, ou une vue toute faite.
 GROUPES = [
@@ -290,6 +322,7 @@ GROUPES = [
     ("bureau", "Bureau", "mdi:desk", True,
      [("imprimante", "imprimante"), ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
+    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
 
