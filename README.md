@@ -410,21 +410,29 @@ En service depuis le 16/12/2026 : Haiku, Opus (outils dépôt + maison) et appre
 est toujours suivie d'une réponse lue. Voix Piper de HA (`tts_get_url`, la même que Jarvis), repli sur la voix du
 navigateur ; Markdown et code retirés, réponse longue coupée vers 600 caractères. 🔊 sous chaque réponse pour la relire.
 
-Trois étages, du plus rapide au plus puissant (compte rendu du 15/12/2026 : pas de modèle local, le serveur n'a
-pas de GPU) :
+**Une seule conversation, trois étages choisis par mot-clé** (16/12/2026 ; compte rendu du 15/12 : pas de modèle
+local, le serveur n'a pas de GPU). Chaque réponse porte un badge 🏠 / ⚡ / 🧠 :
 
-| Étage | Quoi | Où | Coût |
+| Étage | Quand | Quoi | Coût |
 |---|---|---|---|
-| Domotique | phrases d'Assist (intentions de HA + phrases maison) | local, onglet **Voix** et micros | gratuit |
-| ⚡ Rapide | **Claude Haiku 5.5**, questions courtes sans outil (1 à 3 phrases) | onglet **Dialogue**, tous les comptes | ~0,1 centime la question |
-| 🤖 Jarvis | **Claude Opus 5.5** (effort élevé) : tâches complexes, code, diagnostic | onglet **Dialogue**, administrateurs | quelques centimes à quelques dizaines de centimes la tâche |
+| 🏠 Maison | phrase connue (essayée en premier, sauf avec « Friday ») | Assist local : intentions de HA, phrases maison et apprises (`/api/conversation/process`) | gratuit |
+| ⚡ Jarvis | mot **« Jarvis »** dans la phrase, et Assist n'a pas compris | **Claude Haiku 5.5** (effort bas) : appareils de la maison (`ha_maison`), états, actions permises, recherche web simple ; 1 à 3 phrases | ~0,05 à 0,1 centime |
+| 🧠 Friday | mot **« Friday »** dans la phrase (administrateurs) | **Claude Opus 5.5** (effort élevé) : tâches complexes, code, diagnostic, atelier | quelques centimes à quelques dizaines de centimes |
+
+Sans mot-clé et pas compris par Assist : « pas compris », et la phrase reste dans la liste pour l'apprenti.
+Quand Haiku répond à une question qui n'agit pas sur la maison, il coche la phrase dans la liste (l'apprenti
+n'a rien à faire) ; s'il a agi sur la maison, elle y reste pour devenir une phrase maison locale. Le mot-clé
+peut être n'importe où (« Ok Jarvis, … », « …, Friday ») ; graphies dictées tolérées (Fraïday, Fraïdé…). Chaque
+modèle relit ses propres tours en entier et ceux des autres en texte (`[Maison]`, `[Jarvis]`, `[Friday]`) :
+Friday sait ce que Jarvis vient de répondre. Les anciennes conversations (un modèle par conversation) sont
+converties à l'ouverture. L'onglet **Voix** (micros, Assist) reste 100 % local.
 
 **Service** [`services/jarvis`](services/jarvis/jarvis.py) (API HTTP + flux SSE, session HA vérifiée comme
 Routines) et carte [`jarvis-chat-card.js`](homeassistant/www/jarvis-chat-card.js) : conversations gardées
 (`data/jarvis/conversations/`), réponse au fil de l'eau, outils affichés en gris, réflexion résumée repliée,
 🎤 dictée du navigateur (sinon le micro du clavier), dépense du mois.
 
-**Outils d'Opus** : recherche web ; lecture des états de HA (modèle Jinja2) et actions sur la maison (domaines
+**Outils de Friday (Opus)** : recherche web ; lecture des états de HA (modèle Jinja2) et actions sur la maison (domaines
 `light`, `switch`, `scene`, `script`, `cover`, `climate`, `media_player`, `input_*`, `todo`… jamais HA lui-même) ;
 le dépôt dans l'**atelier** : `/opt/stacks/jarvis-atelier`, un clone Git du dépôt du serveur, **une branche
 `jarvis/<id>` par conversation**. Opus y lit, cherche, écrit et fait ses commits ; `.env`, `secrets.yaml`,
