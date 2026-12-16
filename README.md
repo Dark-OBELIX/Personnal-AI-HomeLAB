@@ -406,6 +406,10 @@ maison (« je suis bien rentré »…).
 En service depuis le 16/12/2026 : Haiku, Opus (outils dépôt + maison) et apprenti testés ; l'apprenti a appris
 4 phrases du salon dès sa première passe (~15 centimes). Voix Haiku : en attente de l'intégration Anthropic dans HA.
 
+**Réponse à l'oral** : bouton 🔇/🔊 en haut de l'onglet Dialogue (retenu par appareil) ; une question dictée au 🎤
+est toujours suivie d'une réponse lue. Voix Piper de HA (`tts_get_url`, la même que Jarvis), repli sur la voix du
+navigateur ; Markdown et code retirés, réponse longue coupée vers 600 caractères. 🔊 sous chaque réponse pour la relire.
+
 Trois étages, du plus rapide au plus puissant (compte rendu du 15/12/2026 : pas de modèle local, le serveur n'a
 pas de GPU) :
 

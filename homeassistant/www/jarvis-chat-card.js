@@ -6,6 +6,8 @@
  * en gris, la réflexion résumée est repliée. 🎤 : dictée du navigateur quand elle existe (sinon le clavier
  * de l'iPhone a sa propre dictée). En bas (administrateurs) : l'apprenti, qui transforme les phrases « pas
  * comprises » d'Assist en phrases maison.
+ * 🔊 : réponse lue à voix haute avec la voix Piper de HA (la même que Jarvis) ; toujours lue quand la question
+ * a été dictée au 🎤. Une réponse longue : on lit le début, la suite reste à l'écran.
  *
  *   type: custom:jarvis-chat-card
  *   api: …/api     # par défaut : https://<hôte>:8451/api en HTTPS, http://<hôte>:8100/api en HTTP
@@ -50,6 +52,28 @@ function md(src) {
   return out.join("").replace(/\u0000(\d+)\u0000/g, (_, i) => blocs[+i]);
 }
 
+// Texte à lire : sans Markdown ni code, coupé vers 600 caractères (fin de phrase)
+function aLire(src) {
+  let s = String(src ?? "")
+    .replace(/```[\s\S]*?(```|$)/g, " (le code est à l'écran) ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^\s*#{1,4}\s+/gm, "")
+    .replace(/^\s*([-*]|\d+\.)\s+/gm, "")
+    .replace(/[*_]{1,2}([^*_\n]+)[*_]{1,2}/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s*\n+\s*/g, ". ").replace(/([:;,!?])\./g, "$1").replace(/\.(\s*\.)+/g, ".").replace(/\s{2,}/g, " ").trim();
+  if (s.length > 600) {
+    const coupe = s.slice(0, 600).search(/[.!?…][^.!?…]*$/);
+    s = s.slice(0, coupe > 200 ? coupe + 1 : 600) + " La suite est à l'écran.";
+  }
+  return s;
+}
+
+// Petit son vide : « débloque » le lecteur audio pendant le clic (Safari refuse sinon une lecture
+// lancée plus tard, quand la réponse arrive)
+const SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
 const MODES = {
   jarvis: { nom: "🤖 Jarvis", aide: "Opus 5.5 — tâches complexes : code, plugins, diagnostic du homelab" },
   rapide: { nom: "⚡ Rapide", aide: "Haiku 5.5 — questions courtes, réponse en quelques phrases" },
@@ -67,6 +91,46 @@ class JarvisChatCard extends HTMLElement {
     this._depense = null;
     this._apprenti = null;
     this._ouvertApprenti = false;
+    this._audio = new Audio();
+    this._dicte = false;        // la question en cours a été dictée au 🎤
+    try { this._voix = localStorage.getItem("jarvis-voix") === "1"; } catch (e) { this._voix = false; }
+  }
+
+  // ── Voix ─────────────────────────────────────────────────────────────────
+
+  _debloquerAudio() {
+    try { this._audio.src = SILENCE; this._audio.play().catch(() => {}); } catch (e) { /* rien */ }
+  }
+
+  _taire() {
+    try { this._audio.pause(); } catch (e) { /* rien */ }
+    try { window.speechSynthesis?.cancel(); } catch (e) { /* rien */ }
+  }
+
+  async _parler(texte) {
+    const message = aLire(texte);
+    if (!message) return;
+    this._taire();
+    try {
+      // Piper de HA : renvoie une adresse /api/tts_proxy/….mp3 sur le même serveur
+      const r = await this._hass.callApi("POST", "tts_get_url", { engine_id: "tts.piper", message });
+      this._audio.src = r.path || r.url;
+      await this._audio.play();
+    } catch (e) {
+      // Repli : voix du navigateur
+      const synth = window.speechSynthesis;
+      if (!synth) { this._msg = `Lecture impossible (${e.message || e}).`; this._paint(); return; }
+      const u = new SpeechSynthesisUtterance(message);
+      u.lang = "fr-FR";
+      synth.speak(u);
+    }
+  }
+
+  _basculerVoix() {
+    this._voix = !this._voix;
+    try { localStorage.setItem("jarvis-voix", this._voix ? "1" : "0"); } catch (e) { /* rien */ }
+    if (this._voix) this._debloquerAudio(); else this._taire();
+    this._paint();
   }
 
   setConfig(config) {
@@ -147,6 +211,9 @@ class JarvisChatCard extends HTMLElement {
     if (!texte || this._busy) return;
     this._busy = true;
     this._msg = "";
+    const lire = this._voix || this._dicte;
+    this._dicte = false;
+    if (lire) this._debloquerAudio();
     try {
       if (!this._conv || this._conv.mode !== this._mode) {
         const c = await this._api("POST", "/conversations", { mode: this._mode });
@@ -159,6 +226,7 @@ class JarvisChatCard extends HTMLElement {
       this._basDePage();
       await this._flux(texte, rep);
       rep.enCours = false;
+      if (lire && rep.texte) this._parler(rep.texte);
     } catch (e) {
       this._conv?.affichage.push({ role: "erreur", texte: e.message });
     }
@@ -232,9 +300,10 @@ class JarvisChatCard extends HTMLElement {
     rec.onresult = (ev) => {
       this._el.saisie.value = base + Array.from(ev.results).map((r) => r[0].transcript).join("");
     };
+    this._debloquerAudio();
     rec.onend = () => {
       this._el.micro.classList.remove("actif");
-      if (this._el.saisie.value.trim()) this._envoyer();
+      if (this._el.saisie.value.trim()) { this._dicte = true; this._envoyer(); }
     };
     rec.onerror = () => this._el.micro.classList.remove("actif");
     rec.start();
@@ -274,6 +343,8 @@ class JarvisChatCard extends HTMLElement {
         .assistant pre { background: var(--secondary-background-color); padding: 8px; border-radius: 8px; overflow-x: auto; }
         .assistant pre code { padding: 0; background: none; }
         .outil { font-size: .8em; color: var(--secondary-text-color); }
+        .relire { border: 0; background: none; cursor: pointer; padding: 2px 0; font-size: .9em; opacity: .55; }
+        .relire:hover { opacity: 1; }
         details { font-size: .85em; color: var(--secondary-text-color); }
         details div { white-space: pre-wrap; margin-top: 4px; }
         .erreur { align-self: stretch; color: var(--error-color); font-size: .9em; }
@@ -300,6 +371,7 @@ class JarvisChatCard extends HTMLElement {
           <select id="convs"></select>
           <button class="petit" id="nouvelle" title="Nouvelle conversation">＋</button>
           <button class="petit" id="suppr" title="Supprimer cette conversation">🗑</button>
+          <button class="petit" id="voix" title="Lire les réponses à voix haute">🔇</button>
           <div class="info"><span id="aide"></span><span id="cout"></span></div>
         </div>
         <div class="messages" id="messages"></div>
@@ -312,7 +384,17 @@ class JarvisChatCard extends HTMLElement {
       </ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._el = { convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
-                 micro: $("micro"), aide: $("aide"), cout: $("cout"), apprenti: $("apprenti"), suppr: $("suppr") };
+                 micro: $("micro"), aide: $("aide"), cout: $("cout"), apprenti: $("apprenti"), suppr: $("suppr"),
+                 voix: $("voix") };
+    this._el.voix.addEventListener("click", () => this._basculerVoix());
+    // 🔊 sous une réponse : la relire
+    this._el.messages.addEventListener("click", (e) => {
+      const b = e.target.closest("button.relire");
+      if (!b) return;
+      this._debloquerAudio();
+      const m = (this._conv?.affichage || [])[+b.dataset.i];
+      if (m?.texte) this._parler(m.texte);
+    });
     this.shadowRoot.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => {
       this._mode = b.dataset.mode;
       if (this._conv && this._conv.mode !== this._mode) this._conv = null;
@@ -353,6 +435,8 @@ class JarvisChatCard extends HTMLElement {
     this._el.convs.innerHTML = `<option value="">— Nouvelle conversation —</option>` + convs.map((c) =>
       `<option value="${c.id}" ${this._conv?.id === c.id ? "selected" : ""}>${esc(c.titre)}</option>`).join("");
     this._el.suppr.disabled = !this._conv;
+    this._el.voix.textContent = this._voix ? "🔊" : "🔇";
+    this._el.voix.title = this._voix ? "Réponses lues à voix haute (toucher pour couper)" : "Lire les réponses à voix haute";
     this._el.aide.textContent = MODES[this._mode].aide;
     const d = this._depense;
     this._el.cout.textContent = [
@@ -375,13 +459,14 @@ class JarvisChatCard extends HTMLElement {
           : "Questions courtes, réponses rapides. Ex. « Quelle est la hauteur de la tour Eiffel ? »<br><br>Pour allumer une lumière, la voix de Jarvis (bouton « Parler à Jarvis ») reste plus rapide."}</div>`;
       return;
     }
-    this._el.messages.innerHTML = aff.map((m) => {
+    this._el.messages.innerHTML = aff.map((m, i) => {
       if (m.role === "user") return `<div class="user">${esc(m.texte)}</div>`;
       if (m.role === "erreur") return `<div class="erreur">⚠️ ${esc(m.texte)}</div>`;
       return `<div class="assistant">
         ${m.pensee ? `<details><summary>Réflexion</summary><div>${esc(m.pensee)}</div></details>` : ""}
         ${(m.outils || []).map((o) => `<div class="outil">${esc(o)}</div>`).join("")}
-        <div class="${m.enCours ? "attente" : ""}">${md(m.texte)}</div></div>`;
+        <div class="${m.enCours ? "attente" : ""}">${md(m.texte)}</div>
+        ${!m.enCours && m.texte ? `<button class="relire" data-i="${i}" title="Écouter">🔊</button>` : ""}</div>`;
     }).join("") + (this._msg ? `<div class="erreur">${esc(this._msg)}</div>` : "");
   }
 
