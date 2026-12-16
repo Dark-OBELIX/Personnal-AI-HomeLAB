@@ -403,6 +403,9 @@ maison (« je suis bien rentré »…).
 
 ### Jarvis avec Claude (service `jarvis`, API Anthropic)
 
+En service depuis le 16/12/2026 : Haiku, Opus (outils dépôt + maison) et apprenti testés ; l'apprenti a appris
+4 phrases du salon dès sa première passe (~15 centimes). Voix Haiku : en attente de l'intégration Anthropic dans HA.
+
 Trois étages, du plus rapide au plus puissant (compte rendu du 15/12/2026 : pas de modèle local, le serveur n'a
 pas de GPU) :
 
