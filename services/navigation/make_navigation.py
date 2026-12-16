@@ -3,7 +3,7 @@
     🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Cuisine, Salle de bain, Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
-    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA
+    🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA, Prof
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
     🤖 Jarvis  (/jarvis, tous)                    : une page, schéma animé + conversation (maison, Haiku, Opus)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
@@ -220,6 +220,10 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
 VUE_IA_BUREAU = {"title": "IA", "path": "ia", "icon": "mdi:brain", "type": "panel",
                  "cards": [{"type": "custom:jarvis-ia-card"}]}
 
+# Bureau → Prof : le prof de Jarvis (carte jarvis-prof-card) : phrases en attente, rapports nouveaux / lus
+VUE_PROF_BUREAU = {"title": "Prof", "path": "prof", "icon": "mdi:school", "type": "panel",
+                   "cards": [{"type": "custom:jarvis-prof-card"}]}
+
 # Bureau → Lumière : barre Yeelight de l'écran (services/barre-bureau) ; état supposé, luminosité sans garantie
 VUE_LUMIERE_BUREAU = {"title": "Lumière", "path": "lumiere", "icon": "mdi:wall-sconce-flat", "type": "sections",
                       "max_columns": 2, "sections": [{"type": "grid", "cards": [
@@ -301,7 +305,7 @@ PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/syst
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
-                 "/local/jarvis-chat-card.js": 7}   # cartes hors onglets : URL → version (cache des navigateurs)
+                 "/local/jarvis-chat-card.js": 8}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
@@ -315,7 +319,7 @@ GROUPES = [
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
-     [("imprimante", "imprimante"), VUE_LUMIERE_BUREAU, ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE, VUE_IA_BUREAU]),
+     [("imprimante", "imprimante"), VUE_LUMIERE_BUREAU, ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE, VUE_IA_BUREAU, VUE_PROF_BUREAU]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
     ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS]),
 ]

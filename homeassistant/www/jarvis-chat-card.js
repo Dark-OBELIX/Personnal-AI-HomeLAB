@@ -10,13 +10,13 @@
  *   🧠 Friday   mot « Friday » dans la phrase : Claude Opus 5.5, tâches complexes (administrateurs).
  * La réponse s'affiche au fil de l'eau (flux SSE) ; les outils utilisés (fichiers lus, maison, web) s'affichent
  * en gris, la réflexion résumée est repliée. 🎤 : dictée du navigateur quand elle existe (sinon le clavier
- * de l'iPhone a sa propre dictée). En bas (administrateurs) : l'apprenti, qui transforme les phrases « pas
- * comprises » d'Assist en phrases maison.
+ * de l'iPhone a sa propre dictée). Coûts (conversation, jetons, mois) en haut à droite du schéma.
  * 🔊 : réponse lue à voix haute avec la voix Piper de HA (la même que Jarvis) ; toujours lue quand la question
  * a été dictée au 🎤, et le micro se rouvre après la réponse lue (conversation à la voix ; silence = fin).
  * Une réponse longue : on lit le début, la suite reste à l'écran.
  * 🎓 Prof (« apprenti » dans le service) : transforme les phrases « pas comprises » en phrases maison avec Opus ;
- * sa bulle dans le schéma montre s'il étudie (lien vers Opus) ou enseigne une phrase à Jarvis.
+ * sa bulle dans le schéma montre s'il étudie (lien vers Opus) ou enseigne une phrase à Jarvis ; la toucher ouvre
+ * Bureau → Prof (carte jarvis-prof-card, plus bas : rapports, phrases en attente).
  *
  *   type: custom:jarvis-chat-card
  *   api: …/api     # par défaut : https://<hôte>:8451/api en HTTPS, http://<hôte>:8100/api en HTTP
@@ -113,13 +113,12 @@ function schemaSVG() {
     <circle class="forme" cx="${x}" cy="${y}" r="${r}"/><text class="nom" x="${x}" y="${y + (desc ? -6 : 6)}">${nom}</text>
     <text class="statut" id="s_${id}" x="${x}" y="${desc ? y + 16 : y + r + 17}"></text>
     ${desc ? `<text class="desc" x="${x}" y="${y + r + 18}">${desc}</text>` : ""}</g>`;
-  return `<svg viewBox="40 2 540 350" role="img" aria-label="Schéma de Jarvis">
+  return `<svg viewBox="40 2 540 330" role="img" aria-label="Schéma de Jarvis">
     ${Object.entries(LIENS).map(([k, l]) => lien(k, l)).join("")}
     ${nuage("opus", 120, "Opus 5.5")}${nuage("haiku", 480, "Haiku 5.5")}
     ${rond("friday", 170, 170, 32, "Friday")}
     ${rond("maison", 505, 255, 26, "🏠")}
-    <g class="couts"><text id="k_conv" x="505" y="318"></text><text id="k_jetons" x="505" y="332"></text>
-      <text id="k_mois" x="505" y="346"></text></g>
+
     ${rond("prof", 95, 263, 30, "Prof")}
     ${rond("jarvis", 300, 250, 50, "Jarvis", "tri des demandes · maison · voix")}
   </svg>`;
@@ -134,8 +133,6 @@ class JarvisChatCard extends HTMLElement {
     this._busy = false;
     this._msg = "";
     this._depense = null;
-    this._apprenti = null;
-    this._ouvertApprenti = false;
     this._audio = new Audio();
     this._parle = false;
     this._route = "";
@@ -259,7 +256,6 @@ class JarvisChatCard extends HTMLElement {
       : p.non_lus ? `📋 ${p.non_lus} rapport${p.non_lus > 1 ? "s" : ""} non lu${p.non_lus > 1 ? "s" : ""}`
       : p.en_attente ? `${p.en_attente} en attente` : "rien à apprendre";
     this._noeud("prof", (recent && d.statut === "appris") || p.non_lus ? "actif" : "", statut);
-    if (this._hass?.user?.is_admin && this._apprenti === null && p.non_lus) this._peindreApprenti(true);
     if (!this._busy && this._route !== "opus") this._noeud("opus");
   }
 
@@ -498,20 +494,6 @@ class JarvisChatCard extends HTMLElement {
     this._basDePage(true);
   }
 
-  async _chargerApprenti() {
-    try { this._apprenti = await this._api("GET", "/apprenti"); } catch (e) { this._apprenti = []; this._msg = e.message; }
-    this._paint();
-  }
-
-  async _lancerApprenti() {
-    try {
-      await this._api("POST", "/apprenti/lancer");
-      this._msg = "Prof lancé : les résultats arrivent d'ici une à deux minutes (bouton ↻).";
-      setTimeout(() => this._suivreProf(), 1500);
-    } catch (e) { this._msg = e.message; }
-    this._paint();
-  }
-
   // Dictée : API de reconnaissance vocale du navigateur (Chrome, Safari) ; absente dans certaines applis
   // auto : micro rouvert après une réponse lue (si le navigateur le refuse sans geste, on le dit)
   _dicter(auto = false) {
@@ -600,8 +582,11 @@ class JarvisChatCard extends HTMLElement {
                  background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
         .petit { border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color);
                  border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
-        .couts text { font-size: 11.5px; fill: var(--secondary-text-color); text-anchor: middle; }
-        #k_mois { font-weight: 600; }
+        .schema { position: relative; padding-top: 22px; }
+        .couts { position: absolute; top: 4px; right: 12px; text-align: right; font-size: .76em; white-space: nowrap;
+                 color: var(--secondary-text-color); pointer-events: none; }
+        .couts span:not(:empty) + span:not(:empty)::before { content: " · "; }
+        #k_mois { font-weight: 600; color: var(--primary-text-color); }
         .nouveau { font-size: .75em; padding: 0 6px; border-radius: 8px; background: var(--primary-color);
                    color: var(--text-primary-color, #fff); margin-left: 4px; }
         .messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -634,14 +619,13 @@ class JarvisChatCard extends HTMLElement {
         .rond.gris { background: var(--secondary-background-color); color: var(--primary-text-color); }
         .rond.actif { background: var(--error-color); }
         .rond:disabled { opacity: .5; }
-        .apprenti { border-top: 1px solid var(--divider-color); padding: 6px 12px; font-size: .85em; max-height: 40%; overflow-y: auto; }
-        .apprenti summary { cursor: pointer; color: var(--primary-text-color); }
         .ligne { padding: 6px 0; border-bottom: 1px solid var(--divider-color); }
         .ligne b { color: var(--primary-text-color); }
         .ok { color: var(--success-color, #43a047); } .ko { color: var(--warning-color, #ffa000); } .err { color: var(--error-color); }
       </style>
       <ha-card>
-        <div class="schema" id="schema">${schemaSVG()}</div>
+        <div class="schema" id="schema">${schemaSVG()}
+          <div class="couts"><span id="k_conv"></span><span id="k_jetons"></span><span id="k_mois"></span></div></div>
         <div class="haut">
           <select id="convs"></select>
           <button class="petit" id="nouvelle" title="Nouvelle conversation">＋</button>
@@ -656,11 +640,10 @@ class JarvisChatCard extends HTMLElement {
           <textarea id="saisie" rows="1" placeholder="Écris à Jarvis…"></textarea>
           <button class="rond" id="envoyer" title="Envoyer">➤</button>
         </div>
-        <div class="apprenti" id="apprenti"></div>
       </ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._el = { convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
-                 micro: $("micro"), apprenti: $("apprenti"), suppr: $("suppr"),
+                 micro: $("micro"), suppr: $("suppr"),
                  voix: $("voix"), garder: $("garder"), pastille: $("pastille") };
     this._el.voix.addEventListener("click", () => this._basculerVoix());
     this._el.garder.addEventListener("click", () => this._basculerGarder());
@@ -681,10 +664,11 @@ class JarvisChatCard extends HTMLElement {
     $("n_opus").addEventListener("click", () => prefixe("Friday"));
     $("n_maison").addEventListener("click", () => this._el.saisie.focus());
     $("n_jarvis").addEventListener("click", () => this._dicter());
+    // Prof : ouvre Bureau → Prof (administrateurs ; la page Bureau leur est réservée)
     $("n_prof").addEventListener("click", () => {
-      this._ouvertApprenti = true;
-      if (this._apprenti === null) this._chargerApprenti(); else this._paint();
-      this._el.apprenti.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (!this._hass?.user?.is_admin) return;
+      history.pushState(null, "", "/bureau/prof");
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     });
     this._schemaRepos();
     // 🔊 sous une réponse : la relire
@@ -708,16 +692,6 @@ class JarvisChatCard extends HTMLElement {
       t.style.height = "auto";
       t.style.height = Math.min(t.scrollHeight, 160) + "px";
     });
-    this._el.apprenti.addEventListener("click", (e) => {
-      const b = e.target.closest("button");
-      if (b?.id === "lancer") this._lancerApprenti();
-      if (b?.id === "recharger") this._chargerApprenti();
-      if (b?.id === "lus") this._marquerLus();
-    });
-    this._el.apprenti.addEventListener("toggle", (e) => {
-      this._ouvertApprenti = e.target.open;
-      if (e.target.open && this._apprenti === null) this._chargerApprenti();
-    }, true);
   }
 
   _paint() {
@@ -742,7 +716,6 @@ class JarvisChatCard extends HTMLElement {
     this._el.saisie.placeholder = "Allume le salon · Jarvis, … · Friday, …";
     this._el.envoyer.disabled = this._busy;
     this._peindreMessages();
-    this._peindreApprenti(admin);
   }
 
   _peindreMessages() {
@@ -776,40 +749,11 @@ class JarvisChatCard extends HTMLElement {
     const d = this._depense;
     const c = this._conv;
     const j = c?.jetons || 0;
-    $("k_conv").textContent = c ? `conversation ${(c.cout || 0).toFixed(3)} $` : "nouvelle conversation";
+    $("k_conv").textContent = c ? `conversation ${(c.cout || 0).toFixed(3)} $` : "";
     $("k_jetons").textContent = c ? `${j >= 1000 ? (j / 1000).toFixed(1).replace(".", ",") + " k" : j} jetons` : "";
     $("k_mois").textContent = d ? `mois ${d.usd.toFixed(2)} / ${d.plafond.toFixed(0)} $` : "";
   }
 
-  async _marquerLus() {
-    try { await this._api("POST", "/apprenti/vu"); } catch (e) { this._msg = e.message; }
-    await this._chargerApprenti();
-    this._suivreProf();
-  }
-
-  _peindreApprenti(admin) {
-    if (!admin) { this._el.apprenti.innerHTML = ""; return; }
-    const liste = this._apprenti || [];
-    const nonLus = this._apprenti ? liste.filter((j) => j.vu === false).length : (this._prof?.non_lus || 0);
-    const etat = { appris: ["ok", "✅ appris"], impossible: ["ko", "➖ pas pour moi"], erreur: ["err", "⚠️ erreur"] };
-    this._el.apprenti.innerHTML = `<details ${this._ouvertApprenti ? "open" : ""}>
-      <summary>📋 Rapports du prof${nonLus ? `<span class="nouveau">${nonLus} nouveau${nonLus > 1 ? "x" : ""}</span>` : ""}
-        <span style="color:var(--secondary-text-color)"> — phrases « pas comprises » → phrases maison</span></summary>
-      <div style="margin:6px 0">
-        <button class="petit" id="lancer">Lancer le prof</button>
-        <button class="petit" id="recharger">↻</button>
-        ${nonLus ? `<button class="petit" id="lus">Tout marquer lu</button>` : ""}
-      </div>
-      ${this._apprenti === null ? "Chargement…" : liste.length ? liste.slice(0, 30).map((j) => {
-        const [cls, lib] = etat[j.statut] || ["", j.statut];
-        const date = (j.date || "").slice(5, 16).replace("T", " ").replace(/^(\d\d)-(\d\d)/, "$2/$1");
-        return `<div class="ligne"><b>${esc(j.phrase)}</b> — <span class="${cls}">${lib}</span>
-          ${j.vu === false ? `<span class="nouveau">nouveau</span>` : ""}
-          <span style="color:var(--secondary-text-color);font-size:.9em"> · ${esc(date)}</span>
-          <div>${esc(j.raison || "")}</div></div>`;
-      }).join("") : "Rien pour l'instant : le prof passe toutes les 15 minutes sur la liste « pas compris »."}
-    </details>`;
-  }
 }
 
 customElements.define("jarvis-chat-card", JarvisChatCard);
@@ -968,3 +912,139 @@ class JarvisIaCard extends HTMLElement {
 
 customElements.define("jarvis-ia-card", JarvisIaCard);
 window.customCards.push({ type: "jarvis-ia-card", name: "Jarvis (dépenses IA)", description: "Dépenses de l'API Claude par jour et par usage" });
+
+/*
+ * jarvis-prof-card — Bureau → Prof : le prof de Jarvis (« apprenti » dans le service jarvis).
+ * État (au repos / cours en cours, prochain passage), phrases « pas comprises » en attente, rapports (nouveaux
+ * d'abord, phrases apprises dépliables), boutons Lancer le prof, ↻, Tout marquer lu. Rafraîchi toutes les 20 s.
+ *   type: custom:jarvis-prof-card
+ */
+class JarvisProfCard extends HTMLElement {
+  setConfig(config) {
+    const host = location.hostname;
+    const def = location.protocol === "https:" ? `https://${host}:8451/api` : `http://${host}:8100/api`;
+    this._config = { api: def, ...config };
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (b?.id === "lancer") this._action("POST", "/apprenti/lancer", "Prof lancé : les rapports arrivent d'ici une à deux minutes.");
+        if (b?.id === "lus") this._action("POST", "/apprenti/vu", "");
+        if (b?.id === "recharger") this._charger();
+      });
+    }
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._charger();
+  }
+
+  getCardSize() { return 10; }
+  connectedCallback() { if (this._hass && !this._minute) this._charger(); }
+  disconnectedCallback() { clearTimeout(this._minute); this._minute = null; }
+
+  async _api(methode, chemin) {
+    const a = this._hass.auth;
+    if (a.expired) await a.refreshAccessToken();
+    const r = await fetch(`${this._config.api}${chemin}`, { method: methode, cache: "no-store",
+      headers: { Authorization: `Bearer ${a.data.access_token}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erreur || `HTTP ${r.status}`);
+    return d;
+  }
+
+  async _action(methode, chemin, msg) {
+    try { await this._api(methode, chemin); this._msg = msg; } catch (e) { this._msg = e.message; }
+    setTimeout(() => this._charger(), msg ? 1500 : 0);
+  }
+
+  async _charger() {
+    clearTimeout(this._minute);
+    try {
+      [this._etat, this._rapports] = await Promise.all([this._api("GET", "/prof?detail=1"), this._api("GET", "/apprenti")]);
+      this._erreur = "";
+    } catch (e) {
+      this._erreur = `Service Jarvis injoignable (${e.message}).`;
+    }
+    this._peindre();
+    if (this.isConnected) this._minute = setTimeout(() => this._charger(), this._etat?.en_cours ? 4000 : 20000);
+  }
+
+  _peindre() {
+    const p = this._etat || { attente: [], non_lus: 0 };
+    const rapports = this._rapports || [];
+    const nonLus = rapports.filter((j) => j.vu === false);
+    const lus = rapports.filter((j) => j.vu !== false);
+    const heure = (iso) => (iso || "").slice(11, 16);
+    const date = (iso) => (iso || "").slice(5, 16).replace("T", " ").replace(/^(\d\d)-(\d\d)/, "$2/$1");
+    const etat = { appris: ["ok", "✅ appris"], impossible: ["ko", "➖ pas pour moi"], erreur: ["err", "⚠️ erreur"] };
+    const phrasesApprises = (yaml) => (String(yaml || "").match(/^\s*-\s*"(.*)"\s*$/gm) || [])
+      .map((l) => l.replace(/^\s*-\s*"/, "").replace(/"\s*$/, ""));
+    const rapport = (j) => {
+      const [cls, lib] = etat[j.statut] || ["", j.statut];
+      const phrases = j.statut === "appris" ? phrasesApprises(j.yaml) : [];
+      return `<div class="rapport ${j.vu === false ? "neuf" : ""}">
+        <div class="tete"><b>${esc(j.phrase)}</b><span class="${cls}">${lib}</span>
+          ${j.vu === false ? `<span class="nouveau">nouveau</span>` : ""}<span class="date">${esc(date(j.date))}</span></div>
+        <div class="raison">${esc(j.raison || "")}</div>
+        ${phrases.length ? `<details><summary>${phrases.length} phrase${phrases.length > 1 ? "s" : ""} comprise${phrases.length > 1 ? "s" : ""} désormais
+          ${j.id ? `· <code>${esc(j.id)}</code>` : ""}</summary><ul>${phrases.map((x) => `<li><code>${esc(x)}</code></li>`).join("")}</ul></details>` : ""}
+      </div>`;
+    };
+    const statut = p.en_cours
+      ? `<span class="actif">● cours en cours</span> : ${esc(p.phrase)} (${p.etape === "enseigne" ? "enseigne à Jarvis" : "étudie avec Opus"})`
+      : `au repos · prochain passage vers ${heure(p.prochain) || "?"} (toutes les ${p.intervalle_min || 15} min)`;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        ha-card { padding: 16px; }
+        h2 { margin: 0 0 4px; font-size: 1.2em; font-weight: 500; }
+        .sous { color: var(--secondary-text-color); font-size: .88em; margin-bottom: 12px; }
+        .actif { color: var(--primary-color); font-weight: 600; }
+        .boutons { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        button { border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color);
+                 border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+        button.principal { background: var(--primary-color); color: var(--text-primary-color, #fff); border: 0; }
+        .msg { font-size: .85em; color: var(--secondary-text-color); margin-bottom: 8px; }
+        .err { color: var(--error-color); }
+        h3 { font-size: .95em; font-weight: 500; margin: 16px 0 6px; }
+        .attente { margin: 0; padding-left: 18px; font-size: .9em; }
+        .attente li { margin: 2px 0; }
+        .attente span { color: var(--secondary-text-color); font-size: .85em; }
+        .rapport { border-bottom: 1px solid var(--divider-color); padding: 8px 0 8px 10px; font-size: .9em; }
+        .rapport.neuf { border-left: 3px solid var(--primary-color); }
+        .tete { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+        .date { color: var(--secondary-text-color); font-size: .85em; margin-left: auto; }
+        .raison { margin-top: 2px; color: var(--secondary-text-color); }
+        details { margin-top: 4px; font-size: .9em; } summary { cursor: pointer; }
+        ul { margin: 4px 0; padding-left: 18px; }
+        code { background: var(--secondary-background-color); padding: 1px 4px; border-radius: 4px; font-size: .9em; }
+        .nouveau { font-size: .75em; padding: 0 6px; border-radius: 8px; background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .ok { color: var(--success-color, #43a047); } .ko { color: var(--warning-color, #ffa000); } .err { color: var(--error-color); }
+        .vide { color: var(--secondary-text-color); font-size: .9em; }
+      </style>
+      <ha-card>
+        <h2>🎓 Prof de Jarvis</h2>
+        <div class="sous">Il lit les phrases qu'Assist n'a pas comprises et, avec Claude Opus, en fait des phrases maison
+          (vérifiées, puis installées sans Git). ${statut}</div>
+        ${this._erreur ? `<div class="msg err">${esc(this._erreur)}</div>` : this._msg ? `<div class="msg">${esc(this._msg)}</div>` : ""}
+        <div class="boutons">
+          <button class="principal" id="lancer">Lancer le prof</button>
+          <button id="recharger">↻</button>
+          ${nonLus.length ? `<button id="lus">Tout marquer lu (${nonLus.length})</button>` : ""}
+        </div>
+        <h3>📥 En attente (${(p.attente || []).length})</h3>
+        ${(p.attente || []).length ? `<ul class="attente">${p.attente.map((a) => `<li>${esc(a.phrase)} <span>${esc(a.date || "")}</span></li>`).join("")}</ul>`
+          : `<div class="vide">Rien : Jarvis a tout compris.</div>`}
+        <h3>📋 Rapports non lus (${nonLus.length})</h3>
+        ${nonLus.map(rapport).join("") || `<div class="vide">Aucun : tu es à jour. « Jarvis, quoi de neuf ? » les lit aussi.</div>`}
+        <h3>Rapports déjà lus</h3>
+        ${lus.slice(0, 40).map(rapport).join("") || `<div class="vide">Aucun.</div>`}
+      </ha-card>`;
+  }
+}
+
+customElements.define("jarvis-prof-card", JarvisProfCard);
+window.customCards.push({ type: "jarvis-prof-card", name: "Jarvis (prof)", description: "Rapports du prof de Jarvis" });

@@ -31,7 +31,7 @@ API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authoriza
   GET    /api/depenses                          dépense du mois
   GET    /api/apprenti                          phrases apprises / refusées
   POST   /api/apprenti/lancer
-  GET    /api/prof                              état du prof (pour le schéma) : en cours, phrase, en attente, non lus
+  GET    /api/prof[?detail=1]                   état du prof (schéma, Bureau → Prof) ; detail : phrases en attente
   POST   /api/apprenti/vu                       rapports du prof marqués comme lus
   GET    /api/depenses                          + jours (dépense, jetons, appels par jour et par usage), mois passés
 Rapports du prof : chaque phrase traitée est un rapport (apprenti.json, « vu » : false tant que Hugo ne l'a pas lu) ;
@@ -1093,7 +1093,10 @@ def make_handler(sessions: Sessions):
 
         def r_prof(self, u, m, corps):
             non_lus = sum(1 for j in lire_json(DATA / "apprenti.json", []) if j.get("vu") is False)
-            self._json(200, {**PROF, "en_attente": phrases_en_attente(), "non_lus": non_lus})
+            res = {**PROF, "en_attente": phrases_en_attente(), "non_lus": non_lus, "intervalle_min": APPRENTI_MIN}
+            if "detail=1" in (urlparse(self.path).query or ""):           # Bureau → Prof : la liste elle-même
+                res["attente"] = [{"phrase": i.get("summary"), "date": i.get("description")} for i in liste_pas_compris()]
+            self._json(200, res)
 
         def r_apprenti_vu(self, u, m, corps):
             if not u.admin:

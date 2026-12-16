@@ -123,10 +123,10 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
 | 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre ses rapports ; coûts de la conversation (dollars, jetons) et du mois sous la bulle 🏠 ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
-| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA (dépenses de l'API Claude) |
+| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA (dépenses de l'API Claude), Prof (rapports du prof de Jarvis) |
 | 📋 Activité | `/logbook` | tous | panneau natif |
 | 📋 Listes | `/listes` | tous | 🛒 courses, 👨 To-do Hugo, 👩 To-do Flo ; éléments terminés supprimés le dimanche à 1 h 55, avant la sauvegarde ([`listes.yaml`](homeassistant/packages/listes.yaml)) |
 
@@ -426,8 +426,8 @@ Sans mot-clé ni interlocuteur, et pas compris par Assist : « pas compris », l
 **Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
 
 **Rapports du prof et travaux en cours** : chaque phrase traitée par le prof est un rapport (`data/jarvis/apprenti.json`,
-`vu: false` tant qu'il n'est pas lu), listé en bas de la page Jarvis (« 📋 Rapports du prof », badge « nouveau »,
-« Tout marquer lu ») et compté dans la bulle du Prof. Jarvis (Haiku) et Friday (Opus) ont l'outil `travaux` :
+`vu: false` tant qu'il n'est pas lu), listé dans **Bureau → Prof** (carte `jarvis-prof-card` : état du prof, phrases en attente, rapports non lus
+puis lus, phrases apprises dépliables, « Lancer le prof », « Tout marquer lu ») et compté dans la bulle du Prof. Jarvis (Haiku) et Friday (Opus) ont l'outil `travaux` :
 rapports non lus d'abord, phrases en attente, cours en cours, branches de l'atelier de Friday pas encore fusionnées.
 « Jarvis, quoi de neuf ? » / « Jarvis, quels sont les travaux en cours ? » ; les rapports lus par Jarvis deviennent
 lus (compte admin seulement).
@@ -463,7 +463,7 @@ git merge FETCH_HEAD     # si c'est bon, puis le circuit habituel (push, pull su
 la liste « 🤖 Jarvis : pas compris » (5 au plus par passage), demande à Opus une automatisation à déclencheur
 `conversation` (entités vérifiées dans HA), la **contrôle** (déclencheur `conversation` seulement, actions de la
 liste blanche, id `appris_…`), l'écrit dans `homeassistant/packages/appris/jarvis_appris.yaml` (**hors Git**),
-valide la config de HA (sinon il annule), recharge les automatisations, coche la phrase dans la liste, écrit
+valide la config de HA (sinon il annule), recharge les automatisations, coche la phrase dans la liste, écrit un rapport (Bureau → Prof),
 une ligne « 🎓 Prof de Jarvis » dans Activité et notifie l'iPhone de Hugo. Une phrase hors domotique (« quelle
 heure à Tokyo ») est marquée « pas pour moi ». Oublier une phrase : supprimer son entrée dans le fichier, puis
 Outils de développement → YAML → recharger les automatisations.
