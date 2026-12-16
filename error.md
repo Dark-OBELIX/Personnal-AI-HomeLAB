@@ -243,3 +243,15 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 
 ### Navigateur intégré de Claude bloqué sur la page de connexion HA
 - Pas de vérification visuelle possible : Hugo vérifie sur son iPhone (ne jamais saisir son mot de passe).
+
+## Micro jack du serveur : signal saturé en permanence (16/12/2026)
+
+- **Symptôme** : micro jack branché sur la prise casque du PC (ALC3234) ; un enregistrement de 3 s donne un niveau
+  quasi constant à 0 dBFS (pic 32767, rms ≈ 30 000), avec ou sans parole.
+- **Cause** : gain d'origine de la carte : `Headphone Mic Boost` / `Headset Mic Boost` à +30 dB **et** capture à 100 %
+  (+30 dB), soit +60 dB : le moindre bruit sature.
+- **Correction** : `amixer -c 1 sset "Headphone Mic Boost" 1` et volume de la source PipeWire à 50 %
+  (`runuser -u voix -- env XDG_RUNTIME_DIR=/run/user/1000 pactl set-source-volume alsa_input.pci-0000_00_1f.3.analog-stereo 50%`) :
+  bruit de fond vers -50 dBFS. Port `analog-input-headphone-mic` (le jack est détecté : « Headphone Mic Jack » on).
+- **Éviter** : mesurer le niveau (parecord 3 s + rms) avant de brancher un micro sur jarvis-bureau ; régler ensuite
+  finement le gain depuis la page de l'appareil dans HA.

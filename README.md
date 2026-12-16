@@ -395,7 +395,13 @@ cd /opt/stacks/homelab && docker compose --profile voix up -d jarvis-bureau
 
 Puis HA → Ajouter une intégration → **ESPHome** → hôte `127.0.0.1`, port `6053` (API locale seulement, mDNS
 coupé), et choisir le pipeline Jarvis sur l'appareil. Réglages (volume et gain du micro, sensibilité du mot
-d'activation, sourdine) : page de l'appareil dans HA. Sans micro USB, celui de la webcam Sony est vu par PipeWire.
+d'activation, sourdine) : page de l'appareil dans HA. **En service depuis le 16/12/2026** avec un **micro jack**
+branché sur la prise casque-micro du PC (carte `HDA Intel PCH`, ALC3234 ; source PipeWire
+`alsa_input.pci-0000_00_1f.3.analog-stereo`, port `analog-input-headphone-mic`, source par défaut de `voix`).
+Gain : **`Headphone Mic Boost` à 1** (`amixer -c 1 sset "Headphone Mic Boost" 1`) et **volume de la source à 50 %**
+(`$R pactl set-source-volume <micro> 50%`) ; d'origine (+30 dB de boost, capture à 100 %) le signal est saturé en
+permanence (voir error.md). Appareil HA « jarvis-bureau » (ESPHome `127.0.0.1:6053`), assistant **Jarvis**, mot
+d'activation « Hey Jarvis ». Le micro de la webcam Sony reste disponible comme autre source.
 
 Essayer : page **🤖 Jarvis** de la barre latérale, ou icône **Assist** (bulle en haut à droite d'une page) → taper ou parler. Reste à faire : un
 **micro dans le bureau** (boîtier HA Voice PE, ESP32-S3 + INMP441, ou `wyoming-satellite` sur le PC), des phrases
