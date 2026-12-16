@@ -1,0 +1,892 @@
+"""Jarvis : dialogue avec Claude (API Anthropic) depuis Home Assistant, et apprentissage des phrases.
+
+Trois usages :
+  « jarvis »  Claude Opus 5.5, pour les tâches complexes (développer un plugin, un driver, diagnostiquer) :
+              lit le dépôt, écrit dans l'ATELIER (copie Git à part, une branche par conversation, jamais
+              déployée seule), lit les états de HA, pilote la maison (domaines autorisés), cherche sur le web.
+  « rapide »  Claude Haiku 5.5, questions courtes, sans outil (peu cher).
+  apprenti    toutes les APPRENTI_MIN minutes (ou à la demande) : lit la liste « 🤖 Jarvis : pas compris »,
+              demande à Opus une phrase maison (automatisation à déclencheur « conversation »), la vérifie
+              (liste blanche d'actions), l'écrit dans homeassistant/packages/appris/ (hors Git), valide la
+              config de HA, recharge les automatisations, coche la phrase et prévient Hugo.
+
+Garde-fous : session HA vérifiée à chaque requête (Opus et apprenti : administrateurs seulement), plafond de
+dépense mensuel (PLAFOND_USD), limite de tours d'outils, chemins confinés à l'atelier, fichiers secrets
+refusés, actions HA limitées à une liste de domaines. La clé API et le jeton HA sont dans .env (hors Git).
+
+API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authorization: Bearer <jeton HA> » :
+  GET    /api/sante
+  GET    /api/conversations                     mes conversations
+  POST   /api/conversations         {mode}      nouvelle conversation (« jarvis » ou « rapide »)
+  GET    /api/conversations/<id>                messages à afficher
+  DELETE /api/conversations/<id>
+  POST   /api/conversations/<id>/messages {texte}   → flux SSE : texte, pensee, outil, fin, erreur
+  GET    /api/depenses                          dépense du mois
+  GET    /api/apprenti                          phrases apprises / refusées
+  POST   /api/apprenti/lancer
+"""
+
+from __future__ import annotations
+
+import copy
+import fnmatch
+import json
+import logging
+import os
+import re
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from contextlib import contextmanager
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+import anthropic
+import yaml
+from websockets.exceptions import WebSocketException
+from websockets.sync.client import connect
+
+log = logging.getLogger("jarvis")
+
+PORT = int(os.getenv("JARVIS_PORT", "8100"))
+DATA = Path(os.getenv("JARVIS_DATA", "/data"))
+ATELIER = Path(os.getenv("JARVIS_ATELIER", "/atelier")).resolve()
+DEPOT = os.getenv("JARVIS_DEPOT", "/depot.git")          # .git du dépôt du serveur, lecture seule (source de l'atelier)
+CLAUDE_MD = Path(os.getenv("JARVIS_CLAUDE_MD", "/depot/CLAUDE.md"))
+APPRIS = Path(os.getenv("JARVIS_APPRIS", "/appris")) / "jarvis_appris.yaml"
+HA_URL = os.getenv("HA_URL", "http://host.docker.internal:8123").rstrip("/")
+HA_WS = HA_URL.replace("http://", "ws://", 1).replace("https://", "wss://", 1) + "/api/websocket"
+HA_TOKEN = os.getenv("JARVIS_HA_TOKEN", "").strip()
+ORIGINS = tuple(o.strip() for o in os.getenv("JARVIS_CORS_ORIGINS", "").split(",") if o.strip())
+PLAFOND_USD = float(os.getenv("JARVIS_PLAFOND_USD", "20"))
+APPRENTI_MIN = int(os.getenv("JARVIS_APPRENTI_MIN", "15"))       # 0 = seulement à la demande
+NOTIFY = os.getenv("JARVIS_NOTIFY", "notify.mobile_app_skywalker")
+LISTE_PAS_COMPRIS = "todo.jarvis_pas_compris"
+
+OPUS, HAIKU = "claude-opus-5-5", "claude-haiku-5-5"
+# $ par million de jetons : entrée, sortie, lecture du cache, écriture du cache (5 min)
+PRIX = {OPUS: (4.0, 20.0, 0.20, 5.0), HAIKU: (0.10, 0.50, 0.01, 0.125)}
+PRIX_RECHERCHE_WEB = 0.01                    # $ par recherche
+MAX_TOURS = 30                               # appels d'outils par message
+MAX_RESULTAT = 20_000                        # caractères renvoyés par un outil
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+# Actions HA permises (dialogue et phrases apprises) : domaines « de la maison », rien qui touche à HA lui-même
+DOMAINES_PERMIS = {"light", "switch", "scene", "script", "cover", "fan", "climate", "media_player",
+                   "input_boolean", "input_number", "input_select", "input_button", "button", "vacuum",
+                   "todo", "number", "select", "lock"}
+ACTIONS_PERMISES = {"logbook.log"}
+# Fichiers jamais lus ni écrits dans l'atelier (l'atelier est un clone Git : les secrets n'y sont pas, prudence)
+INTERDITS = (".git", ".git/*", "*/.git/*", ".env", "*.env", "*secrets.yaml", "*/.storage/*", "data/*",
+             "*.pem", "*.key", "*id_rsa*")
+
+client = anthropic.Anthropic(max_retries=3)
+
+
+# ── Utilitaires ──────────────────────────────────────────────────────────────
+
+def lire_json(p: Path, defaut):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return defaut
+
+
+def ecrire_json(p: Path, data) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def tronquer(s: str, n: int = MAX_RESULTAT) -> str:
+    return s if len(s) <= n else s[: n // 2] + f"\n… [{len(s) - n} caractères coupés] …\n" + s[-n // 2:]
+
+
+# ── Home Assistant ───────────────────────────────────────────────────────────
+
+class Utilisateur:
+    def __init__(self, uid: str, nom: str, admin: bool) -> None:
+        self.id, self.nom, self.admin = uid, nom, admin
+
+
+class Sessions:
+    """Identifie l'utilisateur par son jeton de session HA (comme Routines), cache 60 s."""
+    TTL = 60
+
+    def __init__(self) -> None:
+        self._cache: dict[str, tuple[float, Utilisateur]] = {}
+        self._lock = threading.Lock()
+
+    def depuis_entete(self, entete: str) -> Utilisateur | None:
+        if not entete.startswith("Bearer "):
+            return None
+        jeton, now = entete[7:].strip(), time.monotonic()
+        with self._lock:
+            hit = self._cache.get(jeton)
+            if hit and hit[0] > now:
+                return hit[1]
+        try:
+            with connect(HA_WS, open_timeout=5, close_timeout=2) as ws:
+                json.loads(ws.recv(timeout=5))
+                ws.send(json.dumps({"type": "auth", "access_token": jeton}))
+                if json.loads(ws.recv(timeout=5)).get("type") != "auth_ok":
+                    return None
+                ws.send(json.dumps({"id": 1, "type": "auth/current_user"}))
+                res = json.loads(ws.recv(timeout=5)).get("result") or {}
+        except (OSError, TimeoutError, WebSocketException, ValueError) as exc:
+            log.warning("HA injoignable pour vérifier la session : %s", exc)
+            return None
+        if not re.fullmatch(r"[0-9a-f]{16,64}", str(res.get("id", ""))):
+            return None
+        u = Utilisateur(res["id"], str(res.get("name") or ""), bool(res.get("is_admin")))
+        with self._lock:
+            self._cache = {t: v for t, v in self._cache.items() if v[0] > now}
+            self._cache[jeton] = (now + self.TTL, u)
+        return u
+
+
+def ha(methode: str, chemin: str, corps=None, delai: float = 30):
+    """Appel de l'API REST de HA avec le jeton longue durée de Jarvis. Renvoie le JSON (ou le texte)."""
+    if not HA_TOKEN:
+        raise RuntimeError("JARVIS_HA_TOKEN absent du .env")
+    data = json.dumps(corps).encode() if corps is not None else None
+    req = urllib.request.Request(HA_URL + chemin, data=data, method=methode,
+                                 headers={"Authorization": f"Bearer {HA_TOKEN}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=delai) as r:
+            brut = r.read().decode()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"HA {exc.code} : {exc.read().decode(errors='replace')[:500]}") from exc
+    try:
+        return json.loads(brut)
+    except ValueError:
+        return brut
+
+
+def action_permise(action: str) -> bool:
+    return action in ACTIONS_PERMISES or action.split(".", 1)[0] in DOMAINES_PERMIS
+
+
+# ── Dépenses (plafond mensuel) ───────────────────────────────────────────────
+
+_verrou_depenses = threading.Lock()
+
+
+def mois() -> str:
+    return datetime.now().strftime("%Y-%m")
+
+
+def depense_du_mois() -> float:
+    return lire_json(DATA / "depenses.json", {}).get(mois(), {}).get("usd", 0.0)
+
+
+def compter(modele: str, usage, usage_tag: str) -> float:
+    e, s, cr, cw = PRIX[modele]
+    cout = (getattr(usage, "input_tokens", 0) * e + getattr(usage, "output_tokens", 0) * s
+            + (getattr(usage, "cache_read_input_tokens", 0) or 0) * cr
+            + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * cw) / 1e6
+    stu = getattr(usage, "server_tool_use", None)
+    cout += (getattr(stu, "web_search_requests", 0) or 0) * PRIX_RECHERCHE_WEB
+    with _verrou_depenses:
+        d = lire_json(DATA / "depenses.json", {})
+        m = d.setdefault(mois(), {"usd": 0.0, "detail": {}})
+        m["usd"] = round(m["usd"] + cout, 5)
+        m["detail"][usage_tag] = round(m["detail"].get(usage_tag, 0.0) + cout, 5)
+        ecrire_json(DATA / "depenses.json", d)
+    return cout
+
+
+# ── Atelier (copie Git où Opus écrit) ────────────────────────────────────────
+
+def git(*args: str, ok_codes=(0,)) -> str:
+    r = subprocess.run(["git", "-C", str(ATELIER), *args], capture_output=True, text=True, timeout=60)
+    if r.returncode not in ok_codes:
+        raise RuntimeError(f"git {' '.join(args)} : {r.stderr.strip()[:500]}")
+    return r.stdout
+
+
+_verrou_atelier = threading.Lock()
+
+
+@contextmanager
+def atelier(branche: str):
+    """Place l'atelier sur la branche de la conversation (créée depuis le dépôt du serveur au premier usage)."""
+    with _verrou_atelier:
+        if not (ATELIER / ".git").exists():
+            subprocess.run(["git", "clone", "-q", DEPOT, str(ATELIER)], check=True, timeout=300)
+        existe = git("branch", "--list", branche).strip()
+        if git("rev-parse", "--abbrev-ref", "HEAD").strip() != branche:
+            git("add", "-A")
+            if git("status", "--porcelain").strip():         # travail non enregistré d'une autre conversation
+                git("commit", "-qm", "Jarvis : sauvegarde automatique avant changement de conversation")
+            if existe:
+                git("checkout", "-q", branche)
+            else:
+                git("fetch", "-q", "origin")
+                git("checkout", "-q", "-b", branche, "origin/HEAD")
+        yield
+
+
+def chemin_atelier(rel: str) -> Path:
+    rel = str(rel or ".").lstrip("/")
+    p = (ATELIER / rel).resolve()
+    if not p.is_relative_to(ATELIER):
+        raise ValueError("chemin hors de l'atelier")
+    r = p.relative_to(ATELIER).as_posix()
+    if any(fnmatch.fnmatch(r, motif) for motif in INTERDITS) and r != ".":
+        raise ValueError("fichier protégé (secret, données ou .git)")
+    return p
+
+
+# ── Outils d'Opus ────────────────────────────────────────────────────────────
+
+def _schema(props: dict, requis: list[str]) -> dict:
+    return {"type": "object", "properties": props, "required": requis, "additionalProperties": False}
+
+
+OUTILS_JARVIS = [
+    {"type": "web_search_20260209", "name": "web_search", "max_uses": 5},
+    {"name": "lire_fichier", "eager_input_streaming": True,
+     "description": "Lit un fichier texte de l'atelier (copie du dépôt homelab sur la branche de cette conversation). "
+                    "Chemin relatif à la racine du dépôt. debut/lignes : numéros de lignes, optionnels.",
+     "input_schema": _schema({"chemin": {"type": "string"}, "debut": {"type": "integer"},
+                              "lignes": {"type": "integer"}}, ["chemin"])},
+    {"name": "lister", "eager_input_streaming": True,
+     "description": "Liste un dossier de l'atelier (fichiers et sous-dossiers, sans .git).",
+     "input_schema": _schema({"chemin": {"type": "string"}}, ["chemin"])},
+    {"name": "chercher", "eager_input_streaming": True,
+     "description": "Cherche une expression régulière Python dans les fichiers de l'atelier (git grep). "
+                    "Renvoie fichier:ligne:texte, 200 résultats au plus.",
+     "input_schema": _schema({"motif": {"type": "string"}, "chemin": {"type": "string"}}, ["motif"])},
+    {"name": "ecrire_fichier", "eager_input_streaming": True,
+     "description": "Écrit (crée ou remplace entièrement) un fichier dans l'atelier. Rien n'est déployé : Hugo "
+                    "relit la branche et la fusionne lui-même. Jamais de secret dans un fichier (dépôt public).",
+     "input_schema": _schema({"chemin": {"type": "string"}, "contenu": {"type": "string"}}, ["chemin", "contenu"])},
+    {"name": "remplacer", "eager_input_streaming": True,
+     "description": "Remplace un passage exact (unique) d'un fichier de l'atelier par un autre texte.",
+     "input_schema": _schema({"chemin": {"type": "string"}, "ancien": {"type": "string"},
+                              "nouveau": {"type": "string"}}, ["chemin", "ancien", "nouveau"])},
+    {"name": "enregistrer", "eager_input_streaming": True,
+     "description": "Fait un commit Git de tout le travail en cours dans l'atelier, avec ce message "
+                    "(style du dépôt : « Zone : changement », en français). Renvoie le résumé des fichiers.",
+     "input_schema": _schema({"message": {"type": "string"}}, ["message"])},
+    {"name": "differences", "eager_input_streaming": True,
+     "description": "Montre ce que cette conversation a changé dans l'atelier par rapport au dépôt du serveur (git diff).",
+     "input_schema": _schema({}, [])},
+    {"name": "ha_modele", "eager_input_streaming": True,
+     "description": "Évalue un modèle Jinja2 de Home Assistant (états, attributs, pièces, appareils), "
+                    "ex. « {{ states.light | map(attribute='entity_id') | list }} ».",
+     "input_schema": _schema({"modele": {"type": "string"}}, ["modele"])},
+    {"name": "ha_action", "eager_input_streaming": True,
+     "description": "Appelle une action Home Assistant (ex. light.turn_on) sur des entités. Domaines permis : "
+                    + ", ".join(sorted(DOMAINES_PERMIS)) + ". Demander confirmation à Hugo avant une action "
+                    "inhabituelle ou difficile à annuler.",
+     "input_schema": _schema({"action": {"type": "string"}, "entites": {"type": "array", "items": {"type": "string"}},
+                              "donnees": {"type": "object"}}, ["action", "entites"])},
+]
+
+
+def outil(nom: str, args: dict, branche: str) -> str:
+    """Exécute un outil client ; lève ValueError/RuntimeError pour une erreur à renvoyer à Claude."""
+    if not isinstance(args, dict):
+        raise ValueError("arguments invalides")
+
+    def texte(cle: str, requis: bool = True) -> str:
+        v = args.get(cle)
+        if v is None and not requis:
+            return ""
+        if not isinstance(v, str):
+            raise ValueError(f"« {cle} » doit être un texte")
+        return v
+
+    if nom == "ha_modele":
+        return tronquer(str(ha("POST", "/api/template", {"template": texte("modele")})))
+    if nom == "ha_action":
+        action, entites = texte("action"), args.get("entites")
+        if not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", action) or not action_permise(action):
+            raise ValueError(f"action non permise : {action}")
+        if not isinstance(entites, list) or not all(isinstance(e, str) for e in entites):
+            raise ValueError("« entites » doit être une liste de textes")
+        if any(e.split(".", 1)[0] not in DOMAINES_PERMIS for e in entites):
+            raise ValueError("entité hors des domaines permis")
+        donnees = args.get("donnees") or {}
+        if not isinstance(donnees, dict):
+            raise ValueError("« donnees » doit être un objet")
+        dom, srv = action.split(".", 1)
+        res = ha("POST", f"/api/services/{dom}/{srv}", {**donnees, "entity_id": entites})
+        return "Fait. États : " + tronquer(json.dumps(
+            [{"entity_id": s.get("entity_id"), "state": s.get("state")} for s in (res or []) if isinstance(s, dict)],
+            ensure_ascii=False), 4000)
+
+    with atelier(branche):
+        if nom == "lire_fichier":
+            p = chemin_atelier(texte("chemin"))
+            lignes = p.read_text(encoding="utf-8", errors="replace").splitlines()
+            debut = max(1, int(args.get("debut") or 1))
+            n = int(args.get("lignes") or 400)
+            extrait = lignes[debut - 1: debut - 1 + n]
+            suite = f"\n[… {len(lignes) - (debut - 1 + n)} lignes de plus]" if len(lignes) > debut - 1 + n else ""
+            return tronquer("\n".join(f"{i}\t{l}" for i, l in enumerate(extrait, debut)) + suite)
+        if nom == "lister":
+            p = chemin_atelier(texte("chemin", False) or ".")
+            if not p.is_dir():
+                raise ValueError("pas un dossier")
+            items = sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir() if x.name != ".git")
+            return "\n".join(items) or "(vide)"
+        if nom == "chercher":
+            motif = texte("motif")
+            sous = texte("chemin", False)
+            if sous:
+                chemin_atelier(sous)
+            out = git("grep", "-n", "-I", "-P", "-e", motif, "--", sous or ".", ":!*secrets.yaml", ok_codes=(0, 1))
+            res = out.splitlines()
+            return tronquer("\n".join(res[:200]) + (f"\n[… {len(res) - 200} de plus]" if len(res) > 200 else "")) or "aucun résultat"
+        if nom == "ecrire_fichier":
+            p = chemin_atelier(texte("chemin"))
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(texte("contenu"), encoding="utf-8")
+            return f"écrit : {p.relative_to(ATELIER)} ({len(args['contenu'])} caractères)"
+        if nom == "remplacer":
+            p = chemin_atelier(texte("chemin"))
+            contenu, ancien = p.read_text(encoding="utf-8"), texte("ancien")
+            n = contenu.count(ancien)
+            if n != 1:
+                raise ValueError(f"le passage apparaît {n} fois (il doit être unique)")
+            p.write_text(contenu.replace(ancien, texte("nouveau")), encoding="utf-8")
+            return "remplacé"
+        if nom == "enregistrer":
+            git("add", "-A")
+            if not git("status", "--porcelain").strip():
+                return "rien à enregistrer"
+            git("-c", "user.name=Jarvis", "-c", "user.email=jarvis@serveurhome", "commit", "-qm",
+                texte("message")[:2000])
+            return git("show", "--stat", "--format=%h %s", "HEAD")
+        if nom == "differences":
+            git("add", "-A")
+            return tronquer(git("diff", "--stat", "origin/HEAD") + "\n" + git("diff", "origin/HEAD")) or "aucune différence"
+    raise ValueError(f"outil inconnu : {nom}")
+
+
+def resume_outil(nom: str, args) -> str:
+    """Ligne affichée dans la page pendant que l'outil tourne."""
+    a = args if isinstance(args, dict) else {}
+    return {"lire_fichier": f"📄 lit {a.get('chemin', '')}", "lister": f"📁 liste {a.get('chemin', '')}",
+            "chercher": f"🔍 cherche « {a.get('motif', '')} »", "ecrire_fichier": f"✏️ écrit {a.get('chemin', '')}",
+            "remplacer": f"✏️ modifie {a.get('chemin', '')}", "enregistrer": "💾 commit dans l'atelier",
+            "differences": "🧾 relit ses changements", "ha_modele": "🏠 lit les états de la maison",
+            "ha_action": f"🏠 {a.get('action', '')} {', '.join(a.get('entites') or [])}",
+            "web_search": f"🌐 cherche sur le web : {a.get('query', '')}"}.get(nom, f"🔧 {nom}")
+
+
+# ── Consignes ────────────────────────────────────────────────────────────────
+
+def consignes_jarvis() -> str:
+    try:
+        claude_md = CLAUDE_MD.read_text(encoding="utf-8")
+    except OSError:
+        claude_md = "(introuvable)"
+    return f"""Tu es Jarvis, l'assistant du homelab de Hugo (domotique Home Assistant, serveur Debian « serveurhome »).
+Tu réponds en français, en tutoyant Hugo, avec des phrases simples ; réponses courtes sauf si la tâche demande du détail.
+Le texte s'affiche dans une page de Home Assistant (Markdown simple : titres, listes, blocs de code).
+
+Tu as des outils :
+- le dépôt Git du homelab, dans un ATELIER : une copie à part, sur une branche propre à cette conversation. Tu peux lire,
+  chercher, écrire, puis « enregistrer » (commit). Rien n'est déployé : Hugo relit la branche et la fusionne lui-même.
+  Dis-lui à la fin le nom de la branche et ce qu'il doit relire ou lancer (dans un bloc de code).
+- Home Assistant : lire les états (modèle Jinja2) et appeler des actions sur la maison (domaines limités).
+- la recherche web, pour la documentation ou des faits récents.
+
+Règles du dépôt (CLAUDE.md, extrait) : suis-les pour tout code ou toute documentation que tu écris.
+- Jamais de secret ni de coordonnées de la maison dans un fichier : le dépôt est public.
+- Demande l'accord de Hugo avant une action destructive ou inhabituelle sur la maison.
+- Si tu n'es pas sûr de quelque chose (entité, chemin, version), vérifie avec un outil au lieu de deviner.
+
+=== CLAUDE.md ===
+{claude_md}"""
+
+
+CONSIGNES_RAPIDE = ("Tu es Jarvis en mode rapide (Claude Haiku). Réponds en français, en tutoyant, en une à trois phrases "
+                    "courtes, sans Markdown : la réponse peut être lue à voix haute. Si la question demande une action "
+                    "dans la maison, dis d'utiliser la commande vocale de Jarvis ; si elle demande un long travail, "
+                    "propose le mode Jarvis (Opus).")
+
+
+# ── Conversations ────────────────────────────────────────────────────────────
+
+def chemin_conv(cid: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{12}", cid):
+        raise KeyError(cid)
+    return DATA / "conversations" / f"{cid}.json"
+
+
+def charger_conv(cid: str, u: Utilisateur) -> dict:
+    c = lire_json(chemin_conv(cid), None)
+    if not c or c["utilisateur"] != u.id:
+        raise KeyError(cid)
+    return c
+
+
+def liste_convs(u: Utilisateur) -> list[dict]:
+    res = []
+    for p in (DATA / "conversations").glob("*.json"):
+        c = lire_json(p, None)
+        if c and c["utilisateur"] == u.id:
+            res.append({k: c[k] for k in ("id", "titre", "mode", "maj", "cout", "branche")})
+    return sorted(res, key=lambda c: c["maj"], reverse=True)
+
+
+_conv_en_cours: set[str] = set()
+_verrou_convs = threading.Lock()
+
+
+def repondre(c: dict, texte: str, emettre) -> None:
+    """Un message de Hugo : boucle agent (streaming) jusqu'à la réponse finale. emettre(type, données)."""
+    jarvis = c["mode"] == "jarvis"
+    modele = OPUS if jarvis else HAIKU
+    if depense_du_mois() >= PLAFOND_USD:
+        raise RuntimeError(f"plafond du mois atteint ({PLAFOND_USD:.0f} $) : JARVIS_PLAFOND_USD dans .env")
+    c["messages"].append({"role": "user", "content": texte})
+    c["affichage"].append({"role": "user", "texte": texte})
+    rendu = {"role": "assistant", "texte": "", "pensee": "", "outils": []}
+    c["affichage"].append(rendu)
+    if c["titre"] == "Nouvelle conversation":
+        c["titre"] = texte.strip().splitlines()[0][:60]
+    params = dict(model=modele, max_tokens=64000 if jarvis else 2000,
+                  thinking={"type": "adaptive", "display": "summarized"},
+                  cache_control={"type": "ephemeral"})
+    if jarvis:
+        params.update(system=consignes_jarvis(), tools=OUTILS_JARVIS, output_config={"effort": "high"},
+                      betas=[FALLBACK_BETA], fallbacks="default")
+    else:
+        params.update(system=CONSIGNES_RAPIDE, output_config={"effort": "low"})
+    erreurs_json = 0
+    for _ in range(MAX_TOURS):
+        try:
+            flux = (client.beta.messages.stream(messages=c["messages"], **params) if jarvis
+                    else client.messages.stream(messages=c["messages"], **params))
+            with flux as stream:
+                for ev in stream:
+                    if ev.type == "content_block_start" and ev.content_block.type in ("tool_use", "server_tool_use"):
+                        emettre("outil_debut", {"nom": ev.content_block.name})
+                    elif ev.type == "content_block_delta":
+                        if ev.delta.type == "text_delta":
+                            rendu["texte"] += ev.delta.text
+                            emettre("texte", ev.delta.text)
+                        elif ev.delta.type == "thinking_delta":
+                            rendu["pensee"] += ev.delta.thinking
+                            emettre("pensee", ev.delta.thinking)
+                msg = stream.get_final_message()
+            erreurs_json = 0
+        except ValueError:                       # JSON d'outil illisible (flux) : on relance le tour
+            erreurs_json += 1
+            if erreurs_json > 2:
+                raise RuntimeError("réponse d'outil illisible, trois fois de suite")
+            continue
+        c["cout"] = round(c.get("cout", 0) + compter(modele, msg.usage, c["mode"]), 5)
+        c["messages"].append({"role": "assistant", "content": [b.to_dict() for b in msg.content]})
+        if msg.stop_reason == "refusal":
+            raise RuntimeError("Claude a refusé cette demande (filtre de sécurité).")
+        if msg.stop_reason == "pause_turn":
+            continue
+        appels = [b for b in msg.content if b.type == "tool_use"]
+        for b in msg.content:                    # recherches web (outil côté serveur) : juste pour l'affichage
+            if b.type == "server_tool_use":
+                ligne = resume_outil(b.name, b.input)
+                rendu["outils"].append(ligne)
+                emettre("outil", ligne)
+        if not appels:
+            break
+        if msg.stop_reason == "max_tokens":
+            raise RuntimeError("réponse coupée (trop longue) pendant un appel d'outil")
+        resultats = []
+        for b in appels:
+            ligne = resume_outil(b.name, b.input)
+            rendu["outils"].append(ligne)
+            emettre("outil", ligne)
+            try:
+                res, err = outil(b.name, b.input, c["branche"]), False
+            except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+                res, err = f"Erreur : {exc}", True
+            resultats.append({"type": "tool_result", "tool_use_id": b.id, "content": res, "is_error": err})
+        c["messages"].append({"role": "user", "content": resultats})
+        rendu["texte"] += "\n\n" if rendu["texte"] and not rendu["texte"].endswith("\n\n") else ""
+    else:
+        rendu["texte"] += "\n\n_(arrêté : trop d'étapes pour un seul message)_"
+    emettre("fin", {"cout": c["cout"], "mois": round(depense_du_mois(), 4)})
+
+
+# ── Apprenti : phrases pas comprises → phrases maison ────────────────────────
+
+OUTIL_PROPOSER = {
+    "name": "proposer", "strict": True,
+    "description": "Ta décision finale pour cette phrase (appelle-le une seule fois, à la fin).",
+    "input_schema": _schema({
+        "decision": {"type": "string", "enum": ["automatisation", "impossible"]},
+        "raison": {"type": "string", "description": "Une phrase pour Hugo : ce que tu as fait ou pourquoi c'est impossible."},
+        "yaml": {"type": "string", "description": "L'automatisation (un seul élément de liste YAML), vide si impossible."},
+    }, ["decision", "raison", "yaml"]),
+}
+CONSIGNES_APPRENTI = """Tu complètes l'assistant vocal Jarvis (Assist de Home Assistant, en français). Une phrase dite par Hugo
+n'a pas été comprise. Écris UNE automatisation Home Assistant qui la comprend et fait ce qu'il voulait, ou décide que c'est impossible.
+
+Format exigé (un seul élément de liste YAML, syntaxe HA 2026 : « triggers », « actions », « action: ») :
+- id: appris_<mot_clé_court>
+  alias: "Jarvis appris : <résumé>"
+  description: "Appris le <date> depuis « <phrase d'origine> »"
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "<modèle de phrase>"   # syntaxe hassil : [optionnel], (choix|autre), {joker} lu dans trigger.slots.joker
+  actions:
+    - action: <domaine>.<service>
+      target: {entity_id: <entité existante>}
+    - set_conversation_response: "<réponse courte en français>"
+
+Règles :
+- Vérifie les entités avec l'outil ha_modele (n'invente jamais un entity_id) ; préfère une scène ou un script existant.
+- Actions permises : domaines """ + ", ".join(sorted(DOMAINES_PERMIS)) + """ et logbook.log. Rien d'autre (pas de
+  shell, rest_command, notify, homeassistant.*, automation.*).
+- Plusieurs variantes de phrase (avec et sans article, tutoiement, « allume/mets »…), mais rien de plus large que l'intention.
+- Si l'intention est floue, si ce n'est pas de la domotique (question générale, calcul…), ou si l'appareil n'existe pas :
+  decision « impossible » avec la raison.
+Termine en appelant l'outil « proposer »."""
+
+
+def _actions_du_yaml(noeud):
+    """Toutes les actions (clé action / service) d'une automatisation, à toute profondeur."""
+    if isinstance(noeud, dict):
+        for cle, val in noeud.items():
+            if cle in ("action", "service") and isinstance(val, str):
+                yield val
+            yield from _actions_du_yaml(val)
+    elif isinstance(noeud, list):
+        for x in noeud:
+            yield from _actions_du_yaml(x)
+
+
+def verifier_automatisation(texte: str) -> dict:
+    data = yaml.safe_load(texte)
+    if isinstance(data, list) and len(data) == 1:
+        data = data[0]
+    if not isinstance(data, dict):
+        raise ValueError("pas une automatisation")
+    inconnues = set(data) - {"id", "alias", "description", "mode", "triggers", "conditions", "actions", "variables"}
+    if inconnues:
+        raise ValueError(f"clés non permises : {', '.join(sorted(inconnues))}")
+    if not re.fullmatch(r"appris_[a-z0-9_]{1,50}", str(data.get("id", ""))):
+        raise ValueError("id attendu : appris_<mot_clé>")
+    trig = data.get("triggers")
+    if not isinstance(trig, list) or not trig or any(
+            not isinstance(t, dict) or t.get("trigger") != "conversation" or not isinstance(t.get("command"), list)
+            for t in trig):
+        raise ValueError("seuls les déclencheurs « conversation » avec des phrases sont permis")
+    if not isinstance(data.get("actions"), list) or not data["actions"]:
+        raise ValueError("aucune action")
+    for a in _actions_du_yaml(data.get("actions")):
+        if not action_permise(a):
+            raise ValueError(f"action non permise : {a}")
+    if list(_actions_du_yaml([data.get("conditions"), data.get("variables")])):
+        raise ValueError("action cachée dans les conditions ou les variables")
+    return data
+
+
+_verrou_apprenti = threading.Lock()
+
+
+def apprendre_phrase(item: dict) -> dict:
+    phrase = item.get("summary", "")
+    messages = [{"role": "user", "content": f"Phrase non comprise (liste « pas compris ») : {phrase}\n"
+                                            f"Détail : {item.get('description') or '—'}\nDate : {datetime.now():%d/%m/%Y}"}]
+    outils = [o for o in OUTILS_JARVIS if o["name"] == "ha_modele"] + [OUTIL_PROPOSER]
+    for _ in range(12):
+        if depense_du_mois() >= PLAFOND_USD:
+            raise RuntimeError("plafond du mois atteint")
+        msg = client.beta.messages.create(
+            model=OPUS, max_tokens=16000, system=CONSIGNES_APPRENTI, tools=outils, messages=messages,
+            output_config={"effort": "medium"}, betas=[FALLBACK_BETA], fallbacks="default",
+            cache_control={"type": "ephemeral"})
+        compter(OPUS, msg.usage, "apprenti")
+        messages.append({"role": "assistant", "content": [b.to_dict() for b in msg.content]})
+        if msg.stop_reason == "refusal":
+            return {"decision": "impossible", "raison": "demande refusée par le filtre de sécurité"}
+        appels = [b for b in msg.content if b.type == "tool_use"]
+        prop = next((b for b in appels if b.name == "proposer"), None)
+        if prop:
+            return dict(prop.input)
+        if not appels:
+            messages.append({"role": "user", "content": "Termine en appelant l'outil « proposer »."})
+            continue
+        res = []
+        for b in appels:
+            try:
+                r, e = outil(b.name, b.input, ""), False
+            except (ValueError, RuntimeError) as exc:
+                r, e = f"Erreur : {exc}", True
+            res.append({"type": "tool_result", "tool_use_id": b.id, "content": r, "is_error": e})
+        messages.append({"role": "user", "content": res})
+    return {"decision": "impossible", "raison": "trop d'étapes sans décision"}
+
+
+def installer(auto: dict) -> None:
+    """Ajoute (ou remplace) l'automatisation dans le paquet appris, valide la config, recharge ; annule si invalide."""
+    avant = APPRIS.read_text(encoding="utf-8") if APPRIS.exists() else None
+    donnees = (yaml.safe_load(avant) if avant else None) or {}
+    liste = [a for a in donnees.get("automation", []) if a.get("id") != auto["id"]] + [auto]
+    entete = ("# Phrases apprises par l'agent apprenti de Jarvis (services/jarvis) : fichier écrit par le service,\n"
+              "# hors Git. Supprimer une entrée ici puis recharger les automatisations pour l'oublier.\n")
+    APPRIS.parent.mkdir(parents=True, exist_ok=True)
+    APPRIS.write_text(entete + yaml.safe_dump({"automation": liste}, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    res = ha("POST", "/api/config/core/check_config", delai=120)
+    if not isinstance(res, dict) or res.get("result") != "valid":
+        if avant is None:
+            APPRIS.unlink()
+        else:
+            APPRIS.write_text(avant, encoding="utf-8")
+        raise ValueError(f"config HA invalide : {str((res or {}).get('errors') if isinstance(res, dict) else res)[:400]}")
+    ha("POST", "/api/services/automation/reload", {})
+
+
+def lancer_apprenti() -> list[dict]:
+    if not _verrou_apprenti.acquire(blocking=False):
+        return []
+    try:
+        journal = lire_json(DATA / "apprenti.json", [])
+        deja = {j["phrase"] for j in journal}
+        rep = ha("POST", "/api/services/todo/get_items?return_response",
+                 {"entity_id": LISTE_PAS_COMPRIS, "status": "needs_action"})
+        items = ((rep or {}).get("service_response", {}).get(LISTE_PAS_COMPRIS, {}) or {}).get("items", [])
+        nouveaux = []
+        for item in [i for i in items if i.get("summary") not in deja][:5]:
+            phrase = item["summary"]
+            entree = {"phrase": phrase, "date": datetime.now().isoformat(timespec="seconds")}
+            try:
+                prop = apprendre_phrase(item)
+                entree["raison"] = prop.get("raison", "")
+                if prop.get("decision") == "automatisation":
+                    auto = verifier_automatisation(prop.get("yaml", ""))
+                    installer(auto)
+                    entree.update(statut="appris", id=auto["id"], yaml=prop["yaml"])
+                    ha("POST", "/api/services/todo/update_item",
+                       {"entity_id": LISTE_PAS_COMPRIS, "item": phrase, "status": "completed",
+                        "description": f"Appris par Jarvis ({auto['id']}) : {entree['raison']}"[:250]})
+                else:
+                    entree["statut"] = "impossible"
+            except (ValueError, RuntimeError, yaml.YAMLError, anthropic.APIError) as exc:
+                entree.update(statut="erreur", raison=f"{entree.get('raison', '')} — {exc}".strip(" —"))
+            log.info("Apprenti : %s → %s (%s)", phrase, entree["statut"], entree.get("raison", ""))
+            journal.append(entree)
+            nouveaux.append(entree)
+            ecrire_json(DATA / "apprenti.json", journal[-200:])
+            try:
+                ha("POST", "/api/services/logbook/log",
+                   {"name": "🤖 Jarvis apprenti", "message": f"— {phrase} → {entree['statut']} : {entree.get('raison', '')}"})
+                if entree["statut"] == "appris" and NOTIFY:
+                    dom, srv = NOTIFY.split(".", 1)
+                    ha("POST", f"/api/services/{dom}/{srv}",
+                       {"title": "🤖 Jarvis a appris une phrase", "message": f"{phrase}\n{entree.get('raison', '')}"})
+            except RuntimeError as exc:
+                log.warning("Journal / notification : %s", exc)
+        return nouveaux
+    finally:
+        _verrou_apprenti.release()
+
+
+def boucle_apprenti(stop: threading.Event) -> None:
+    while APPRENTI_MIN > 0 and not stop.wait(APPRENTI_MIN * 60):
+        try:
+            lancer_apprenti()
+        except Exception:
+            log.exception("Apprenti")
+
+
+# ── HTTP ─────────────────────────────────────────────────────────────────────
+
+ROUTES = [(m, re.compile(p + "$"), n) for m, p, n in (
+    ("GET", r"/api/conversations", "convs"), ("POST", r"/api/conversations", "nouvelle"),
+    ("GET", r"/api/conversations/([0-9a-f]{12})", "conv"), ("DELETE", r"/api/conversations/([0-9a-f]{12})", "suppr"),
+    ("POST", r"/api/conversations/([0-9a-f]{12})/messages", "message"),
+    ("GET", r"/api/depenses", "depenses"), ("GET", r"/api/apprenti", "apprenti"),
+    ("POST", r"/api/apprenti/lancer", "apprenti_lancer"))]
+
+
+def make_handler(sessions: Sessions):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "jarvis"
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args) -> None:
+            pass
+
+        def _cors(self) -> None:
+            origin = self.headers.get("Origin", "")
+            if origin in ORIGINS:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
+        def _json(self, code: int, payload) -> None:
+            body = json.dumps(payload, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self) -> None:
+            self.send_response(204)
+            self._cors()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Max-Age", "3600")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def _handle(self) -> None:
+            path = urlparse(self.path).path
+            if path == "/api/sante":
+                return self._json(200, {"ok": True, "cle_api": bool(os.getenv("ANTHROPIC_API_KEY")),
+                                        "jeton_ha": bool(HA_TOKEN)})
+            for methode, motif, nom in ROUTES:
+                m = motif.match(path)
+                if m and methode == self.command:
+                    break
+            else:
+                return self._json(404, {"erreur": "introuvable"})
+            u = sessions.depuis_entete(self.headers.get("Authorization", ""))
+            if not u:
+                return self._json(401, {"erreur": "connexion à Home Assistant requise"})
+            corps = {}
+            n = int(self.headers.get("Content-Length") or 0)
+            if n:
+                if n > 100_000:
+                    return self._json(413, {"erreur": "message trop long"})
+                try:
+                    corps = json.loads(self.rfile.read(n) or b"{}")
+                except ValueError:
+                    return self._json(400, {"erreur": "JSON invalide"})
+            try:
+                getattr(self, "r_" + nom)(u, m, corps)
+            except KeyError:
+                self._json(404, {"erreur": "conversation introuvable"})
+            except PermissionError as exc:
+                self._json(403, {"erreur": str(exc)})
+
+        do_GET = do_POST = do_DELETE = _handle
+
+        # routes
+        def r_convs(self, u, m, corps):
+            self._json(200, liste_convs(u))
+
+        def r_nouvelle(self, u, m, corps):
+            mode = corps.get("mode", "jarvis")
+            if mode not in ("jarvis", "rapide"):
+                return self._json(400, {"erreur": "mode inconnu"})
+            if mode == "jarvis" and not u.admin:
+                raise PermissionError("le mode Jarvis (Opus) est réservé aux administrateurs")
+            cid = uuid.uuid4().hex[:12]
+            c = {"id": cid, "utilisateur": u.id, "mode": mode, "titre": "Nouvelle conversation", "cout": 0.0,
+                 "maj": datetime.now().isoformat(timespec="seconds"), "branche": f"jarvis/{cid}",
+                 "messages": [], "affichage": []}
+            ecrire_json(chemin_conv(cid), c)
+            self._json(201, {k: c[k] for k in ("id", "titre", "mode", "maj", "cout", "branche")})
+
+        def r_conv(self, u, m, corps):
+            c = charger_conv(m.group(1), u)
+            self._json(200, {k: c[k] for k in ("id", "titre", "mode", "maj", "cout", "branche", "affichage")})
+
+        def r_suppr(self, u, m, corps):
+            charger_conv(m.group(1), u)
+            chemin_conv(m.group(1)).unlink()
+            self._json(200, {"ok": True})
+
+        def r_depenses(self, u, m, corps):
+            d = lire_json(DATA / "depenses.json", {}).get(mois(), {"usd": 0.0, "detail": {}})
+            self._json(200, {**d, "plafond": PLAFOND_USD, "mois": mois()})
+
+        def r_apprenti(self, u, m, corps):
+            if not u.admin:
+                raise PermissionError("réservé aux administrateurs")
+            self._json(200, list(reversed(lire_json(DATA / "apprenti.json", []))))
+
+        def r_apprenti_lancer(self, u, m, corps):
+            if not u.admin:
+                raise PermissionError("réservé aux administrateurs")
+            threading.Thread(target=lancer_apprenti, daemon=True).start()
+            self._json(202, {"ok": True})
+
+        def r_message(self, u, m, corps):
+            cid = m.group(1)
+            c = charger_conv(cid, u)
+            texte = corps.get("texte")
+            if not isinstance(texte, str) or not texte.strip():
+                return self._json(400, {"erreur": "message vide"})
+            if c["mode"] == "jarvis" and not u.admin:
+                raise PermissionError("réservé aux administrateurs")
+            with _verrou_convs:
+                if cid in _conv_en_cours:
+                    return self._json(409, {"erreur": "Jarvis répond déjà dans cette conversation"})
+                _conv_en_cours.add(cid)
+            # flux SSE : la réponse arrive au fil de l'eau
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self._cors()
+            self.end_headers()
+            self.close_connection = True
+            client_parti = False
+
+            def emettre(type_: str, donnees) -> None:
+                nonlocal client_parti
+                if client_parti:
+                    return                       # la page est fermée : on finit le travail quand même
+                try:
+                    self.wfile.write(f"event: {type_}\ndata: {json.dumps(donnees, ensure_ascii=False)}\n\n".encode())
+                    self.wfile.flush()
+                except OSError:
+                    client_parti = True
+
+            avant = copy.deepcopy(c["messages"])
+            try:
+                repondre(c, texte.strip(), emettre)
+            except (RuntimeError, anthropic.APIError) as exc:
+                log.warning("Conversation %s : %s", cid, exc)
+                msg = str(exc)
+                if isinstance(exc, anthropic.APIStatusError):
+                    msg = f"API Claude ({exc.status_code}) : {getattr(exc, 'message', exc)}"
+                c["messages"] = avant            # message non abouti : l'historique reste valide pour l'API
+                c["affichage"].append({"role": "erreur", "texte": msg})
+                emettre("erreur", msg)
+            finally:
+                c["maj"] = datetime.now().isoformat(timespec="seconds")
+                ecrire_json(chemin_conv(cid), c)
+                with _verrou_convs:
+                    _conv_en_cours.discard(cid)
+
+    return Handler
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    (DATA / "conversations").mkdir(parents=True, exist_ok=True)
+    stop = threading.Event()
+    threading.Thread(target=boucle_apprenti, args=(stop,), daemon=True).start()
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), make_handler(Sessions()))
+    server.daemon_threads = True
+    log.info("Jarvis sur le port %d (clé API : %s, jeton HA : %s, plafond %.0f $/mois, apprenti toutes les %d min)",
+             PORT, "oui" if os.getenv("ANTHROPIC_API_KEY") else "NON", "oui" if HA_TOKEN else "NON",
+             PLAFOND_USD, APPRENTI_MIN)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -5,6 +5,7 @@
 homeassistant/*
 !homeassistant/configuration.yaml
 !homeassistant/packages/
+homeassistant/packages/appris/   # phrases apprises par Jarvis (écrites par le service jarvis)
 !homeassistant/www/
 !homeassistant/custom_components/
 !homeassistant/custom_templates/
@@ -20,6 +21,7 @@ homeassistant/www/*
 !homeassistant/www/yuca-card.js
 !homeassistant/www/agenda-card.js
 !homeassistant/www/sentinelle-card.js
+!homeassistant/www/jarvis-chat-card.js
 
 # AdGuard Home : configuration générée (contient le mot de passe administrateur)
 adguardhome/

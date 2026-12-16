@@ -5,7 +5,7 @@
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
-    🤖 Jarvis  (/jarvis, tous)                    : console de l'assistant vocal (parler ou écrire à Assist)
+    🤖 Jarvis  (/jarvis, tous)                    : Dialogue (Claude Opus / Haiku), Voix (parler ou écrire à Assist)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
       tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
     + par utilisateur (MASQUES_PAR_UTILISATEUR) : autres panneaux masqués, ex. pour Flo Énergie, Activité,
@@ -171,7 +171,11 @@ EXEMPLES_JARVIS = """\
 
 Jarvis ne voit que les appareils **exposés à Assist** (Paramètres → Assistants vocaux → Exposer).
 """
-VUE_JARVIS = {"title": "Jarvis", "path": "jarvis", "icon": "mdi:robot", "type": "sections", "max_columns": 2,
+# Jarvis → Dialogue : carte maison (homeassistant/www/jarvis-chat-card.js) branchée sur le service jarvis
+# (API Claude : Opus pour les tâches complexes, Haiku pour les questions rapides, apprenti des phrases).
+VUE_JARVIS_DIALOGUE = {"title": "Dialogue", "path": "dialogue", "icon": "mdi:chat-processing", "type": "panel",
+                       "cards": [{"type": "custom:jarvis-chat-card"}]}
+VUE_JARVIS = {"title": "Voix", "path": "jarvis", "icon": "mdi:microphone", "type": "sections", "max_columns": 2,
               "sections": [
     {"type": "grid", "cards": [
         {"type": "heading", "heading": "Jarvis", "icon": "mdi:robot"},
@@ -332,7 +336,8 @@ VUE_SDB = {"title": "Salle de bain", "path": "salle-de-bain", "icon": "mdi:washi
 PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/system_data, clé « core »)
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
-AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
+AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
+                 "/local/jarvis-chat-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
@@ -348,7 +353,7 @@ GROUPES = [
     ("bureau", "Bureau", "mdi:desk", True,
      [("imprimante", "imprimante"), VUE_LUMIERE_BUREAU, ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
-    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS]),
+    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS_DIALOGUE, VUE_JARVIS]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
 

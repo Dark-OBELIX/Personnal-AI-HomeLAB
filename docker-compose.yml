@@ -230,6 +230,39 @@ services:
         max-size: 5m
         max-file: "2"
 
+  # ── Jarvis : dialogue avec Claude (Opus, Haiku) et apprenti des phrases d'Assist (services/jarvis) ──
+  # Clé API et jeton HA dans .env (ANTHROPIC_API_KEY, JARVIS_HA_TOKEN). Opus écrit son code dans l'atelier
+  # (/opt/stacks/jarvis-atelier, clone Git, une branche par conversation) ; le dépôt du serveur est en lecture seule.
+  jarvis:
+    build: ./services/jarvis
+    image: jarvis:local
+    container_name: jarvis
+    restart: unless-stopped
+    ports:
+      - "8100:8100"
+    environment:
+      TZ: ${TZ}
+      HA_URL: http://host.docker.internal:8123
+      JARVIS_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      JARVIS_HA_TOKEN: ${JARVIS_HA_TOKEN:-}
+      JARVIS_PLAFOND_USD: ${JARVIS_PLAFOND_USD:-20}        # dépense maximale par mois
+      JARVIS_APPRENTI_MIN: ${JARVIS_APPRENTI_MIN:-15}      # 0 = apprenti seulement à la demande
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data/jarvis:/data                          # conversations, dépenses, journal de l'apprenti
+      - ./.git:/depot.git:ro                         # historique Git du serveur (source de l'atelier), sans .env ni data/
+      - ./CLAUDE.md:/depot/CLAUDE.md:ro              # consignes du dépôt, données à Opus
+      - /opt/stacks/jarvis-atelier:/atelier          # copie de travail d'Opus
+      - ./homeassistant/packages/appris:/appris      # phrases apprises (paquet HA, hors Git)
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
   # ── Z-Wave : clé Aeotec Z-Stick Gen5 (USB 2) → Z-Wave JS UI → intégration Z-Wave de HA ──
   # Interface : https://serveurhome.<tailnet>.ts.net:8449 (tailscale serve). HA se connecte au
   # serveur WebSocket sur ws://127.0.0.1:3000. Réglages et clés de sécurité Z-Wave dans
