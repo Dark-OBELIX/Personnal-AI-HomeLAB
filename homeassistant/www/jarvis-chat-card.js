@@ -113,11 +113,13 @@ function schemaSVG() {
     <circle class="forme" cx="${x}" cy="${y}" r="${r}"/><text class="nom" x="${x}" y="${y + (desc ? -6 : 6)}">${nom}</text>
     <text class="statut" id="s_${id}" x="${x}" y="${desc ? y + 16 : y + r + 17}"></text>
     ${desc ? `<text class="desc" x="${x}" y="${y + r + 18}">${desc}</text>` : ""}</g>`;
-  return `<svg viewBox="40 2 540 330" role="img" aria-label="Schéma de Jarvis">
+  return `<svg viewBox="40 2 540 350" role="img" aria-label="Schéma de Jarvis">
     ${Object.entries(LIENS).map(([k, l]) => lien(k, l)).join("")}
     ${nuage("opus", 120, "Opus 5.5")}${nuage("haiku", 480, "Haiku 5.5")}
     ${rond("friday", 170, 170, 32, "Friday")}
     ${rond("maison", 505, 255, 26, "🏠")}
+    <g class="couts"><text id="k_conv" x="505" y="318"></text><text id="k_jetons" x="505" y="332"></text>
+      <text id="k_mois" x="505" y="346"></text></g>
     ${rond("prof", 95, 263, 30, "Prof")}
     ${rond("jarvis", 300, 250, 50, "Jarvis", "tri des demandes · maison · voix")}
   </svg>`;
@@ -254,8 +256,10 @@ class JarvisChatCard extends HTMLElement {
     const d = p.dernier;
     const recent = d && Date.now() - new Date(d.date).getTime() < 3 * 60 * 1000;
     const statut = recent ? (d.statut === "appris" ? "✓ phrase apprise" : d.statut === "impossible" ? "pas pour moi" : "⚠ erreur")
+      : p.non_lus ? `📋 ${p.non_lus} rapport${p.non_lus > 1 ? "s" : ""} non lu${p.non_lus > 1 ? "s" : ""}`
       : p.en_attente ? `${p.en_attente} en attente` : "rien à apprendre";
-    this._noeud("prof", recent && d.statut === "appris" ? "actif" : "", statut);
+    this._noeud("prof", (recent && d.statut === "appris") || p.non_lus ? "actif" : "", statut);
+    if (this._hass?.user?.is_admin && this._apprenti === null && p.non_lus) this._peindreApprenti(true);
     if (!this._busy && this._route !== "opus") this._noeud("opus");
   }
 
@@ -480,7 +484,12 @@ class JarvisChatCard extends HTMLElement {
         else if (type === "texte") rep.texte += d;
         else if (type === "pensee") rep.pensee += d;
         else if (type === "outil") rep.outils.push(d);
-        else if (type === "fin") { this._conv.cout = d.cout; this._conv.interlocuteur = d.interlocuteur; this._oublier = false; }
+        else if (type === "fin") {
+          Object.assign(this._conv, { cout: d.cout, jetons: d.jetons, interlocuteur: d.interlocuteur });
+          if (this._depense) this._depense.usd = d.mois;
+          this._oublier = false;
+          this._peindreCouts();
+        }
         else if (type === "erreur") this._conv.affichage.push({ role: "erreur", texte: d });
       }
       if (Date.now() - peint > 120) { peint = Date.now(); this._peindreMessages(); this._basDePage(true); }
@@ -591,7 +600,10 @@ class JarvisChatCard extends HTMLElement {
                  background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
         .petit { border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color);
                  border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
-        .info { width: 100%; font-size: .8em; color: var(--secondary-text-color); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .couts text { font-size: 11.5px; fill: var(--secondary-text-color); text-anchor: middle; }
+        #k_mois { font-weight: 600; }
+        .nouveau { font-size: .75em; padding: 0 6px; border-radius: 8px; background: var(--primary-color);
+                   color: var(--text-primary-color, #fff); margin-left: 4px; }
         .messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
         .user { align-self: flex-end; max-width: 85%; background: var(--primary-color); color: var(--text-primary-color, #fff);
                 padding: 8px 12px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; word-break: break-word; }
@@ -636,7 +648,6 @@ class JarvisChatCard extends HTMLElement {
           <button class="petit" id="suppr" title="Supprimer cette conversation">🗑</button>
           <button class="petit" id="voix" title="Lire les réponses à voix haute">🔇</button>
           <button class="petit" id="garder" title="Garder l'interlocuteur">🔗</button>
-          <div class="info"><span id="aide"></span><span id="cout"></span></div>
         </div>
         <div class="messages" id="messages"></div>
         <div class="pastille" id="pastille"></div>
@@ -649,7 +660,7 @@ class JarvisChatCard extends HTMLElement {
       </ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._el = { convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
-                 micro: $("micro"), aide: $("aide"), cout: $("cout"), apprenti: $("apprenti"), suppr: $("suppr"),
+                 micro: $("micro"), apprenti: $("apprenti"), suppr: $("suppr"),
                  voix: $("voix"), garder: $("garder"), pastille: $("pastille") };
     this._el.voix.addEventListener("click", () => this._basculerVoix());
     this._el.garder.addEventListener("click", () => this._basculerGarder());
@@ -701,6 +712,7 @@ class JarvisChatCard extends HTMLElement {
       const b = e.target.closest("button");
       if (b?.id === "lancer") this._lancerApprenti();
       if (b?.id === "recharger") this._chargerApprenti();
+      if (b?.id === "lus") this._marquerLus();
     });
     this._el.apprenti.addEventListener("toggle", (e) => {
       this._ouvertApprenti = e.target.open;
@@ -725,14 +737,8 @@ class JarvisChatCard extends HTMLElement {
          <span class="aide-p">la suite lui est adressée</span><button class="lacher" title="Lâcher : la suite ira à la maison">✕</button>`
       : "";
     this._el.voix.title = this._voix ? "Réponses lues à voix haute (toucher pour couper)" : "Lire les réponses à voix haute";
-    this._el.aide.textContent = admin ? "🏠 maison en local · « Jarvis… » ⚡ Haiku · « Friday… » 🧠 Opus"
-                                      : "🏠 maison en local · « Jarvis… » ⚡ Haiku";
-    const d = this._depense;
-    this._el.cout.textContent = [
-      this._conv ? `conversation : ${(this._conv.cout || 0).toFixed(3)} $` : "",
-      d ? `mois : ${d.usd.toFixed(2)} / ${d.plafond.toFixed(0)} $` : "",
-      (this._conv?.affichage || []).some((m) => m.modele === "opus") ? `atelier : ${this._conv.branche}` : "",
-    ].filter(Boolean).join(" · ");
+    this._peindreCouts();
+    this._el.convs.title = (this._conv?.affichage || []).some((m) => m.modele === "opus") ? `atelier : ${this._conv.branche}` : "";
     this._el.saisie.placeholder = "Allume le salon · Jarvis, … · Friday, …";
     this._el.envoyer.disabled = this._busy;
     this._peindreMessages();
@@ -764,19 +770,42 @@ class JarvisChatCard extends HTMLElement {
     }).join("") + (this._msg ? `<div class="erreur">${esc(this._msg)}</div>` : "");
   }
 
+  // Coûts sous la bulle maison : conversation (dollars, jetons) et mois
+  _peindreCouts() {
+    const $ = (id) => this.shadowRoot.getElementById(id);
+    const d = this._depense;
+    const c = this._conv;
+    const j = c?.jetons || 0;
+    $("k_conv").textContent = c ? `conversation ${(c.cout || 0).toFixed(3)} $` : "nouvelle conversation";
+    $("k_jetons").textContent = c ? `${j >= 1000 ? (j / 1000).toFixed(1).replace(".", ",") + " k" : j} jetons` : "";
+    $("k_mois").textContent = d ? `mois ${d.usd.toFixed(2)} / ${d.plafond.toFixed(0)} $` : "";
+  }
+
+  async _marquerLus() {
+    try { await this._api("POST", "/apprenti/vu"); } catch (e) { this._msg = e.message; }
+    await this._chargerApprenti();
+    this._suivreProf();
+  }
+
   _peindreApprenti(admin) {
     if (!admin) { this._el.apprenti.innerHTML = ""; return; }
     const liste = this._apprenti || [];
+    const nonLus = this._apprenti ? liste.filter((j) => j.vu === false).length : (this._prof?.non_lus || 0);
     const etat = { appris: ["ok", "✅ appris"], impossible: ["ko", "➖ pas pour moi"], erreur: ["err", "⚠️ erreur"] };
     this._el.apprenti.innerHTML = `<details ${this._ouvertApprenti ? "open" : ""}>
-      <summary>🎓 Prof : phrases « pas comprises » → phrases maison</summary>
+      <summary>📋 Rapports du prof${nonLus ? `<span class="nouveau">${nonLus} nouveau${nonLus > 1 ? "x" : ""}</span>` : ""}
+        <span style="color:var(--secondary-text-color)"> — phrases « pas comprises » → phrases maison</span></summary>
       <div style="margin:6px 0">
-        <button class="petit" id="lancer">Lancer maintenant</button>
+        <button class="petit" id="lancer">Lancer le prof</button>
         <button class="petit" id="recharger">↻</button>
+        ${nonLus ? `<button class="petit" id="lus">Tout marquer lu</button>` : ""}
       </div>
       ${this._apprenti === null ? "Chargement…" : liste.length ? liste.slice(0, 30).map((j) => {
         const [cls, lib] = etat[j.statut] || ["", j.statut];
+        const date = (j.date || "").slice(5, 16).replace("T", " ").replace(/^(\d\d)-(\d\d)/, "$2/$1");
         return `<div class="ligne"><b>${esc(j.phrase)}</b> — <span class="${cls}">${lib}</span>
+          ${j.vu === false ? `<span class="nouveau">nouveau</span>` : ""}
+          <span style="color:var(--secondary-text-color);font-size:.9em"> · ${esc(date)}</span>
           <div>${esc(j.raison || "")}</div></div>`;
       }).join("") : "Rien pour l'instant : le prof passe toutes les 15 minutes sur la liste « pas compris »."}
     </details>`;
@@ -786,3 +815,156 @@ class JarvisChatCard extends HTMLElement {
 customElements.define("jarvis-chat-card", JarvisChatCard);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: "jarvis-chat-card", name: "Jarvis (dialogue)", description: "Maison en local, Jarvis (Haiku), Friday (Opus)" });
+
+/*
+ * jarvis-ia-card — Bureau → IA : dépenses de l'API Claude (service jarvis, GET /api/depenses).
+ * Aujourd'hui, ce mois (plafond), projection de fin de mois, mois dernier ; barres des 30 derniers jours par usage ;
+ * répartition du mois ; détail du jour (appels, jetons). Rafraîchi toutes les minutes.
+ *   type: custom:jarvis-ia-card
+ */
+const USAGES = {
+  rapide: { nom: "⚡ Jarvis · Haiku", couleur: "var(--warning-color, #ffa000)" },
+  jarvis: { nom: "🧠 Friday · Opus", couleur: "var(--primary-color, #03a9f4)" },
+  apprenti: { nom: "🎓 Prof · Opus", couleur: "#9c6ade" },
+};
+const dollars = (v, n = 2) => `${(v || 0).toFixed(n).replace(".", ",")} $`;
+const milliers = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1) + " M" : v >= 1000 ? (v / 1000).toFixed(1) + " k" : String(v || 0)).replace(".", ",");
+
+class JarvisIaCard extends HTMLElement {
+  setConfig(config) {
+    const host = location.hostname;
+    const def = location.protocol === "https:" ? `https://${host}:8451/api` : `http://${host}:8100/api`;
+    this._config = { api: def, ...config };
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._charger();
+  }
+
+  getCardSize() { return 10; }
+  connectedCallback() { if (this._hass && !this._minute) this._charger(); }
+  disconnectedCallback() { clearTimeout(this._minute); this._minute = null; }
+
+  async _charger() {
+    clearTimeout(this._minute);
+    try {
+      const a = this._hass.auth;
+      if (a.expired) await a.refreshAccessToken();
+      const r = await fetch(`${this._config.api}/depenses`, { cache: "no-store", headers: { Authorization: `Bearer ${a.data.access_token}` } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      this._d = await r.json();
+      this._erreur = "";
+    } catch (e) {
+      this._erreur = `Service Jarvis injoignable (${e.message}).`;
+    }
+    this._peindre();
+    if (this.isConnected) this._minute = setTimeout(() => this._charger(), 60000);
+  }
+
+  _peindre() {
+    const d = this._d || { usd: 0, detail: {}, jours: {}, plafond: 20, mois_passes: {}, jour: "" };
+    const auj = d.jours?.[d.jour] || { usd: 0, detail: {}, jetons: {}, appels: {} };
+    const now = new Date();
+    const jourMois = now.getDate();
+    const nbJours = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const projection = jourMois ? (d.usd / jourMois) * nbJours : 0;
+    const passes = Object.entries(d.mois_passes || {});
+    const moisDernier = passes.length ? passes[passes.length - 1] : null;
+    const pct = Math.min(100, (d.usd / (d.plafond || 1)) * 100);
+
+    // 30 derniers jours, barres empilées par usage
+    const jours = [];
+    for (let i = 29; i >= 0; i--) {
+      const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const cle = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+      jours.push({ cle, t, j: d.jours?.[cle] });         // jours d'un autre mois : pas de détail (absent)
+    }
+    const max = Math.max(0.01, ...jours.map((x) => x.j?.usd || 0));
+    const L = 600, H = 150, pas = L / 30, larg = pas * 0.7;
+    const barres = jours.map((x, i) => {
+      let y = H;
+      const segs = Object.keys(USAGES).map((u) => {
+        const v = x.j?.detail?.[u] || 0;
+        const h = (v / max) * (H - 10);
+        y -= h;
+        return h > 0 ? `<rect x="${i * pas + (pas - larg) / 2}" y="${y}" width="${larg}" height="${h}" rx="2" fill="${USAGES[u].couleur}"/>` : "";
+      }).join("");
+      const lib = x.t.getDate() === 1 || i % 5 === 4 || i === 29 ? `<text x="${i * pas + pas / 2}" y="${H + 14}">${x.t.getDate()}/${x.t.getMonth() + 1}</text>` : "";
+      return `<g><title>${x.t.toLocaleDateString("fr-FR")} : ${dollars(x.j?.usd, 3)}</title>
+        <rect x="${i * pas}" y="0" width="${pas}" height="${H}" fill="transparent"/>${segs}${lib}</g>`;
+    }).join("");
+
+    const repartition = Object.entries(USAGES).map(([u, info]) => {
+      const v = d.detail?.[u] || 0;
+      const p = d.usd ? (v / d.usd) * 100 : 0;
+      return `<div class="rep"><span>${info.nom}</span><div class="piste"><div style="width:${p}%;background:${info.couleur}"></div></div>
+        <span class="num">${dollars(v)} · ${p.toFixed(0)} %</span></div>`;
+    }).join("");
+
+    const lignes = Object.entries(USAGES).map(([u, info]) => `<tr><td>${info.nom}</td>
+      <td class="num">${auj.appels?.[u] || 0}</td><td class="num">${milliers(auj.jetons?.[u] || 0)}</td>
+      <td class="num">${dollars(auj.detail?.[u], 3)}</td></tr>`).join("");
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        ha-card { padding: 16px; }
+        h2 { margin: 0 0 12px; font-size: 1.2em; font-weight: 500; display: flex; justify-content: space-between; align-items: baseline; }
+        h2 small { font-size: .65em; color: var(--secondary-text-color); font-weight: 400; }
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+        .kpi { background: var(--secondary-background-color); border-radius: 12px; padding: 10px 12px; }
+        .kpi .t { font-size: .8em; color: var(--secondary-text-color); }
+        .kpi .v { font-size: 1.6em; font-weight: 600; margin: 2px 0; }
+        .kpi .s { font-size: .78em; color: var(--secondary-text-color); }
+        .jauge { height: 6px; border-radius: 3px; background: var(--divider-color); margin-top: 6px; overflow: hidden; }
+        .jauge div { height: 100%; background: var(--primary-color); }
+        .jauge.haut div { background: var(--error-color); }
+        h3 { font-size: .95em; font-weight: 500; margin: 14px 0 6px; }
+        svg { width: 100%; height: auto; }
+        svg text { font-size: 10px; fill: var(--secondary-text-color); text-anchor: middle; }
+        .legende { display: flex; gap: 14px; flex-wrap: wrap; font-size: .8em; color: var(--secondary-text-color); }
+        .legende i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+        .rep { display: grid; grid-template-columns: 150px 1fr 110px; gap: 8px; align-items: center; font-size: .88em; margin: 4px 0; }
+        .piste { height: 8px; border-radius: 4px; background: var(--divider-color); overflow: hidden; }
+        .piste div { height: 100%; }
+        table { width: 100%; border-collapse: collapse; font-size: .88em; }
+        th { text-align: left; font-weight: 500; color: var(--secondary-text-color); border-bottom: 1px solid var(--divider-color); padding: 4px 0; }
+        td { padding: 4px 0; border-bottom: 1px solid var(--divider-color); }
+        .num { text-align: right; font-variant-numeric: tabular-nums; }
+        th.num { text-align: right; }
+        .note { font-size: .75em; color: var(--secondary-text-color); margin-top: 10px; }
+        .err { color: var(--error-color); }
+        @media (max-width: 500px) { .rep { grid-template-columns: 1fr 90px; } .rep .piste { grid-column: 1 / -1; grid-row: 2; } }
+      </style>
+      <ha-card>
+        <h2>🧠 IA · API Claude <small>${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</small></h2>
+        ${this._erreur ? `<div class="err">${this._erreur}</div>` : ""}
+        <div class="kpis">
+          <div class="kpi"><div class="t">Aujourd'hui</div><div class="v">${dollars(auj.usd, 3)}</div>
+            <div class="s">${Object.values(auj.appels || {}).reduce((a, b) => a + b, 0)} appels · ${milliers(Object.values(auj.jetons || {}).reduce((a, b) => a + b, 0))} jetons</div></div>
+          <div class="kpi"><div class="t">Ce mois</div><div class="v">${dollars(d.usd)}</div>
+            <div class="s">plafond ${dollars(d.plafond, 0)} · ${pct.toFixed(0)} %</div>
+            <div class="jauge ${pct > 80 ? "haut" : ""}"><div style="width:${pct}%"></div></div></div>
+          <div class="kpi"><div class="t">Projection fin de mois</div><div class="v">${dollars(projection)}</div>
+            <div class="s">au rythme de ${dollars(jourMois ? d.usd / jourMois : 0, 3)} / jour</div></div>
+          <div class="kpi"><div class="t">Mois dernier</div><div class="v">${moisDernier ? dollars(moisDernier[1]) : "—"}</div>
+            <div class="s">${moisDernier ? moisDernier[0].split("-").reverse().join("/") : "pas encore d'historique"}</div></div>
+        </div>
+        <h3>30 derniers jours</h3>
+        <svg viewBox="0 0 ${L} ${H + 18}" role="img" aria-label="Dépenses des 30 derniers jours">${barres}</svg>
+        <div class="legende">${Object.values(USAGES).map((u) => `<span><i style="background:${u.couleur}"></i>${u.nom}</span>`).join("")}</div>
+        <h3>Répartition du mois</h3>
+        ${repartition}
+        <h3>Aujourd'hui en détail</h3>
+        <table><tr><th>Usage</th><th class="num">Appels</th><th class="num">Jetons</th><th class="num">Coût</th></tr>${lignes}</table>
+        <div class="note">Prix de l'API par million de jetons : Opus 5.5 4 $ en entrée / 20 $ en sortie, Haiku 5.5 0,10 $ / 0,50 $
+          (cache moins cher) ; recherche web 1 centime. Plafond mensuel : JARVIS_PLAFOND_USD dans .env.
+          Les jetons et appels par jour sont comptés depuis le 16/12/2026.</div>
+      </ha-card>`;
+  }
+}
+
+customElements.define("jarvis-ia-card", JarvisIaCard);
+window.customCards.push({ type: "jarvis-ia-card", name: "Jarvis (dépenses IA)", description: "Dépenses de l'API Claude par jour et par usage" });

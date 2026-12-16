@@ -31,7 +31,11 @@ API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authoriza
   GET    /api/depenses                          dépense du mois
   GET    /api/apprenti                          phrases apprises / refusées
   POST   /api/apprenti/lancer
-  GET    /api/prof                              état du prof (pour le schéma) : en cours, phrase, en attente
+  GET    /api/prof                              état du prof (pour le schéma) : en cours, phrase, en attente, non lus
+  POST   /api/apprenti/vu                       rapports du prof marqués comme lus
+  GET    /api/depenses                          + jours (dépense, jetons, appels par jour et par usage), mois passés
+Rapports du prof : chaque phrase traitée est un rapport (apprenti.json, « vu » : false tant que Hugo ne l'a pas lu) ;
+Jarvis et Friday les lisent avec l'outil « travaux » (avec les branches de l'atelier de Friday) et les marquent lus.
 """
 
 from __future__ import annotations
@@ -199,6 +203,11 @@ def depense_du_mois() -> float:
     return lire_json(DATA / "depenses.json", {}).get(mois(), {}).get("usd", 0.0)
 
 
+def jetons(usage) -> int:
+    return sum(int(getattr(usage, k, 0) or 0) for k in
+               ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+
+
 def compter(modele: str, usage, usage_tag: str) -> float:
     e, s, cr, cw = PRIX[modele]
     cout = (getattr(usage, "input_tokens", 0) * e + getattr(usage, "output_tokens", 0) * s
@@ -211,6 +220,18 @@ def compter(modele: str, usage, usage_tag: str) -> float:
         m = d.setdefault(mois(), {"usd": 0.0, "detail": {}})
         m["usd"] = round(m["usd"] + cout, 5)
         m["detail"][usage_tag] = round(m["detail"].get(usage_tag, 0.0) + cout, 5)
+        if "jours" not in m:
+            # Avant le détail par jour : tout ce mois-ci date du 16/12/2026 (mise en service), compté sur ce jour-là
+            m["jours"] = {"2026-12-16": {"usd": m["usd"] - cout, "detail": {k: v for k, v in m["detail"].items()},
+                                         "jetons": {}, "appels": {}}} if mois() == "2026-12" else {}
+            if m["jours"]:
+                j0 = m["jours"]["2026-12-16"]["detail"]
+                j0[usage_tag] = round(j0.get(usage_tag, 0.0) - cout, 5)
+        j = m["jours"].setdefault(datetime.now().strftime("%Y-%m-%d"), {"usd": 0.0, "detail": {}, "jetons": {}, "appels": {}})
+        j["usd"] = round(j["usd"] + cout, 5)
+        j["detail"][usage_tag] = round(j["detail"].get(usage_tag, 0.0) + cout, 5)
+        j["jetons"][usage_tag] = j["jetons"].get(usage_tag, 0) + jetons(usage)
+        j["appels"][usage_tag] = j["appels"].get(usage_tag, 0) + 1
         ecrire_json(DATA / "depenses.json", d)
     return cout
 
@@ -305,13 +326,22 @@ OUTILS_JARVIS = [
 ]
 
 
+OUTIL_TRAVAUX = {
+    "name": "travaux", "eager_input_streaming": True,
+    "description": "Les travaux en cours et ce que Hugo ne sait pas encore : rapports du Prof (phrases apprises à "
+                   "Jarvis ; les non lus d'abord, ils deviennent lus), phrases en attente, cours en cours, branches de "
+                   "l'atelier de Friday pas encore fusionnées. À appeler pour « quoi de neuf », « travaux en cours », "
+                   "« qu'a fait le prof », « qu'est-ce que je ne sais pas ».",
+    "input_schema": _schema({}, [])}
+OUTILS_JARVIS.append(OUTIL_TRAVAUX)
+
 OUTILS_RAPIDE = [
     {"type": "web_search_20250305", "name": "web_search", "max_uses": 3},
     {"name": "ha_maison", "eager_input_streaming": True,
      "description": "Liste les appareils pilotables de la maison : entity_id, nom, pièce, état. À appeler avant "
                     "d'agir si tu ne connais pas l'entity_id exact.",
      "input_schema": _schema({}, [])},
-] + [o for o in OUTILS_JARVIS if o.get("name") in ("ha_modele", "ha_action")]
+] + [o for o in OUTILS_JARVIS if o.get("name") in ("ha_modele", "ha_action", "travaux")]
 
 MODELE_MAISON = ("{% for s in states if s.domain in " + json.dumps(sorted(DOMAINES_PERMIS - {"todo"})) + " %}"
                  "{{ s.entity_id }} | {{ s.name }} | {{ area_name(s.entity_id) or '-' }} | {{ s.state }}\n{% endfor %}")
@@ -407,7 +437,7 @@ def resume_outil(nom: str, args) -> str:
             "chercher": f"🔍 cherche « {a.get('motif', '')} »", "ecrire_fichier": f"✏️ écrit {a.get('chemin', '')}",
             "remplacer": f"✏️ modifie {a.get('chemin', '')}", "enregistrer": "💾 commit dans l'atelier",
             "differences": "🧾 relit ses changements", "ha_modele": "🏠 lit les états de la maison",
-            "ha_maison": "🏠 regarde les appareils de la maison",
+            "ha_maison": "🏠 regarde les appareils de la maison", "travaux": "📋 lit les rapports du prof",
             "ha_action": f"🏠 {a.get('action', '')} {', '.join(a.get('entites') or [])}",
             "web_search": f"🌐 cherche sur le web : {a.get('query', '')}"}.get(nom, f"🔧 {nom}")
 
@@ -431,6 +461,8 @@ Tu as des outils :
   Dis-lui à la fin le nom de la branche et ce qu'il doit relire ou lancer (dans un bloc de code).
 - Home Assistant : lire les états (modèle Jinja2) et appeler des actions sur la maison (domaines limités).
 - la recherche web, pour la documentation ou des faits récents.
+- « travaux » : rapports du Prof (l'agent qui apprend à Jarvis les phrases « pas comprises »), phrases en attente,
+  branches de ton atelier pas encore fusionnées. À utiliser quand Hugo demande ce qui est en cours ou ce qu'il ignore.
 
 Règles du dépôt (CLAUDE.md, extrait) : suis-les pour tout code ou toute documentation que tu écris.
 - Jamais de secret ni de coordonnées de la maison dans un fichier : le dépôt est public.
@@ -448,6 +480,7 @@ Réponds en français, en tutoyant, en une à trois phrases courtes, sans Markdo
   N'invente jamais un entity_id. Une action inhabituelle ou difficile à annuler : demande d'abord confirmation.
   Dis simplement ce que tu as fait.
 - Question simple : réponds directement ; cherche sur le web seulement pour un fait récent ou précis.
+- « Quoi de neuf », travaux en cours, ce que le prof a fait : outil travaux, puis résume (les non lus d'abord).
 - Long travail (code, plugin, diagnostic du serveur) : dis de recommencer la phrase avec « Friday » (Claude Opus).
 Les tours de « Friday » (Opus) et de la maison apparaissent dans la conversation sous forme de texte."""
 
@@ -505,15 +538,19 @@ def assist_local(phrase: str) -> dict | None:
     return {"texte": ((r.get("speech") or {}).get("plain") or {}).get("speech") or "C'est fait."}
 
 
-def pas_compris_ouverts() -> set[str]:
-    """uid des phrases en attente dans la liste « pas compris »."""
+def liste_pas_compris() -> list[dict]:
+    """Phrases en attente dans la liste « pas compris » ([] si HA ne répond pas)."""
     try:
         rep = ha("POST", "/api/services/todo/get_items?return_response",
                  {"entity_id": LISTE_PAS_COMPRIS, "status": "needs_action"})
-        items = ((rep or {}).get("service_response", {}).get(LISTE_PAS_COMPRIS, {}) or {}).get("items", [])
-        return {i["uid"] for i in items if i.get("uid")}
+        return ((rep or {}).get("service_response", {}).get(LISTE_PAS_COMPRIS, {}) or {}).get("items", [])
     except RuntimeError:
-        return set()
+        return []
+
+
+def pas_compris_ouverts() -> set[str]:
+    """uid des phrases en attente dans la liste « pas compris »."""
+    return {i["uid"] for i in liste_pas_compris() if i.get("uid")}
 
 
 def classer_pas_compris(avant: set[str], note: str) -> None:
@@ -544,7 +581,7 @@ def historique(c: dict, modele: str) -> list[dict]:
     return msgs
 
 
-def claude(c: dict, modele: str, texte: str, rendu: dict, emettre) -> list[dict]:
+def claude(c: dict, modele: str, texte: str, rendu: dict, emettre, admin: bool = False) -> list[dict]:
     """Boucle agent (streaming) d'un message. Renvoie les messages du tour (question comprise)."""
     if depense_du_mois() >= PLAFOND_USD:
         raise RuntimeError(f"plafond du mois atteint ({PLAFOND_USD:.0f} $) : JARVIS_PLAFOND_USD dans .env")
@@ -582,6 +619,7 @@ def claude(c: dict, modele: str, texte: str, rendu: dict, emettre) -> list[dict]
                 raise RuntimeError("réponse d'outil illisible, trois fois de suite")
             continue
         c["cout"] = round(c.get("cout", 0) + compter(params["model"], msg.usage, tag), 5)
+        c["jetons"] = c.get("jetons", 0) + jetons(msg.usage)
         tour.append({"role": "assistant", "content": [b.to_dict() for b in msg.content]})
         if msg.stop_reason == "refusal":
             raise RuntimeError("Claude a refusé cette demande (filtre de sécurité).")
@@ -603,9 +641,12 @@ def claude(c: dict, modele: str, texte: str, rendu: dict, emettre) -> list[dict]
             rendu["outils"].append(ligne)
             emettre("outil", ligne)
             try:
-                if not opus and b.name not in ("ha_maison", "ha_modele", "ha_action"):
+                if not opus and b.name not in ("ha_maison", "ha_modele", "ha_action", "travaux"):
                     raise ValueError("outil non disponible pour Jarvis")
-                res, err = outil(b.name, b.input, c["branche"]), False
+                if b.name == "travaux":
+                    res, err = travaux(marquer=admin), False
+                else:
+                    res, err = outil(b.name, b.input, c["branche"]), False
                 if b.name == "ha_action":
                     rendu["maison"] = True
             except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
@@ -638,7 +679,8 @@ def repondre(c: dict, texte: str, admin: bool, emettre, garder: bool = True, oub
 
     def fini(modele: str, messages: list[dict]) -> None:
         c["tours"].append({"modele": modele, "paires": [[texte, rendu["texte"].strip()]], "messages": messages})
-        emettre("fin", {"cout": c["cout"], "mois": round(depense_du_mois(), 4), "interlocuteur": c.get("interlocuteur")})
+        emettre("fin", {"cout": c["cout"], "jetons": c.get("jetons", 0), "mois": round(depense_du_mois(), 4),
+                        "interlocuteur": c.get("interlocuteur")})
 
     if mot == "friday" and not admin:
         c["interlocuteur"] = None
@@ -666,7 +708,7 @@ def repondre(c: dict, texte: str, admin: bool, emettre, garder: bool = True, oub
     rendu["modele"] = modele
     rendu["suite"] = suite
     emettre("route", {"modele": modele, "suite": suite})
-    messages = claude(c, modele, texte, rendu, emettre)
+    messages = claude(c, modele, texte, rendu, emettre, admin)
     if avant is not None and not rendu.get("maison"):
         classer_pas_compris(avant, f"Répondu par {NOMS[modele]} : pas une action sur la maison.")
     fini(modele, messages)
@@ -764,6 +806,7 @@ def verifier_automatisation(texte: str) -> dict:
 
 
 _verrou_apprenti = threading.Lock()
+_verrou_rapports = threading.Lock()                       # apprenti.json (rapports : écrits par le prof, lus par Hugo)
 # État du prof, lu par le schéma de la page (GET /api/prof)
 PROF = {"en_cours": False, "phrase": "", "etape": "", "prochain": "", "dernier": None}
 _cache_attente: list = [0.0, 0]          # [instant, nombre de phrases en attente]
@@ -844,7 +887,7 @@ def lancer_apprenti() -> list[dict]:
         for item in a_voir:
             phrase = item["summary"]
             PROF.update(phrase=phrase, etape="lit")
-            entree = {"phrase": phrase, "date": datetime.now().isoformat(timespec="seconds")}
+            entree = {"phrase": phrase, "date": datetime.now().isoformat(timespec="seconds"), "vu": False}
             try:
                 prop = apprendre_phrase(item)
                 entree["raison"] = prop.get("raison", "")
@@ -862,9 +905,10 @@ def lancer_apprenti() -> list[dict]:
                 entree.update(statut="erreur", raison=f"{entree.get('raison', '')} — {exc}".strip(" —"))
             log.info("Apprenti : %s → %s (%s)", phrase, entree["statut"], entree.get("raison", ""))
             PROF.update(dernier={"phrase": phrase, "statut": entree["statut"], "date": entree["date"]})
-            journal.append(entree)
             nouveaux.append(entree)
-            ecrire_json(DATA / "apprenti.json", journal[-200:])
+            with _verrou_rapports:
+                journal = lire_json(DATA / "apprenti.json", []) + [entree]
+                ecrire_json(DATA / "apprenti.json", journal[-200:])
             try:
                 ha("POST", "/api/services/logbook/log",
                    {"name": "🎓 Prof de Jarvis", "message": f"— {phrase} → {entree['statut']} : {entree.get('raison', '')}"})
@@ -879,6 +923,50 @@ def lancer_apprenti() -> list[dict]:
         PROF.update(en_cours=False, phrase="", etape="")
         _cache_attente[0] = 0.0
         _verrou_apprenti.release()
+
+
+def branches_atelier() -> list[str]:
+    """Branches jarvis/* de l'atelier avec des commits pas encore dans le dépôt du serveur (lecture seule)."""
+    if not (ATELIER / ".git").exists():
+        return []
+    res = []
+    try:
+        courante = git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        for b in git("for-each-ref", "--format=%(refname:short)", "refs/heads/jarvis/").split():
+            n = int(git("rev-list", "--count", f"origin/HEAD..{b}").strip() or 0)
+            sale = b == courante and bool(git("status", "--porcelain").strip())
+            if n or sale:
+                dernier = git("log", "-1", "--format=%s (%cr)", b).strip() if n else ""
+                res.append(f"- {b} : {n} commit(s){' + modifications non enregistrées' if sale else ''}"
+                           f"{' — dernier : ' + dernier if dernier else ''}")
+    except RuntimeError as exc:
+        res.append(f"(atelier illisible : {exc})")
+    return res
+
+
+def travaux(marquer: bool = True) -> str:
+    """Résumé pour Jarvis / Friday ; marque les rapports non lus comme lus (si marquer)."""
+    journal = lire_json(DATA / "apprenti.json", [])
+    non_lus = [j for j in journal if j.get("vu") is False]
+    lus = [j for j in journal if j.get("vu") is not False][-5:]
+    ligne = lambda j: f"- {j.get('date', '')[:16].replace('T', ' ')} · {j['phrase']} → {j.get('statut')} : {j.get('raison', '')}"
+    attente = liste_pas_compris()
+    morceaux = [
+        "PROF : " + (f"cours en cours sur {PROF['phrase']}" if PROF["en_cours"] else
+                     f"au repos, prochain passage vers {PROF['prochain'][11:16] or '?'}"),
+        f"Phrases « pas comprises » en attente ({len(attente)}) :" + "".join(f"\n- {i.get('summary')}" for i in attente[:15]),
+        f"Rapports du prof NON LUS ({len(non_lus)}) :" + ("".join("\n" + ligne(j) for j in non_lus) or " aucun"),
+        "Derniers rapports déjà lus :" + ("".join("\n" + ligne(j) for j in lus) or " aucun"),
+        "Atelier de Friday, travail pas encore fusionné :" + ("".join("\n" + b for b in branches_atelier()) or " rien"),
+    ]
+    if marquer and non_lus:
+        with _verrou_rapports:
+            journal = lire_json(DATA / "apprenti.json", [])
+            for j in journal:
+                if j.get("vu") is False:
+                    j["vu"] = True
+            ecrire_json(DATA / "apprenti.json", journal)
+    return "\n\n".join(morceaux)
 
 
 def boucle_apprenti(stop: threading.Event) -> None:
@@ -899,7 +987,8 @@ ROUTES = [(m, re.compile(p + "$"), n) for m, p, n in (
     ("GET", r"/api/conversations/([0-9a-f]{12})", "conv"), ("DELETE", r"/api/conversations/([0-9a-f]{12})", "suppr"),
     ("POST", r"/api/conversations/([0-9a-f]{12})/messages", "message"),
     ("GET", r"/api/depenses", "depenses"), ("GET", r"/api/apprenti", "apprenti"),
-    ("POST", r"/api/apprenti/lancer", "apprenti_lancer"), ("GET", r"/api/prof", "prof"))]
+    ("POST", r"/api/apprenti/lancer", "apprenti_lancer"), ("GET", r"/api/prof", "prof"),
+    ("POST", r"/api/apprenti/vu", "apprenti_vu"))]
 
 
 def make_handler(sessions: Sessions):
@@ -982,7 +1071,7 @@ def make_handler(sessions: Sessions):
         def r_conv(self, u, m, corps):
             c = charger_conv(m.group(1), u)
             self._json(200, {**{k: c[k] for k in ("id", "titre", "mode", "maj", "cout", "branche", "affichage")},
-                             "interlocuteur": c.get("interlocuteur")})
+                             "interlocuteur": c.get("interlocuteur"), "jetons": c.get("jetons", 0)})
 
         def r_suppr(self, u, m, corps):
             charger_conv(m.group(1), u)
@@ -990,8 +1079,12 @@ def make_handler(sessions: Sessions):
             self._json(200, {"ok": True})
 
         def r_depenses(self, u, m, corps):
-            d = lire_json(DATA / "depenses.json", {}).get(mois(), {"usd": 0.0, "detail": {}})
-            self._json(200, {**d, "plafond": PLAFOND_USD, "mois": mois()})
+            tout = lire_json(DATA / "depenses.json", {})
+            d = tout.get(mois(), {"usd": 0.0, "detail": {}})
+            passes = {k: v.get("usd", 0.0) for k, v in sorted(tout.items()) if k != mois()}
+            self._json(200, {"usd": d.get("usd", 0.0), "detail": d.get("detail", {}), "jours": d.get("jours", {}),
+                             "plafond": PLAFOND_USD, "mois": mois(), "mois_passes": passes,
+                             "jour": datetime.now().strftime("%Y-%m-%d")})
 
         def r_apprenti(self, u, m, corps):
             if not u.admin:
@@ -999,7 +1092,18 @@ def make_handler(sessions: Sessions):
             self._json(200, list(reversed(lire_json(DATA / "apprenti.json", []))))
 
         def r_prof(self, u, m, corps):
-            self._json(200, {**PROF, "en_attente": phrases_en_attente()})
+            non_lus = sum(1 for j in lire_json(DATA / "apprenti.json", []) if j.get("vu") is False)
+            self._json(200, {**PROF, "en_attente": phrases_en_attente(), "non_lus": non_lus})
+
+        def r_apprenti_vu(self, u, m, corps):
+            if not u.admin:
+                raise PermissionError("réservé aux administrateurs")
+            with _verrou_rapports:
+                journal = lire_json(DATA / "apprenti.json", [])
+                for j in journal:
+                    j["vu"] = True
+                ecrire_json(DATA / "apprenti.json", journal)
+            self._json(200, {"ok": True})
 
         def r_apprenti_lancer(self, u, m, corps):
             if not u.admin:

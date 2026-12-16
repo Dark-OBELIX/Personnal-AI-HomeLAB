@@ -123,10 +123,10 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
 | 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre ses phrases ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre ses rapports ; coûts de la conversation (dollars, jetons) et du mois sous la bulle 🏠 ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
-| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité |
+| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA (dépenses de l'API Claude) |
 | 📋 Activité | `/logbook` | tous | panneau natif |
 | 📋 Listes | `/listes` | tous | 🛒 courses, 👨 To-do Hugo, 👩 To-do Flo ; éléments terminés supprimés le dimanche à 1 h 55, avant la sauvegarde ([`listes.yaml`](homeassistant/packages/listes.yaml)) |
 
@@ -424,6 +424,18 @@ suite va au même modèle sans redire le mot (la maison est toujours essayée d'
 une pastille « → ⚡ Jarvis ✕ » au-dessus de la saisie le montre, ✕ le lâche ; un autre mot-clé change d'interlocuteur.
 Sans mot-clé ni interlocuteur, et pas compris par Assist : « pas compris », la phrase reste dans la liste pour le prof.
 **Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
+
+**Rapports du prof et travaux en cours** : chaque phrase traitée par le prof est un rapport (`data/jarvis/apprenti.json`,
+`vu: false` tant qu'il n'est pas lu), listé en bas de la page Jarvis (« 📋 Rapports du prof », badge « nouveau »,
+« Tout marquer lu ») et compté dans la bulle du Prof. Jarvis (Haiku) et Friday (Opus) ont l'outil `travaux` :
+rapports non lus d'abord, phrases en attente, cours en cours, branches de l'atelier de Friday pas encore fusionnées.
+« Jarvis, quoi de neuf ? » / « Jarvis, quels sont les travaux en cours ? » ; les rapports lus par Jarvis deviennent
+lus (compte admin seulement).
+
+**Bureau → IA** (carte `jarvis-ia-card`, même fichier JS) : dépense du jour (appels, jetons), du mois (jauge du
+plafond), projection de fin de mois, mois dernier, barres des 30 derniers jours par usage (Jarvis · Haiku, Friday ·
+Opus, Prof · Opus), répartition du mois, détail du jour. Données : `GET /api/depenses` (`jours` : dépense, jetons et
+appels par jour et par usage, comptés depuis le 16/12/2026).
 Quand Haiku répond à une question qui n'agit pas sur la maison, il coche la phrase dans la liste (l'apprenti
 n'a rien à faire) ; s'il a agi sur la maison, elle y reste pour devenir une phrase maison locale. Le mot-clé
 peut être n'importe où (« Ok Jarvis, … », « …, Friday ») ; graphies dictées tolérées (Fraïday, Fraïdé…). Chaque
