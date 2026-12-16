@@ -387,6 +387,13 @@ class JarvisChatCard extends HTMLElement {
     } catch (e) {
       this._msg = `Service Jarvis injoignable (${e.message}).`;
     }
+    // Première fois : on rouvre la conversation laissée ouverte (retenue par appareil)
+    if (!this._restaure) {
+      this._restaure = true;
+      let id = "";
+      try { id = localStorage.getItem("jarvis-conv") || ""; } catch (e) { /* rien */ }
+      if (!this._conv && id && this._convs.some((c) => c.id === id)) return this._ouvrir(id);
+    }
     this._paint();
   }
 
@@ -537,8 +544,8 @@ class JarvisChatCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { display: flex; flex-direction: column; height: calc(100dvh - var(--header-height, 56px) - 16px);
-                  min-height: 560px; overflow: hidden; }
+        ha-card { display: flex; flex-direction: column; height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px));
+                  min-height: 560px; overflow: hidden; border-radius: 0; border: none; }
         .schema { flex: none; padding: 4px 8px 0; display: flex; justify-content: center;
                   background: radial-gradient(ellipse at 50% 75%, rgba(var(--rgb-primary-color, 3,169,244), .10), transparent 65%); }
         .schema svg { width: 100%; max-width: 640px; max-height: 40dvh; }
@@ -696,6 +703,9 @@ class JarvisChatCard extends HTMLElement {
 
   _paint() {
     if (!this._el) return;
+    if (this._restaure) {
+      try { localStorage.setItem("jarvis-conv", this._conv?.id || ""); } catch (e) { /* rien */ }
+    }
     const admin = !!this._hass?.user?.is_admin;
     this._el.convs.innerHTML = `<option value="">— Nouvelle conversation —</option>` + this._convs.map((c) =>
       `<option value="${c.id}" ${this._conv?.id === c.id ? "selected" : ""}>${esc(c.titre)}</option>`).join("");
@@ -993,9 +1003,36 @@ class JarvisProfCard extends HTMLElement {
           ${j.id ? `· <code>${esc(j.id)}</code>` : ""}</summary><ul>${phrases.map((x) => `<li><code>${esc(x)}</code></li>`).join("")}</ul></details>` : ""}
       </div>`;
     };
-    const statut = p.en_cours
-      ? `<span class="actif">● cours en cours</span> : ${esc(p.phrase)} (${p.etape === "enseigne" ? "enseigne à Jarvis" : "étudie avec Opus"})`
-      : `au repos · prochain passage vers ${heure(p.prochain) || "?"} (toutes les ${p.intervalle_min || 15} min)`;
+    // ── Suivi en direct ──
+    const ETAPES = [["lit", "lit la phrase"], ["étudie", "étudie avec Opus"], ["vérifie", "vérifie"], ["enseigne", "enseigne à Jarvis"], ["fini", "terminé"]];
+    const icone = { "à venir": "⏳", "en cours": "●", appris: "✅", impossible: "➖", erreur: "⚠️" };
+    const file = p.file || [];
+    const faits = file.filter((f) => !["à venir", "en cours"].includes(f.statut)).length;
+    const minutes = (iso) => Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+    const depuis = p.debut ? Math.max(0, Math.round((Date.now() - new Date(p.debut).getTime()) / 1000)) : 0;
+    const idx = ETAPES.findIndex(([e]) => e === p.etape);
+    const direct = p.en_cours ? `
+      <div class="direct">
+        <div class="ligne-d"><span class="actif">● Cours en cours</span><span>${faits} / ${file.length} phrases · ${Math.floor(depuis / 60)} min ${depuis % 60} s</span></div>
+        <div class="barre"><div style="width:${file.length ? ((faits + (idx >= 0 ? idx / ETAPES.length : 0)) / file.length) * 100 : 0}%"></div></div>
+        <div class="phrase-d">${esc(p.phrase)}</div>
+        <div class="etapes">${ETAPES.map(([e, lib], k) => `<span class="${k < idx ? "fait" : k === idx ? "ici" : ""}">${lib}</span>`).join("")}</div>
+        <div class="detail-d">${esc(p.detail || "")}</div>
+      </div>` : `
+      <div class="repos">Au repos · prochain passage à <b>${heure(p.prochain) || "?"}</b>${p.prochain ? ` (dans ${Math.max(0, minutes(p.prochain))} min)` : ""}
+        · toutes les ${p.intervalle_min || 15} min, 5 phrases au plus par passage</div>`;
+    const fileHtml = file.length ? `<h3>${p.en_cours ? "Ce passage" : "Dernier passage"}</h3><ol class="file">${file.map((f) =>
+      `<li class="${f.statut === "en cours" ? "ici" : ""}"><span>${icone[f.statut] || "•"}</span> ${esc(f.phrase)} <i>${esc(f.statut)}</i></li>`).join("")}</ol>` : "";
+    const journal = (p.journal || []).slice().reverse().slice(0, 20);
+    const journalHtml = journal.length ? `<details ${p.en_cours ? "open" : ""}><summary>Journal du passage (${journal.length})</summary>
+      <div class="journal">${journal.map((j) => `<div><span>${esc(j.heure)}</span> <b>${esc(j.etape)}</b> ${esc(j.phrase)} — ${esc(j.detail || "")}</div>`).join("")}</div></details>` : "";
+    const passages = (p.passages || []).slice().reverse();
+    const passagesHtml = passages.length ? `<details><summary>Passages précédents (${passages.length})</summary><table>
+      <tr><th>Début</th><th>Durée</th><th>Traitées</th><th>Apprises</th></tr>${passages.map((x) => {
+        const d = Math.round((new Date(x.fin) - new Date(x.debut)) / 1000);
+        return `<tr><td>${esc(date(x.debut))}</td><td>${Math.floor(d / 60)} min ${d % 60} s</td><td>${x.traites}</td><td>${x.appris}</td></tr>`;
+      }).join("")}</table></details>` : "";
+    const statut = "";
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -1024,17 +1061,40 @@ class JarvisProfCard extends HTMLElement {
         .nouveau { font-size: .75em; padding: 0 6px; border-radius: 8px; background: var(--primary-color); color: var(--text-primary-color, #fff); }
         .ok { color: var(--success-color, #43a047); } .ko { color: var(--warning-color, #ffa000); } .err { color: var(--error-color); }
         .vide { color: var(--secondary-text-color); font-size: .9em; }
+        .direct { border: 1px solid var(--primary-color); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+                  background: rgba(var(--rgb-primary-color, 3,169,244), .07); }
+        .ligne-d { display: flex; justify-content: space-between; font-size: .88em; }
+        .barre { height: 6px; border-radius: 3px; background: var(--divider-color); margin: 8px 0; overflow: hidden; }
+        .barre div { height: 100%; background: var(--primary-color); transition: width .6s; }
+        .phrase-d { font-weight: 600; margin: 4px 0 8px; }
+        .etapes { display: flex; gap: 4px; flex-wrap: wrap; font-size: .8em; }
+        .etapes span { padding: 2px 8px; border-radius: 10px; background: var(--secondary-background-color); color: var(--secondary-text-color); }
+        .etapes span.fait { color: var(--success-color, #43a047); }
+        .etapes span.ici { background: var(--primary-color); color: var(--text-primary-color, #fff); animation: clig 1.2s ease-in-out infinite; }
+        @keyframes clig { 50% { opacity: .6; } }
+        .detail-d { font-size: .82em; color: var(--secondary-text-color); margin-top: 6px; }
+        .repos { font-size: .88em; color: var(--secondary-text-color); margin-bottom: 12px; padding: 8px 12px;
+                 border-radius: 12px; background: var(--secondary-background-color); }
+        .file { margin: 0; padding-left: 22px; font-size: .9em; }
+        .file li { margin: 3px 0; } .file li.ici { font-weight: 600; color: var(--primary-color); }
+        .file i { color: var(--secondary-text-color); font-size: .85em; }
+        .journal { font-size: .8em; max-height: 220px; overflow-y: auto; margin-top: 4px; }
+        .journal span { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+        table { border-collapse: collapse; font-size: .85em; margin-top: 4px; }
+        th, td { text-align: left; padding: 2px 12px 2px 0; } th { color: var(--secondary-text-color); font-weight: 500; }
       </style>
       <ha-card>
         <h2>🎓 Prof de Jarvis</h2>
         <div class="sous">Il lit les phrases qu'Assist n'a pas comprises et, avec Claude Opus, en fait des phrases maison
-          (vérifiées, puis installées sans Git). ${statut}</div>
+          (vérifiées, puis installées sans Git).${statut}</div>
+        ${direct}
         ${this._erreur ? `<div class="msg err">${esc(this._erreur)}</div>` : this._msg ? `<div class="msg">${esc(this._msg)}</div>` : ""}
         <div class="boutons">
           <button class="principal" id="lancer">Lancer le prof</button>
           <button id="recharger">↻</button>
           ${nonLus.length ? `<button id="lus">Tout marquer lu (${nonLus.length})</button>` : ""}
         </div>
+        ${fileHtml}${journalHtml}${passagesHtml}
         <h3>📥 En attente (${(p.attente || []).length})</h3>
         ${(p.attente || []).length ? `<ul class="attente">${p.attente.map((a) => `<li>${esc(a.phrase)} <span>${esc(a.date || "")}</span></li>`).join("")}</ul>`
           : `<div class="vide">Rien : Jarvis a tout compris.</div>`}

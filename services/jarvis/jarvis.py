@@ -31,6 +31,8 @@ API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authoriza
   GET    /api/depenses                          dépense du mois
   GET    /api/apprenti                          phrases apprises / refusées
   POST   /api/apprenti/lancer
+  Routines : outils routines_lire / routines_noter (Jarvis et Friday), avec la session HA de la personne qui
+  parle : aujourd'hui ou jusqu'à 7 jours en arrière (« hier j'ai pris ma créatine »).
   GET    /api/prof[?detail=1]                   état du prof (schéma, Bureau → Prof) ; detail : phrases en attente
   POST   /api/apprenti/vu                       rapports du prof marqués comme lus
   GET    /api/depenses                          + jours (dépense, jetons, appels par jour et par usage), mois passés
@@ -78,6 +80,9 @@ ORIGINS = tuple(o.strip() for o in os.getenv("JARVIS_CORS_ORIGINS", "").split(",
 PLAFOND_USD = float(os.getenv("JARVIS_PLAFOND_USD", "20"))
 APPRENTI_MIN = int(os.getenv("JARVIS_APPRENTI_MIN", "15"))       # 0 = seulement à la demande
 NOTIFY = os.getenv("JARVIS_NOTIFY", "notify.mobile_app_skywalker")
+# Routines (services/routines) : API publique, appelée avec la session HA de la personne qui parle
+ROUTINES_URL = os.getenv("JARVIS_ROUTINES_URL", "http://host.docker.internal:8098").rstrip("/")
+ROUTINES_JOURS_MAX = 7                       # saisie possible jusqu'à 7 jours en arrière
 LISTE_PAS_COMPRIS = "todo.jarvis_pas_compris"
 
 OPUS, HAIKU = "claude-opus-5-5", "claude-haiku-5-5"
@@ -326,6 +331,23 @@ OUTILS_JARVIS = [
 ]
 
 
+OUTILS_ROUTINES = [
+    {"name": "routines_lire", "eager_input_streaming": True,
+     "description": "Lit le tableau Routines de la personne qui parle (suivi quotidien : hydratation, créatine, "
+                    "sport…) : routines, type, unité, objectif, séances possibles et valeurs des derniers jours.",
+     "input_schema": _schema({}, [])},
+    {"name": "routines_noter", "eager_input_streaming": True,
+     "description": "Note une routine pour un jour (aujourd'hui par défaut, ou jusqu'à 7 jours en arrière : « hier » = "
+                    "la veille). Selon le type : quantite → « ajouter » (ajouté au total du jour, ex. 0.5 pour 50 cl) ou "
+                    "« valeur » (remplace le total) ; case → « etat » oui / non ; seances → « seance » (ex. CrossFit, "
+                    "ajoutée aux séances du jour). Lire d'abord avec routines_lire si le nom exact ou le type est inconnu.",
+     "input_schema": _schema({
+         "routine": {"type": "string", "description": "Nom de la routine (ex. Hydratation, Créatine, Sport)"},
+         "date": {"type": "string", "description": "AAAA-MM-JJ ; vide = aujourd'hui"},
+         "ajouter": {"type": "number"}, "valeur": {"type": "number"},
+         "etat": {"type": "string", "enum": ["oui", "non"]}, "seance": {"type": "string"}}, ["routine"])},
+]
+
 OUTIL_TRAVAUX = {
     "name": "travaux", "eager_input_streaming": True,
     "description": "Les travaux en cours et ce que Hugo ne sait pas encore : rapports du Prof (phrases apprises à "
@@ -334,6 +356,7 @@ OUTIL_TRAVAUX = {
                    "« qu'a fait le prof », « qu'est-ce que je ne sais pas ».",
     "input_schema": _schema({}, [])}
 OUTILS_JARVIS.append(OUTIL_TRAVAUX)
+OUTILS_JARVIS.extend(OUTILS_ROUTINES)
 
 OUTILS_RAPIDE = [
     {"type": "web_search_20250305", "name": "web_search", "max_uses": 3},
@@ -341,7 +364,7 @@ OUTILS_RAPIDE = [
      "description": "Liste les appareils pilotables de la maison : entity_id, nom, pièce, état. À appeler avant "
                     "d'agir si tu ne connais pas l'entity_id exact.",
      "input_schema": _schema({}, [])},
-] + [o for o in OUTILS_JARVIS if o.get("name") in ("ha_modele", "ha_action", "travaux")]
+] + [o for o in OUTILS_JARVIS if o.get("name") in ("ha_modele", "ha_action", "travaux", "routines_lire", "routines_noter")]
 
 MODELE_MAISON = ("{% for s in states if s.domain in " + json.dumps(sorted(DOMAINES_PERMIS - {"todo"})) + " %}"
                  "{{ s.entity_id }} | {{ s.name }} | {{ area_name(s.entity_id) or '-' }} | {{ s.state }}\n{% endfor %}")
@@ -438,6 +461,8 @@ def resume_outil(nom: str, args) -> str:
             "remplacer": f"✏️ modifie {a.get('chemin', '')}", "enregistrer": "💾 commit dans l'atelier",
             "differences": "🧾 relit ses changements", "ha_modele": "🏠 lit les états de la maison",
             "ha_maison": "🏠 regarde les appareils de la maison", "travaux": "📋 lit les rapports du prof",
+            "routines_lire": "📅 lit tes routines",
+            "routines_noter": f"📅 note {a.get('routine', '')}{' (' + a['date'] + ')' if a.get('date') else ''}",
             "ha_action": f"🏠 {a.get('action', '')} {', '.join(a.get('entites') or [])}",
             "web_search": f"🌐 cherche sur le web : {a.get('query', '')}"}.get(nom, f"🔧 {nom}")
 
@@ -461,6 +486,7 @@ Tu as des outils :
   Dis-lui à la fin le nom de la branche et ce qu'il doit relire ou lancer (dans un bloc de code).
 - Home Assistant : lire les états (modèle Jinja2) et appeler des actions sur la maison (domaines limités).
 - la recherche web, pour la documentation ou des faits récents.
+- Routines (routines_lire, routines_noter) : le suivi quotidien de la personne qui parle (aujourd'hui ou les jours d'avant).
 - « travaux » : rapports du Prof (l'agent qui apprend à Jarvis les phrases « pas comprises »), phrases en attente,
   branches de ton atelier pas encore fusionnées. À utiliser quand Hugo demande ce qui est en cours ou ce qu'il ignore.
 
@@ -481,6 +507,9 @@ Réponds en français, en tutoyant, en une à trois phrases courtes, sans Markdo
   Dis simplement ce que tu as fait.
 - Question simple : réponds directement ; cherche sur le web seulement pour un fait récent ou précis.
 - « Quoi de neuf », travaux en cours, ce que le prof a fait : outil travaux, puis résume (les non lus d'abord).
+- Suivi quotidien (eau bue, créatine, renfo, sport, alcool…) : routines_lire puis routines_noter, avec la date
+  si Hugo parle d'hier ou d'un autre jour (la date du jour est entre crochets à la fin de chaque message).
+  « Pas fait » se note aussi (etat non). Dis ce que tu as noté et le total du jour.
 - Long travail (code, plugin, diagnostic du serveur) : dis de recommencer la phrase avec « Friday » (Claude Opus).
 Les tours de « Friday » (Opus) et de la maison apparaissent dans la conversation sous forme de texte."""
 
@@ -581,13 +610,15 @@ def historique(c: dict, modele: str) -> list[dict]:
     return msgs
 
 
-def claude(c: dict, modele: str, texte: str, rendu: dict, emettre, admin: bool = False) -> list[dict]:
+def claude(c: dict, modele: str, texte: str, rendu: dict, emettre, admin: bool = False, jeton: str = "") -> list[dict]:
     """Boucle agent (streaming) d'un message. Renvoie les messages du tour (question comprise)."""
     if depense_du_mois() >= PLAFOND_USD:
         raise RuntimeError(f"plafond du mois atteint ({PLAFOND_USD:.0f} $) : JARVIS_PLAFOND_USD dans .env")
     opus = modele == "opus"
     base = historique(c, modele)
-    tour = [{"role": "user", "content": texte}]
+    # La date du jour accompagne le message (pas les consignes : elles restent identiques d'un tour à l'autre)
+    jour_fr = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")[datetime.now().weekday()]
+    tour = [{"role": "user", "content": f"{texte}\n\n[{jour_fr} {datetime.now():%d/%m/%Y %H:%M}]"}]
     params = dict(model=OPUS if opus else HAIKU, max_tokens=64000 if opus else 4000, thinking=REFLEXION,
                   cache_control={"type": "ephemeral"})
     if opus:
@@ -641,10 +672,14 @@ def claude(c: dict, modele: str, texte: str, rendu: dict, emettre, admin: bool =
             rendu["outils"].append(ligne)
             emettre("outil", ligne)
             try:
-                if not opus and b.name not in ("ha_maison", "ha_modele", "ha_action", "travaux"):
+                if not opus and b.name not in ("ha_maison", "ha_modele", "ha_action", "travaux",
+                                               "routines_lire", "routines_noter"):
                     raise ValueError("outil non disponible pour Jarvis")
                 if b.name == "travaux":
                     res, err = travaux(marquer=admin), False
+                elif b.name.startswith("routines_"):
+                    res, err = outil_routines(b.name, b.input, jeton), False
+                    rendu["maison"] = rendu.get("maison") or b.name == "routines_noter"
                 else:
                     res, err = outil(b.name, b.input, c["branche"]), False
                 if b.name == "ha_action":
@@ -659,7 +694,8 @@ def claude(c: dict, modele: str, texte: str, rendu: dict, emettre, admin: bool =
     return tour
 
 
-def repondre(c: dict, texte: str, admin: bool, emettre, garder: bool = True, oublier: bool = False) -> None:
+def repondre(c: dict, texte: str, admin: bool, emettre, garder: bool = True, oublier: bool = False,
+             jeton: str = "") -> None:
     """Un message : maison (local) → « Jarvis » (Haiku) → « Friday » (Opus). emettre(type, données).
     garder : sans mot-clé, le message va au dernier interlocuteur (c["interlocuteur"]) ; oublier : le lâche.
     En cas d'erreur, le tour n'est pas gardé (c["tours"] inchangé) : l'historique reste valide pour l'API."""
@@ -708,7 +744,7 @@ def repondre(c: dict, texte: str, admin: bool, emettre, garder: bool = True, oub
     rendu["modele"] = modele
     rendu["suite"] = suite
     emettre("route", {"modele": modele, "suite": suite})
-    messages = claude(c, modele, texte, rendu, emettre, admin)
+    messages = claude(c, modele, texte, rendu, emettre, admin, jeton)
     if avant is not None and not rendu.get("maison"):
         classer_pas_compris(avant, f"Répondu par {NOMS[modele]} : pas une action sur la maison.")
     fini(modele, messages)
@@ -808,7 +844,15 @@ def verifier_automatisation(texte: str) -> dict:
 _verrou_apprenti = threading.Lock()
 _verrou_rapports = threading.Lock()                       # apprenti.json (rapports : écrits par le prof, lus par Hugo)
 # État du prof, lu par le schéma de la page (GET /api/prof)
-PROF = {"en_cours": False, "phrase": "", "etape": "", "prochain": "", "dernier": None}
+PROF = {"en_cours": False, "phrase": "", "etape": "", "detail": "", "prochain": "", "dernier": None,
+        "file": [], "index": 0, "debut": "", "journal": [], "passages": []}
+
+
+def prof_etape(etape: str, detail: str = "") -> None:
+    """Étape du cours en cours (suivie en direct dans Bureau → Prof)."""
+    PROF.update(etape=etape, detail=detail)
+    PROF["journal"] = (PROF["journal"] + [{"heure": datetime.now().strftime("%H:%M:%S"), "phrase": PROF["phrase"],
+                                            "etape": etape, "detail": detail}])[-40:]
 _cache_attente: list = [0.0, 0]          # [instant, nombre de phrases en attente]
 
 
@@ -820,13 +864,15 @@ def phrases_en_attente() -> int:
 
 def apprendre_phrase(item: dict) -> dict:
     phrase = item.get("summary", "")
-    PROF.update(etape="étudie")
+    prof_etape("étudie", "demande à Opus")
     messages = [{"role": "user", "content": f"Phrase non comprise (liste « pas compris ») : {phrase}\n"
                                             f"Détail : {item.get('description') or '—'}\nDate : {datetime.now():%d/%m/%Y}"}]
     outils = [o for o in OUTILS_JARVIS if o["name"] == "ha_modele"] + [OUTIL_PROPOSER]
-    for _ in range(12):
+    for n in range(12):
         if depense_du_mois() >= PLAFOND_USD:
             raise RuntimeError("plafond du mois atteint")
+        if n:
+            prof_etape("étudie", f"Opus réfléchit (tour {n + 1})")
         msg = client.beta.messages.create(
             model=OPUS, max_tokens=16000, system=CONSIGNES_APPRENTI, tools=outils, messages=messages,
             output_config={"effort": "medium"}, betas=[FALLBACK_BETA], fallbacks="default",
@@ -844,6 +890,7 @@ def apprendre_phrase(item: dict) -> dict:
             continue
         res = []
         for b in appels:
+            prof_etape("étudie", "regarde les appareils de la maison")
             try:
                 r, e = outil(b.name, b.input, ""), False
             except (ValueError, RuntimeError) as exc:
@@ -883,17 +930,22 @@ def lancer_apprenti() -> list[dict]:
         items = ((rep or {}).get("service_response", {}).get(LISTE_PAS_COMPRIS, {}) or {}).get("items", [])
         nouveaux = []
         a_voir = [i for i in items if i.get("summary") not in deja][:5]
-        PROF.update(en_cours=bool(a_voir))
-        for item in a_voir:
+        debut = datetime.now()
+        PROF.update(en_cours=bool(a_voir), file=[{"phrase": i["summary"], "statut": "à venir"} for i in a_voir],
+                    index=0, debut=debut.isoformat(timespec="seconds"), journal=[])
+        for n, item in enumerate(a_voir):
             phrase = item["summary"]
-            PROF.update(phrase=phrase, etape="lit")
+            PROF.update(phrase=phrase, index=n)
+            PROF["file"][n]["statut"] = "en cours"
+            prof_etape("lit", f"phrase {n + 1} sur {len(a_voir)}")
             entree = {"phrase": phrase, "date": datetime.now().isoformat(timespec="seconds"), "vu": False}
             try:
                 prop = apprendre_phrase(item)
                 entree["raison"] = prop.get("raison", "")
                 if prop.get("decision") == "automatisation":
+                    prof_etape("vérifie", "liste blanche des actions")
                     auto = verifier_automatisation(prop.get("yaml", ""))
-                    PROF.update(etape="enseigne")
+                    prof_etape("enseigne", "installe la phrase, valide la config de HA")
                     installer(auto)
                     entree.update(statut="appris", id=auto["id"], yaml=prop["yaml"])
                     ha("POST", "/api/services/todo/update_item",
@@ -905,6 +957,8 @@ def lancer_apprenti() -> list[dict]:
                 entree.update(statut="erreur", raison=f"{entree.get('raison', '')} — {exc}".strip(" —"))
             log.info("Apprenti : %s → %s (%s)", phrase, entree["statut"], entree.get("raison", ""))
             PROF.update(dernier={"phrase": phrase, "statut": entree["statut"], "date": entree["date"]})
+            PROF["file"][n]["statut"] = entree["statut"]
+            prof_etape("fini", f"{entree['statut']} : {entree.get('raison', '')[:120]}")
             nouveaux.append(entree)
             with _verrou_rapports:
                 journal = lire_json(DATA / "apprenti.json", []) + [entree]
@@ -920,9 +974,103 @@ def lancer_apprenti() -> list[dict]:
                 log.warning("Journal / notification : %s", exc)
         return nouveaux
     finally:
-        PROF.update(en_cours=False, phrase="", etape="")
+        if PROF.get("en_cours"):
+            PROF["passages"] = (PROF["passages"] + [{
+                "debut": PROF["debut"], "fin": datetime.now().isoformat(timespec="seconds"),
+                "traites": sum(1 for f in PROF["file"] if f["statut"] not in ("à venir", "en cours")),
+                "appris": sum(1 for f in PROF["file"] if f["statut"] == "appris")}])[-10:]
+        PROF.update(en_cours=False, phrase="", etape="", detail="")
         _cache_attente[0] = 0.0
         _verrou_apprenti.release()
+
+
+def routines_api(methode: str, chemin: str, jeton: str, corps=None):
+    """API publique de Routines, avec la session HA de la personne qui parle."""
+    if not jeton:
+        raise RuntimeError("session HA absente : Routines indisponible")
+    req = urllib.request.Request(ROUTINES_URL + chemin, method=methode,
+                                 data=json.dumps(corps).encode() if corps is not None else None,
+                                 headers={"Authorization": f"Bearer {jeton}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            msg = json.loads(exc.read()).get("erreur", "")
+        except ValueError:
+            msg = ""
+        raise RuntimeError(f"Routines {exc.code} : {msg}") from exc
+    except OSError as exc:
+        raise RuntimeError(f"Routines injoignable : {exc}") from exc
+
+
+def _sans_accents(t: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(t).lower()) if unicodedata.category(c) != "Mn").strip()
+
+
+def _tableau(jeton: str, annee: int, mois_: int) -> dict:
+    mois_liste = routines_api("GET", "/api/mois", jeton).get("mois", [])
+    m = next((x for x in mois_liste if x["annee"] == annee and x["mois"] == mois_), None)
+    if not m:
+        raise ValueError(f"pas de tableau Routines pour {mois_:02d}/{annee} (à créer dans la page Routines)")
+    return routines_api("GET", f"/api/mois/{m['id']}", jeton)
+
+
+def outil_routines(nom: str, args, jeton: str) -> str:
+    from datetime import date, timedelta
+    a = args if isinstance(args, dict) else {}
+    auj = date.today()
+    if nom == "routines_lire":
+        t = _tableau(jeton, auj.year, auj.month)
+        jours = [str((auj - timedelta(days=i)).day) for i in range(3) if (auj - timedelta(days=i)).month == auj.month]
+        lignes = [f"Tableau {t['mois']:02d}/{t['annee']} (aujourd'hui : le {auj.day})"]
+        for r in t["routines"]:
+            info = r["type"] + (f", unité {r['unite']}" if r.get("unite") else "") + \
+                (f", objectif {r['objectif']}" if r.get("objectif") else "") + \
+                (f", séances : {', '.join(r['presets'])}" if r.get("presets") else "")
+            vals = " ; ".join(f"le {j} : {r['jours'].get(j, '—')}" for j in jours)
+            lignes.append(f"- {r['nom']} ({info}) — {vals}")
+        return "\n".join(lignes)
+    # routines_noter
+    try:
+        jour = date.fromisoformat(a["date"]) if a.get("date") else auj
+    except ValueError:
+        raise ValueError("date attendue au format AAAA-MM-JJ")
+    if jour > auj or (auj - jour).days > ROUTINES_JOURS_MAX:
+        raise ValueError(f"date permise : aujourd'hui ou jusqu'à {ROUTINES_JOURS_MAX} jours en arrière")
+    t = _tableau(jeton, jour.year, jour.month)
+    voulu = _sans_accents(a.get("routine", ""))
+    r = next((x for x in t["routines"] if _sans_accents(x["nom"]) == voulu), None) or \
+        next((x for x in t["routines"] if voulu and voulu in _sans_accents(x["nom"])), None)
+    if not r:
+        raise ValueError(f"routine « {a.get('routine')} » absente ; routines : {', '.join(x['nom'] for x in t['routines'])}")
+    actuel = r["jours"].get(str(jour.day))
+    if r["type"] == "quantite":
+        if isinstance(a.get("valeur"), (int, float)):
+            total = float(a["valeur"])
+        elif isinstance(a.get("ajouter"), (int, float)):
+            total = float(actuel or 0) + float(a["ajouter"])
+        else:
+            raise ValueError("quantité : « ajouter » ou « valeur » attendu")
+        total = max(0.0, round(total, 3))
+        corps, resume = {"valeur": total or None}, f"{total:g}{' ' + r['unite'] if r.get('unite') else ''}" + \
+            (f" sur {r['objectif']:g}" if r.get("objectif") else "")
+    elif r["type"] == "case":
+        etat = a.get("etat") or "oui"
+        if etat not in ("oui", "non"):
+            raise ValueError("etat : oui ou non")
+        corps, resume = {"etat": etat}, "fait" if etat == "oui" else "pas fait"
+    else:
+        seance = str(a.get("seance") or "").strip()[:40]
+        if not seance:
+            raise ValueError("séance attendue (ex. " + ", ".join(r.get("presets") or ["CrossFit"]) + ")")
+        seance = next((p for p in r.get("presets") or [] if _sans_accents(p) == _sans_accents(seance)), seance)
+        seances = list(actuel or []) + [seance]
+        corps, resume = {"seances": seances}, ", ".join(seances)
+    routines_api("PUT", f"/api/routines/{r['id']}/jours/{jour.day}", jeton, corps)
+    quand = "aujourd'hui" if jour == auj else "hier" if (auj - jour).days == 1 else f"le {jour:%d/%m}"
+    return f"Noté : {r['nom']} {quand} → {resume}"
 
 
 def branches_atelier() -> list[str]:
@@ -1148,7 +1296,8 @@ def make_handler(sessions: Sessions):
             avant = copy.deepcopy(c["tours"])
             try:
                 repondre(c, texte.strip(), u.admin, emettre,
-                         garder=corps.get("garder", True) is not False, oublier=corps.get("oublier") is True)
+                         garder=corps.get("garder", True) is not False, oublier=corps.get("oublier") is True,
+                         jeton=self.headers.get("Authorization", "")[7:].strip())
             except (RuntimeError, anthropic.APIError) as exc:
                 log.warning("Conversation %s : %s", cid, exc)
                 msg = str(exc)

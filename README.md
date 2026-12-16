@@ -424,10 +424,19 @@ suite va au même modèle sans redire le mot (la maison est toujours essayée d'
 une pastille « → ⚡ Jarvis ✕ » au-dessus de la saisie le montre, ✕ le lâche ; un autre mot-clé change d'interlocuteur.
 Sans mot-clé ni interlocuteur, et pas compris par Assist : « pas compris », la phrase reste dans la liste pour le prof.
 **Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
+La conversation ouverte est retenue (par appareil) : en revenant sur la page Jarvis, on la retrouve.
+
+**Routines par Jarvis** : outils `routines_lire` / `routines_noter` (Jarvis et Friday), appelés avec la **session HA
+de la personne qui parle** sur l'API publique de Routines (`JARVIS_ROUTINES_URL`, `:8098`) : eau (ajout au total du
+jour), créatine / alcool (fait, pas fait), séances (CrossFit, renfo…), **aujourd'hui ou jusqu'à 7 jours en arrière**
+(« Jarvis, hier j'ai aussi pris ma créatine »). La date du jour est ajoutée à chaque message envoyé au modèle.
 
 **Rapports du prof et travaux en cours** : chaque phrase traitée par le prof est un rapport (`data/jarvis/apprenti.json`,
 `vu: false` tant qu'il n'est pas lu), listé dans **Bureau → Prof** (carte `jarvis-prof-card` : état du prof, phrases en attente, rapports non lus
-puis lus, phrases apprises dépliables, « Lancer le prof », « Tout marquer lu ») et compté dans la bulle du Prof. Jarvis (Haiku) et Friday (Opus) ont l'outil `travaux` :
+puis lus, phrases apprises dépliables, « Lancer le prof », « Tout marquer lu ») et compté dans la bulle du Prof.
+Suivi **en direct** d'un passage : barre de progression, phrase en cours et son étape (lit → étudie avec Opus →
+vérifie → enseigne à Jarvis → terminé, détail « Opus réfléchit (tour 2) »), liste du passage, journal horodaté,
+passages précédents ; au repos, l'heure du prochain passage (`GET /api/prof` : `file`, `journal`, `passages`). Jarvis (Haiku) et Friday (Opus) ont l'outil `travaux` :
 rapports non lus d'abord, phrases en attente, cours en cours, branches de l'atelier de Friday pas encore fusionnées.
 « Jarvis, quoi de neuf ? » / « Jarvis, quels sont les travaux en cours ? » ; les rapports lus par Jarvis deviennent
 lus (compte admin seulement).
