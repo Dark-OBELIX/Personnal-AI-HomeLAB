@@ -21,6 +21,7 @@ uniquement.
 | `radar` | Avions autour de la maison (adsb.fi) → MQTT + API | HTTPS `:8444` |
 | `meteo` | Météo très locale (Météo-France, Open-Meteo, RainViewer) | `:8097` local, HTTPS `:8446` |
 | `routines` | Suivi mensuel des routines par utilisateur (SQLite) | `:8098` local, HTTPS `:8447` |
+| `jarvis` | Dialogue avec Claude (Opus, Haiku), apprenti des phrases d'Assist | `:8100` local, HTTPS `:8451` |
 | `pepito` | Enregistreur audio → MP3 par utilisateur | HTTPS `:8445` |
 | `yuca-api` | Score des produits (code-barres, OCR), stack `/opt/stacks/yuca`, repo [YUCA](https://github.com/Dark-OBELIX/YUCA) | `:8099` local, HTTPS `:8448` |
 | `dockge` | Interface des stacks Docker (stack `dockge/`) | HTTPS `:5001` |
@@ -106,7 +107,7 @@ Puis les relais HTTPS (liste aussi dans chaque sauvegarde, `infos/tailscale-serv
 
 ```bash
 tailscale serve --bg --tls-terminated-tcp=443 tcp://localhost:8123   # Home Assistant
-for p in "5001 5001" "8444 8095" "8445 8096" "8446 8097" "8447 8098" "8448 8099" "8449 8091" "8450 3003"; do
+for p in "5001 5001" "8444 8095" "8445 8096" "8446 8097" "8447 8098" "8448 8099" "8449 8091" "8450 3003" "8451 8100"; do
   set -- $p; tailscale serve --bg --https=$1 http://127.0.0.1:$2; done
 tailscale serve --bg --https=8443 http://192.168.1.23:80            # Fluidd
 ```
@@ -122,7 +123,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
 | 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | console de l'assistant vocal : **Parler à Jarvis** (Assist, micro allumé) et **Écrire à Jarvis** (texte), exemples de phrases ; micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🤖 Jarvis | `/jarvis` | tous | **Dialogue** (Claude : 🤖 Jarvis/Opus pour les admins, ⚡ Rapide/Haiku pour tous ; apprenti), **Voix** : **Parler à Jarvis** (Assist, micro allumé) et **Écrire à Jarvis** (texte), exemples de phrases ; micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité |
@@ -398,7 +399,58 @@ d'activation, sourdine) : page de l'appareil dans HA. Sans micro USB, celui de l
 
 Essayer : page **🤖 Jarvis** de la barre latérale, ou icône **Assist** (bulle en haut à droite d'une page) → taper ou parler. Reste à faire : un
 **micro dans le bureau** (boîtier HA Voice PE, ESP32-S3 + INMP441, ou `wyoming-satellite` sur le PC), des phrases
-maison (« je suis bien rentré »…) et, si besoin, un modèle de langage pour les questions libres.
+maison (« je suis bien rentré »…).
+
+### Jarvis avec Claude (service `jarvis`, API Anthropic)
+
+Trois étages, du plus rapide au plus puissant (compte rendu du 15/12/2026 : pas de modèle local, le serveur n'a
+pas de GPU) :
+
+| Étage | Quoi | Où | Coût |
+|---|---|---|---|
+| Domotique | phrases d'Assist (intentions de HA + phrases maison) | local, onglet **Voix** et micros | gratuit |
+| ⚡ Rapide | **Claude Haiku 5.5**, questions courtes sans outil (1 à 3 phrases) | onglet **Dialogue**, tous les comptes | ~0,1 centime la question |
+| 🤖 Jarvis | **Claude Opus 5.5** (effort élevé) : tâches complexes, code, diagnostic | onglet **Dialogue**, administrateurs | quelques centimes à quelques dizaines de centimes la tâche |
+
+**Service** [`services/jarvis`](services/jarvis/jarvis.py) (API HTTP + flux SSE, session HA vérifiée comme
+Routines) et carte [`jarvis-chat-card.js`](homeassistant/www/jarvis-chat-card.js) : conversations gardées
+(`data/jarvis/conversations/`), réponse au fil de l'eau, outils affichés en gris, réflexion résumée repliée,
+🎤 dictée du navigateur (sinon le micro du clavier), dépense du mois.
+
+**Outils d'Opus** : recherche web ; lecture des états de HA (modèle Jinja2) et actions sur la maison (domaines
+`light`, `switch`, `scene`, `script`, `cover`, `climate`, `media_player`, `input_*`, `todo`… jamais HA lui-même) ;
+le dépôt dans l'**atelier** : `/opt/stacks/jarvis-atelier`, un clone Git du dépôt du serveur, **une branche
+`jarvis/<id>` par conversation**. Opus y lit, cherche, écrit et fait ses commits ; `.env`, `secrets.yaml`,
+`data/`, `.git` lui sont refusés. **Rien n'est déployé** : relire et récupérer son travail depuis le laptop :
+
+```bash
+git fetch root@192.168.1.112:/opt/stacks/jarvis-atelier jarvis/<id> && git diff HEAD...FETCH_HEAD
+git merge FETCH_HEAD     # si c'est bon, puis le circuit habituel (push, pull sur le serveur, déploiement)
+```
+
+**Apprenti** (toutes les 15 min, ou « Lancer maintenant » en bas de l'onglet Dialogue) : prend les phrases de
+la liste « 🤖 Jarvis : pas compris » (5 au plus par passage), demande à Opus une automatisation à déclencheur
+`conversation` (entités vérifiées dans HA), la **contrôle** (déclencheur `conversation` seulement, actions de la
+liste blanche, id `appris_…`), l'écrit dans `homeassistant/packages/appris/jarvis_appris.yaml` (**hors Git**),
+valide la config de HA (sinon il annule), recharge les automatisations, coche la phrase dans la liste, écrit
+une ligne « 🤖 Jarvis apprenti » dans Activité et notifie l'iPhone de Hugo. Une phrase hors domotique (« quelle
+heure à Tokyo ») est marquée « pas pour moi ». Oublier une phrase : supprimer son entrée dans le fichier, puis
+Outils de développement → YAML → recharger les automatisations.
+
+**Garde-fous** : plafond de dépense mensuel (`JARVIS_PLAFOND_USD`, 20 $ par défaut ; compté avec les prix de
+l'API, cache et recherches web compris, `data/jarvis/depenses.json`), 30 appels d'outils au plus par message,
+cache de prompt (consignes + CLAUDE.md), repli automatique de l'API si un filtre de sécurité refuse
+(`fallbacks: "default"`). Mise en route (Hugo tape les secrets) :
+
+```bash
+cd /opt/stacks/homelab
+read -rsp "Clé API Anthropic : " K && echo "ANTHROPIC_API_KEY=$K" >> .env && unset K; echo
+read -rsp "Jeton HA longue durée (profil → Sécurité) : " T && echo "JARVIS_HA_TOKEN=$T" >> .env && unset T; echo
+mkdir -p data/jarvis /opt/stacks/jarvis-atelier homeassistant/packages/appris
+chown 1000:1000 data/jarvis /opt/stacks/jarvis-atelier homeassistant/packages/appris
+docker compose up -d --build jarvis
+tailscale serve --bg --https=8451 http://127.0.0.1:8100
+```
 
 ### Siri et HomeKit
 

@@ -54,7 +54,8 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
 ## Architecture
 
 - **Docker Compose** (`docker-compose.yml`) : `homeassistant` (réseau de l'hôte), `mosquitto`, `adguardhome`,
-  `wifi-info`, `radar`, `webcam` (go2rtc), `pepito`, `meteo`, `routines`, `zwave-js-ui` ; `postgres` (profil
+  `wifi-info`, `radar`, `webcam` (go2rtc), `pepito`, `meteo`, `routines`, `zwave-js-ui`, `jarvis`
+  (API Claude, atelier `/opt/stacks/jarvis-atelier`) ; `postgres` (profil
   `a-venir`) et `assistant` (profil `bot`) pas déployés. **Images épinglées** ; images maison `*:local`
   (`python:3.13-slim`).
 - **Services Python** dans `services/<nom>/` : code + `Dockerfile` + `make_dashboard.py` (définit `VIEW`,
@@ -62,7 +63,7 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
   **API HTTP** appelée par la carte (meteo, routines, pepito, yuca), ou par un **fichier JSON** lu par un
   capteur `command_line` (scripts de l'hôte lancés par timer systemd : `etat`, `sentinelle`, `sauvegarde`).
 - Les API maison vérifient la **session HA** de chaque requête (WebSocket `auth/current_user`) ; CORS limité
-  aux adresses de HA ; HTTPS via `tailscale serve --bg --https=<port>` (ports 8443–8450 utilisés).
+  aux adresses de HA ; HTTPS via `tailscale serve --bg --https=<port>` (ports 8443–8451 utilisés).
 - **Config HA** : `homeassistant/configuration.yaml` + **un package par sujet** dans `homeassistant/packages/`
   (YAML + Jinja2) ; macros partagées dans `homeassistant/custom_templates/` ; cartes maison en JavaScript
   (Web Components) dans `homeassistant/www/*-card.js` ; intégration maison `custom_components/bloqueur_pub`.
