@@ -2,6 +2,8 @@
  * jarvis-chat-card — dialogue avec Jarvis (service « jarvis », API Claude) dans Home Assistant.
  * En haut, un schéma animé : Jarvis au centre, Friday, les nuages Opus et Haiku, la maison ; les liens
  * montrent ce qui se passe (demande qui monte, réflexion, outil, réponse qui descend). En dessous, la conversation.
+ * 🔗 (réglage, retenu par appareil) : après « Jarvis » ou « Friday », la suite va au même modèle sans redire le
+ * mot-clé ; la pastille « → Jarvis ✕ » au-dessus de la saisie montre à qui l'on parle, ✕ le lâche.
  * Une seule conversation ; le service choisit l'étage à chaque message :
  *   🏠 Maison   phrase comprise par Assist (local, gratuit) — essayé en premier ;
  *   ⚡ Jarvis   mot « Jarvis » dans la phrase : Claude Haiku 5.5, demande courte sur la maison ou recherche simple ;
@@ -138,6 +140,8 @@ class JarvisChatCard extends HTMLElement {
     this._audio.addEventListener("pause", finParole);
     this._dicte = false;        // la question en cours a été dictée au 🎤
     try { this._voix = localStorage.getItem("jarvis-voix") === "1"; } catch (e) { this._voix = false; }
+    try { this._garder = localStorage.getItem("jarvis-garder") !== "0"; } catch (e) { this._garder = true; }
+    this._oublier = false;      // ✕ sur la pastille : le prochain message lâche l'interlocuteur
   }
 
   // ── Voix ─────────────────────────────────────────────────────────────────
@@ -198,6 +202,8 @@ class JarvisChatCard extends HTMLElement {
   _schemaRepos() {
     Object.keys(LIENS).forEach((k) => this._lien(k));
     Object.keys(REPOS).forEach((k) => this._noeud(k));
+    const qui = this._interlocuteur();
+    if (qui) this._noeud("jarvis", "", qui === "friday" ? "suite : Friday" : "suite : Haiku");
     const admin = !!this._hass?.user?.is_admin;
     ["n_friday", "n_opus", "l_jf", "l_fo"].forEach((id) => this.shadowRoot.getElementById(id)?.classList.toggle("off", !admin));
   }
@@ -276,6 +282,18 @@ class JarvisChatCard extends HTMLElement {
     }
   }
 
+  // Interlocuteur gardé : celui de la conversation, si le réglage 🔗 est actif et qu'on ne l'a pas lâché
+  _interlocuteur() {
+    return this._garder && !this._oublier ? (this._conv?.interlocuteur || null) : null;
+  }
+
+  _basculerGarder() {
+    this._garder = !this._garder;
+    try { localStorage.setItem("jarvis-garder", this._garder ? "1" : "0"); } catch (e) { /* rien */ }
+    this._paint();
+    if (!this._busy) this._schemaRepos();
+  }
+
   setConfig(config) {
     const host = location.hostname;
     const def = location.protocol === "https:" ? `https://${host}:8451/api` : `http://${host}:8100/api`;
@@ -322,7 +340,7 @@ class JarvisChatCard extends HTMLElement {
   }
 
   async _ouvrir(id) {
-    if (!id) { this._conv = null; this._paint(); return; }
+    if (!id) { this._conv = null; this._paint(); this._schemaRepos(); return; }
     try {
       this._conv = await this._api("GET", `/conversations/${id}`);
       this._msg = "";
@@ -330,6 +348,7 @@ class JarvisChatCard extends HTMLElement {
       this._msg = e.message;
     }
     this._paint();
+    if (!this._busy) this._schemaRepos();
     this._basDePage();
   }
 
@@ -382,7 +401,7 @@ class JarvisChatCard extends HTMLElement {
     const r = await fetch(`${this._config.api}/conversations/${this._conv.id}/messages`, {
       method: "POST", cache: "no-store",
       headers: { Authorization: `Bearer ${await this._token()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ texte }),
+      body: JSON.stringify({ texte, garder: this._garder, oublier: this._oublier }),
     });
     if (!r.ok) {
       const d = await r.json().catch(() => ({}));
@@ -405,11 +424,11 @@ class JarvisChatCard extends HTMLElement {
         if (!type || brut === undefined) continue;
         const d = JSON.parse(brut);
         this._schema(type, d);
-        if (type === "route") rep.modele = d.modele;
+        if (type === "route") { rep.modele = d.modele; rep.suite = !!d.suite; }
         else if (type === "texte") rep.texte += d;
         else if (type === "pensee") rep.pensee += d;
         else if (type === "outil") rep.outils.push(d);
-        else if (type === "fin") this._conv.cout = d.cout;
+        else if (type === "fin") { this._conv.cout = d.cout; this._conv.interlocuteur = d.interlocuteur; this._oublier = false; }
         else if (type === "erreur") this._conv.affichage.push({ role: "erreur", texte: d });
       }
       if (Date.now() - peint > 120) { peint = Date.now(); this._peindreMessages(); this._basDePage(true); }
@@ -495,6 +514,13 @@ class JarvisChatCard extends HTMLElement {
         .noeud.erreur .statut { fill: var(--error-color); }
         #n_jarvis .forme { stroke-width: 3; }
         .off { opacity: .3; pointer-events: none; }
+        #garder:not(.on) { opacity: .45; }
+        #garder.on { border-color: var(--primary-color); }
+        .pastille { display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: .82em; }
+        .pastille:empty { display: none; }
+        .pastille > span:first-child { padding: 2px 10px; border-radius: 10px; background: var(--secondary-background-color); font-weight: 600; }
+        .pastille .aide-p { color: var(--secondary-text-color); flex: 1; }
+        .lacher { border: 0; background: none; color: var(--secondary-text-color); cursor: pointer; font-size: 1.1em; padding: 4px 8px; }
         .haut { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 12px 8px;
                 border-bottom: 1px solid var(--divider-color); }
         select { flex: 1; min-width: 140px; font: inherit; padding: 6px; border-radius: 8px;
@@ -545,9 +571,11 @@ class JarvisChatCard extends HTMLElement {
           <button class="petit" id="nouvelle" title="Nouvelle conversation">＋</button>
           <button class="petit" id="suppr" title="Supprimer cette conversation">🗑</button>
           <button class="petit" id="voix" title="Lire les réponses à voix haute">🔇</button>
+          <button class="petit" id="garder" title="Garder l'interlocuteur">🔗</button>
           <div class="info"><span id="aide"></span><span id="cout"></span></div>
         </div>
         <div class="messages" id="messages"></div>
+        <div class="pastille" id="pastille"></div>
         <div class="bas">
           <button class="rond gris" id="micro" title="Dicter">🎤</button>
           <textarea id="saisie" rows="1" placeholder="Écris à Jarvis…"></textarea>
@@ -558,8 +586,15 @@ class JarvisChatCard extends HTMLElement {
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._el = { convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
                  micro: $("micro"), aide: $("aide"), cout: $("cout"), apprenti: $("apprenti"), suppr: $("suppr"),
-                 voix: $("voix") };
+                 voix: $("voix"), garder: $("garder"), pastille: $("pastille") };
     this._el.voix.addEventListener("click", () => this._basculerVoix());
+    this._el.garder.addEventListener("click", () => this._basculerGarder());
+    this._el.pastille.addEventListener("click", (e) => {
+      if (!e.target.closest(".lacher")) return;
+      this._oublier = true;
+      this._paint();
+      if (!this._busy) this._schemaRepos();
+    });
     // Toucher un nœud : préremplit le mot-clé (Haiku → « Jarvis, », Friday / Opus → « Friday, »), Jarvis → dictée
     const prefixe = (mot) => {
       const t = this._el.saisie;
@@ -611,6 +646,15 @@ class JarvisChatCard extends HTMLElement {
       `<option value="${c.id}" ${this._conv?.id === c.id ? "selected" : ""}>${esc(c.titre)}</option>`).join("");
     this._el.suppr.disabled = !this._conv;
     this._el.voix.textContent = this._voix ? "🔊" : "🔇";
+    this._el.garder.classList.toggle("on", this._garder);
+    this._el.garder.title = this._garder
+      ? "Interlocuteur gardé : la suite va à Jarvis ou Friday sans redire le mot (toucher pour désactiver)"
+      : "Interlocuteur non gardé : redire « Jarvis » ou « Friday » à chaque message (toucher pour activer)";
+    const qui = this._interlocuteur();
+    this._el.pastille.innerHTML = qui
+      ? `<span class="${qui === "friday" ? "b-opus" : "b-haiku"}">→ ${qui === "friday" ? "🧠 Friday" : "⚡ Jarvis"}</span>
+         <span class="aide-p">la suite lui est adressée</span><button class="lacher" title="Lâcher : la suite ira à la maison">✕</button>`
+      : "";
     this._el.voix.title = this._voix ? "Réponses lues à voix haute (toucher pour couper)" : "Lire les réponses à voix haute";
     this._el.aide.textContent = admin ? "🏠 maison en local · « Jarvis… » ⚡ Haiku · « Friday… » 🧠 Opus"
                                       : "🏠 maison en local · « Jarvis… » ⚡ Haiku";
@@ -643,7 +687,7 @@ class JarvisChatCard extends HTMLElement {
       if (m.role === "erreur") return `<div class="erreur">⚠️ ${esc(m.texte)}</div>`;
       const e = ETAGES[m.modele];
       return `<div class="assistant">
-        ${e ? `<span class="badge ${e.cls}">${e.badge}</span>` : ""}
+        ${e ? `<span class="badge ${e.cls}">${e.badge}${m.suite ? " · suite" : ""}</span>` : ""}
         ${m.pensee ? `<details><summary>Réflexion</summary><div>${esc(m.pensee)}</div></details>` : ""}
         ${(m.outils || []).map((o) => `<div class="outil">${esc(o)}</div>`).join("")}
         <div class="${m.enCours ? "attente" : ""}">${md(m.texte)}</div>

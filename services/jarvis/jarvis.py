@@ -8,7 +8,9 @@ Une seule conversation, trois étages choisis par message (route()) :
   « Friday »  mot-clé dans la phrase : Claude Opus 5.5, tâches complexes (plugin, driver, diagnostic ;
               administrateurs) : lit le dépôt, écrit dans l'ATELIER (copie Git à part, une branche par
               conversation, jamais déployée seule), lit et pilote la maison, cherche sur le web.
-  Sans mot-clé et pas compris par Assist : « pas compris » (la phrase reste dans la liste pour l'apprenti).
+  Interlocuteur gardé (réglage « garder », activé par défaut) : après « Jarvis » ou « Friday », les messages
+  suivants sans mot-clé vont au même modèle (la maison est toujours essayée d'abord) ; « oublier » le lâche.
+  Sans mot-clé ni interlocuteur, pas compris par Assist : « pas compris » (la phrase reste pour l'apprenti).
   Chaque modèle reçoit ses propres tours en entier et ceux des autres en texte (historique en ajout seul).
   apprenti    toutes les APPRENTI_MIN minutes (ou à la demande) : lit la liste « 🤖 Jarvis : pas compris »,
               demande à Opus une phrase maison (automatisation à déclencheur « conversation »), la vérifie
@@ -25,7 +27,7 @@ API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authoriza
   POST   /api/conversations                     nouvelle conversation
   GET    /api/conversations/<id>                messages à afficher
   DELETE /api/conversations/<id>
-  POST   /api/conversations/<id>/messages {texte}   → flux SSE : route, texte, pensee, outil, fin, erreur
+  POST   /api/conversations/<id>/messages {texte, garder?, oublier?}   → flux SSE : route, texte, pensee, outil, fin, erreur
   GET    /api/depenses                          dépense du mois
   GET    /api/apprenti                          phrases apprises / refusées
   POST   /api/apprenti/lancer
@@ -615,10 +617,18 @@ def claude(c: dict, modele: str, texte: str, rendu: dict, emettre) -> list[dict]
     return tour
 
 
-def repondre(c: dict, texte: str, admin: bool, emettre) -> None:
+def repondre(c: dict, texte: str, admin: bool, emettre, garder: bool = True, oublier: bool = False) -> None:
     """Un message : maison (local) → « Jarvis » (Haiku) → « Friday » (Opus). emettre(type, données).
+    garder : sans mot-clé, le message va au dernier interlocuteur (c["interlocuteur"]) ; oublier : le lâche.
     En cas d'erreur, le tour n'est pas gardé (c["tours"] inchangé) : l'historique reste valide pour l'API."""
     mot, phrase = route(texte)
+    if oublier:
+        c["interlocuteur"] = None
+    suite = mot == "aucun" and garder and c.get("interlocuteur") in ("jarvis", "friday")
+    if suite:
+        mot = c["interlocuteur"]
+    elif mot != "aucun":
+        c["interlocuteur"] = mot
     c["affichage"].append({"role": "user", "texte": texte})
     rendu = {"role": "assistant", "texte": "", "pensee": "", "outils": [], "modele": "local"}
     c["affichage"].append(rendu)
@@ -627,19 +637,22 @@ def repondre(c: dict, texte: str, admin: bool, emettre) -> None:
 
     def fini(modele: str, messages: list[dict]) -> None:
         c["tours"].append({"modele": modele, "paires": [[texte, rendu["texte"].strip()]], "messages": messages})
-        emettre("fin", {"cout": c["cout"], "mois": round(depense_du_mois(), 4)})
+        emettre("fin", {"cout": c["cout"], "mois": round(depense_du_mois(), 4), "interlocuteur": c.get("interlocuteur")})
 
     if mot == "friday" and not admin:
+        c["interlocuteur"] = None
         rendu["texte"] = "Friday (Claude Opus) est réservé aux administrateurs. Essaie avec « Jarvis »."
         emettre("route", {"modele": "local"})
         emettre("texte", rendu["texte"])
         return fini("local", [])
-    avant = pas_compris_ouverts() if mot == "jarvis" else set()
-    if mot != "friday" and phrase:
+    # Maison d'abord, sauf « Friday » dit explicitement (une suite de Friday essaie la maison : c'est gratuit)
+    essai_local = bool(phrase) and (mot != "friday" or suite)
+    avant = pas_compris_ouverts() if essai_local and mot != "aucun" else None   # None : rien à cocher après
+    if essai_local:
         local = assist_local(phrase)
         if local:
             rendu["texte"] = local["texte"]
-            emettre("route", {"modele": "local"})
+            emettre("route", {"modele": "local", "suite": suite})
             emettre("texte", rendu["texte"])
             return fini("local", [])
     if mot == "aucun" or not phrase:
@@ -650,10 +663,11 @@ def repondre(c: dict, texte: str, admin: bool, emettre) -> None:
         return fini("local", [])
     modele = "opus" if mot == "friday" else "haiku"
     rendu["modele"] = modele
-    emettre("route", {"modele": modele})
+    rendu["suite"] = suite
+    emettre("route", {"modele": modele, "suite": suite})
     messages = claude(c, modele, texte, rendu, emettre)
-    if modele == "haiku" and not rendu.get("maison"):
-        classer_pas_compris(avant, "Répondu par Jarvis (Haiku) : pas une action sur la maison.")
+    if avant is not None and not rendu.get("maison"):
+        classer_pas_compris(avant, f"Répondu par {NOMS[modele]} : pas une action sur la maison.")
     fini(modele, messages)
 
 
@@ -946,7 +960,8 @@ def make_handler(sessions: Sessions):
 
         def r_conv(self, u, m, corps):
             c = charger_conv(m.group(1), u)
-            self._json(200, {k: c[k] for k in ("id", "titre", "mode", "maj", "cout", "branche", "affichage")})
+            self._json(200, {**{k: c[k] for k in ("id", "titre", "mode", "maj", "cout", "branche", "affichage")},
+                             "interlocuteur": c.get("interlocuteur")})
 
         def r_suppr(self, u, m, corps):
             charger_conv(m.group(1), u)
@@ -1001,7 +1016,8 @@ def make_handler(sessions: Sessions):
 
             avant = copy.deepcopy(c["tours"])
             try:
-                repondre(c, texte.strip(), u.admin, emettre)
+                repondre(c, texte.strip(), u.admin, emettre,
+                         garder=corps.get("garder", True) is not False, oublier=corps.get("oublier") is True)
             except (RuntimeError, anthropic.APIError) as exc:
                 log.warning("Conversation %s : %s", cid, exc)
                 msg = str(exc)
