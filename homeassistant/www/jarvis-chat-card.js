@@ -1,5 +1,7 @@
 /*
  * jarvis-chat-card — dialogue avec Jarvis (service « jarvis », API Claude) dans Home Assistant.
+ * En haut, un schéma animé : Jarvis au centre, Friday, les nuages Opus et Haiku, la maison ; les liens
+ * montrent ce qui se passe (demande qui monte, réflexion, outil, réponse qui descend). En dessous, la conversation.
  * Une seule conversation ; le service choisit l'étage à chaque message :
  *   🏠 Maison   phrase comprise par Assist (local, gratuit) — essayé en premier ;
  *   ⚡ Jarvis   mot « Jarvis » dans la phrase : Claude Haiku 5.5, demande courte sur la maison ou recherche simple ;
@@ -82,6 +84,36 @@ const ETAGES = {
   opus: { badge: "🧠 Friday · Opus", cls: "b-opus" },
 };
 
+// ── Schéma ───────────────────────────────────────────────────────────────────
+// Liens tracés du nœud le plus proche de Jarvis vers l'autre : « aller » = vers le nuage / la maison.
+const NUAGE = "M -62,26 A 22,22 0 0 1 -58,-12 A 30,30 0 0 1 -8,-34 A 28,28 0 0 1 44,-14 A 22,22 0 0 1 62,26 Z";
+const LIENS = {
+  jm: { d: "M 350,251 L 479,255", t: [415, 243, "middle"] },          // Jarvis → Maison
+  jh: { d: "M 334,213 L 450,90", t: [404, 160, "start"] },            // Jarvis → Haiku
+  jf: { d: "M 257,224 L 198,187", t: [232, 194, "start"] },             // Jarvis → Friday
+  fo: { d: "M 158,142 L 135,90", t: [138, 122, "end"] },              // Friday → Opus
+};
+const REPOS = { jarvis: "Prêt", friday: "développement", opus: "API Claude", haiku: "API Claude", maison: "Assist local" };
+
+function schemaSVG() {
+  const lien = (id, l) => `<g class="lien" id="l_${id}"><path class="base" d="${l.d}"/><path class="flux" d="${l.d}"/>
+    <text class="etiq" id="e_${id}" x="${l.t[0]}" y="${l.t[1]}" text-anchor="${l.t[2]}"></text></g>`;
+  const nuage = (id, x, nom) => `<g class="noeud nuage" id="n_${id}" transform="translate(${x},62)">
+    <path class="forme" d="${NUAGE}"/><text class="nom" y="0">${nom}</text><text class="statut" id="s_${id}" y="16"></text></g>`;
+  // Petit rond : nom dedans, statut dessous ; Jarvis : nom et statut dedans, description dessous
+  const rond = (id, x, y, r, nom, desc) => `<g class="noeud" id="n_${id}">
+    <circle class="forme" cx="${x}" cy="${y}" r="${r}"/><text class="nom" x="${x}" y="${y + (desc ? -6 : 6)}">${nom}</text>
+    <text class="statut" id="s_${id}" x="${x}" y="${desc ? y + 16 : y + r + 17}"></text>
+    ${desc ? `<text class="desc" x="${x}" y="${y + r + 18}">${desc}</text>` : ""}</g>`;
+  return `<svg viewBox="40 2 540 330" role="img" aria-label="Schéma de Jarvis">
+    ${Object.entries(LIENS).map(([k, l]) => lien(k, l)).join("")}
+    ${nuage("opus", 120, "Opus 5.5")}${nuage("haiku", 480, "Haiku 5.5")}
+    ${rond("friday", 170, 170, 32, "Friday")}
+    ${rond("maison", 505, 255, 26, "🏠")}
+    ${rond("jarvis", 300, 250, 50, "Jarvis", "tri des demandes · maison · voix")}
+  </svg>`;
+}
+
 class JarvisChatCard extends HTMLElement {
   constructor() {
     super();
@@ -94,6 +126,16 @@ class JarvisChatCard extends HTMLElement {
     this._apprenti = null;
     this._ouvertApprenti = false;
     this._audio = new Audio();
+    this._parle = false;
+    this._route = "";
+    this._audio.addEventListener("playing", () => {
+      if (this._audio.src.startsWith("data:")) return;
+      this._parle = true;
+      if (!this._busy) this._noeud("jarvis", "actif pense", "🔊 parle");
+    });
+    const finParole = () => { this._parle = false; if (!this._busy) this._noeud("jarvis"); };
+    this._audio.addEventListener("ended", finParole);
+    this._audio.addEventListener("pause", finParole);
     this._dicte = false;        // la question en cours a été dictée au 🎤
     try { this._voix = localStorage.getItem("jarvis-voix") === "1"; } catch (e) { this._voix = false; }
   }
@@ -135,6 +177,105 @@ class JarvisChatCard extends HTMLElement {
     this._paint();
   }
 
+  // ── Schéma : état des liens et des nœuds ─────────────────────────────────
+
+  _lien(id, etat = "", texte = "") {
+    const g = this.shadowRoot.getElementById(`l_${id}`);
+    if (!g) return;
+    g.classList.remove("aller", "retour", "attente");
+    if (etat) g.classList.add(etat);
+    this.shadowRoot.getElementById(`e_${id}`).textContent = texte;
+  }
+
+  _noeud(id, etat = "", statut = null) {
+    const g = this.shadowRoot.getElementById(`n_${id}`);
+    if (!g) return;
+    g.classList.remove("actif", "pense", "erreur");
+    if (etat) etat.split(" ").forEach((c) => g.classList.add(c));
+    this.shadowRoot.getElementById(`s_${id}`).textContent = statut ?? REPOS[id];
+  }
+
+  _schemaRepos() {
+    Object.keys(LIENS).forEach((k) => this._lien(k));
+    Object.keys(REPOS).forEach((k) => this._noeud(k));
+    const admin = !!this._hass?.user?.is_admin;
+    ["n_friday", "n_opus", "l_jf", "l_fo"].forEach((id) => this.shadowRoot.getElementById(id)?.classList.toggle("off", !admin));
+  }
+
+  // Un événement du flux → schéma. outil_debut : nom de l'outil ; outil : ligne lisible.
+  _schema(type, d) {
+    if (type === "route") this._route = d.modele;
+    const r = this._route;
+    const nuage = r === "opus" ? "opus" : "haiku";
+    const montee = (texte) => {                           // demande / résultat d'outil qui remonte au modèle
+      if (r === "opus") { this._lien("jf", "aller"); this._lien("fo", "aller", texte); this._noeud("friday", "actif", "transmet"); }
+      else this._lien("jh", "aller", texte);
+    };
+    const descente = (texte) => {                         // ce qui redescend du modèle vers Jarvis
+      if (r === "opus") { this._lien("fo", "retour"); this._lien("jf", "retour", texte); }
+      else this._lien("jh", "retour", texte);
+    };
+    if (type === "depart") {
+      this._schemaRepos();
+      this._route = "";
+      this._noeud("jarvis", "actif pense", "j'analyse…");
+      if (/\bfra[iï]?d(ay|é|e)\b/i.test(d)) { this._lien("jf", "aller", "tâche"); this._noeud("friday", "actif", "prépare"); }
+      else { this._lien("jm", "aller", "phrase connue ?"); this._noeud("maison", "actif", "cherche"); }
+    } else if (type === "route") {
+      this._lien("jm");
+      this._noeud("maison");
+      if (d.modele === "local") {
+        this._lien("jm", "retour", "compris");
+        this._noeud("maison", "actif", "fait");
+        this._noeud("jarvis", "actif", "maison");
+      } else {
+        this._noeud("jarvis", "actif", d.modele === "opus" ? "→ Friday" : "→ Haiku");
+        montee("demande");
+        this._noeud(nuage, "actif", "attend…");
+      }
+    } else if (type === "pensee" && r !== "local") {
+      this._noeud(nuage, "actif pense", "réfléchit…");
+      montee("");
+    } else if (type === "outil_debut") {
+      const nom = d.nom || "";
+      if (nom === "web_search") { this._noeud(nuage, "actif pense", "🌐 cherche"); montee(""); }
+      else if (nom.startsWith("ha_")) {
+        descente("outil");
+        this._lien("jm", "aller", "outil");
+        this._noeud("maison", "actif", nom === "ha_action" ? "agit" : "lit");
+        this._noeud(nuage, "actif", "attend l'outil");
+      } else if (r === "opus") {
+        this._lien("fo", "retour", "outil");
+        this._lien("jf");
+        this._noeud("friday", "actif pense", "outil…");
+        this._noeud("opus", "actif", "attend l'outil");
+      }
+    } else if (type === "outil") {
+      const ligne = String(d).replace(/^\S+\s/, "").slice(0, 28);
+      if (String(d).startsWith("🏠")) this._noeud("maison", "actif", "ok");
+      else if (String(d).startsWith("🌐")) this._noeud(nuage, "actif pense", "🌐 " + ligne.replace(/^cherche sur le web : /, "").slice(0, 16));
+      else if (r === "opus") this._noeud("friday", "actif pense", ligne.slice(0, 26));
+      setTimeout(() => { if (this._busy && this._route === r) { this._lien("jm"); montee("résultat"); } }, 600);
+    } else if (type === "texte" && r !== "local") {
+      this._lien("jm");
+      this._noeud("maison");
+      if (r === "opus") this._noeud("friday", "actif", "transmet");
+      this._noeud(nuage, "actif", "écrit…");
+      descente("réponse");
+      this._noeud("jarvis", "actif", "je réponds");
+    } else if (type === "fin") {
+      setTimeout(() => {
+        if (this._busy) return;
+        this._schemaRepos();
+        if (this._parle) this._noeud("jarvis", "actif pense", "🔊 parle");
+      }, 900);
+      this._noeud("jarvis", "actif", r === "local" ? "fait" : "terminé");
+    } else if (type === "erreur") {
+      this._schemaRepos();
+      this._noeud("jarvis", "erreur", "erreur");
+    }
+  }
+
   setConfig(config) {
     const host = location.hostname;
     const def = location.protocol === "https:" ? `https://${host}:8451/api` : `http://${host}:8100/api`;
@@ -145,7 +286,7 @@ class JarvisChatCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) this._refresh();
+    if (first) { this._refresh(); this._schemaRepos(); }
   }
 
   getCardSize() { return 14; }
@@ -218,6 +359,7 @@ class JarvisChatCard extends HTMLElement {
         this._conv = { ...c, affichage: [] };
       }
       this._el.saisie.value = "";
+      this._schema("depart", texte);
       const rep = { role: "assistant", texte: "", pensee: "", outils: [], enCours: true, modele: "" };
       this._conv.affichage.push({ role: "user", texte }, rep);
       this._paint();
@@ -227,6 +369,7 @@ class JarvisChatCard extends HTMLElement {
       if (lire && rep.texte) this._parler(rep.texte);
     } catch (e) {
       this._conv?.affichage.push({ role: "erreur", texte: e.message });
+      this._schema("erreur");
     }
     this._busy = false;
     const id = this._conv?.id;
@@ -261,6 +404,7 @@ class JarvisChatCard extends HTMLElement {
         const brut = (bloc.match(/^data: (.*)$/m) || [])[1];
         if (!type || brut === undefined) continue;
         const d = JSON.parse(brut);
+        this._schema(type, d);
         if (type === "route") rep.modele = d.modele;
         else if (type === "texte") rep.texte += d;
         else if (type === "pensee") rep.pensee += d;
@@ -319,7 +463,38 @@ class JarvisChatCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { display: flex; flex-direction: column; height: calc(100vh - 120px); min-height: 480px; overflow: hidden; }
+        ha-card { display: flex; flex-direction: column; height: calc(100dvh - var(--header-height, 56px) - 16px);
+                  min-height: 560px; overflow: hidden; }
+        .schema { flex: none; padding: 4px 8px 0; display: flex; justify-content: center;
+                  background: radial-gradient(ellipse at 50% 75%, rgba(var(--rgb-primary-color, 3,169,244), .10), transparent 65%); }
+        .schema svg { width: 100%; max-width: 640px; max-height: 40dvh; }
+        .lien .base { stroke: var(--divider-color); stroke-width: 2; fill: none; }
+        .lien .flux { stroke: var(--primary-color); stroke-width: 3; fill: none; stroke-linecap: round;
+                      stroke-dasharray: 4 12; opacity: 0; transition: opacity .3s; }
+        .lien.aller .flux { opacity: 1; animation: aller .7s linear infinite; }
+        .lien.retour .flux { opacity: 1; stroke: var(--success-color, #43a047); animation: retour .7s linear infinite; }
+        .lien.attente .flux { opacity: .5; animation: aller 2s linear infinite; }
+        @keyframes aller { to { stroke-dashoffset: -32; } }
+        @keyframes retour { to { stroke-dashoffset: 32; } }
+        .etiq { font-size: 13px; fill: var(--secondary-text-color); }
+        .noeud { cursor: pointer; }
+        .noeud .forme { fill: var(--card-background-color); stroke: var(--divider-color); stroke-width: 2;
+                        transition: stroke .3s, fill .3s; }
+        .noeud text { text-anchor: middle; pointer-events: none; }
+        .noeud .nom { font-size: 17px; font-weight: 600; fill: var(--primary-text-color); }
+        #n_jarvis .nom { font-size: 24px; }
+        #n_maison .nom { font-size: 18px; }
+        .noeud .statut { font-size: 12.5px; fill: var(--secondary-text-color); }
+        .noeud .desc { font-size: 12.5px; fill: var(--secondary-text-color); font-style: italic; }
+        .noeud.actif .forme { stroke: var(--primary-color); stroke-width: 3;
+                              fill: rgba(var(--rgb-primary-color, 3,169,244), .12); }
+        .noeud.actif .statut { fill: var(--primary-color); }
+        .noeud.pense .forme { animation: pense 1.2s ease-in-out infinite; }
+        @keyframes pense { 50% { stroke-opacity: .35; } }
+        .noeud.erreur .forme { stroke: var(--error-color); }
+        .noeud.erreur .statut { fill: var(--error-color); }
+        #n_jarvis .forme { stroke-width: 3; }
+        .off { opacity: .3; pointer-events: none; }
         .haut { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 12px 8px;
                 border-bottom: 1px solid var(--divider-color); }
         select { flex: 1; min-width: 140px; font: inherit; padding: 6px; border-radius: 8px;
@@ -364,6 +539,7 @@ class JarvisChatCard extends HTMLElement {
         .ok { color: var(--success-color, #43a047); } .ko { color: var(--warning-color, #ffa000); } .err { color: var(--error-color); }
       </style>
       <ha-card>
+        <div class="schema" id="schema">${schemaSVG()}</div>
         <div class="haut">
           <select id="convs"></select>
           <button class="petit" id="nouvelle" title="Nouvelle conversation">＋</button>
@@ -384,6 +560,18 @@ class JarvisChatCard extends HTMLElement {
                  micro: $("micro"), aide: $("aide"), cout: $("cout"), apprenti: $("apprenti"), suppr: $("suppr"),
                  voix: $("voix") };
     this._el.voix.addEventListener("click", () => this._basculerVoix());
+    // Toucher un nœud : préremplit le mot-clé (Haiku → « Jarvis, », Friday / Opus → « Friday, »), Jarvis → dictée
+    const prefixe = (mot) => {
+      const t = this._el.saisie;
+      if (!new RegExp(`^${mot}\\b`, "i").test(t.value)) t.value = `${mot}, ` + t.value.replace(/^(jarvis|friday),?\s*/i, "");
+      t.focus();
+    };
+    $("n_haiku").addEventListener("click", () => prefixe("Jarvis"));
+    $("n_friday").addEventListener("click", () => prefixe("Friday"));
+    $("n_opus").addEventListener("click", () => prefixe("Friday"));
+    $("n_maison").addEventListener("click", () => this._el.saisie.focus());
+    $("n_jarvis").addEventListener("click", () => this._dicter());
+    this._schemaRepos();
     // 🔊 sous une réponse : la relire
     this._el.messages.addEventListener("click", (e) => {
       const b = e.target.closest("button.relire");

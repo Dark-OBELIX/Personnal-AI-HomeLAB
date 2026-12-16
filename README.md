@@ -21,7 +21,7 @@ uniquement.
 | `radar` | Avions autour de la maison (adsb.fi) → MQTT + API | HTTPS `:8444` |
 | `meteo` | Météo très locale (Météo-France, Open-Meteo, RainViewer) | `:8097` local, HTTPS `:8446` |
 | `routines` | Suivi mensuel des routines par utilisateur (SQLite) | `:8098` local, HTTPS `:8447` |
-| `jarvis` | Dialogue avec Claude (Opus, Haiku), apprenti des phrases d'Assist | `:8100` local, HTTPS `:8451` |
+| `jarvis` | Page Jarvis : maison en local, « Jarvis » → Haiku, « Friday » → Opus ; apprenti des phrases d'Assist | `:8100` local, HTTPS `:8451` |
 | `pepito` | Enregistreur audio → MP3 par utilisateur | HTTPS `:8445` |
 | `yuca-api` | Score des produits (code-barres, OCR), stack `/opt/stacks/yuca`, repo [YUCA](https://github.com/Dark-OBELIX/YUCA) | `:8099` local, HTTPS `:8448` |
 | `dockge` | Interface des stacks Docker (stack `dockge/`) | HTTPS `:5001` |
@@ -123,7 +123,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
 | 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | **Dialogue** (Claude : 🤖 Jarvis/Opus pour les admins, ⚡ Rapide/Haiku pour tous ; apprenti), **Voix** : **Parler à Jarvis** (Assist, micro allumé) et **Écrire à Jarvis** (texte), exemples de phrases ; micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité |
@@ -406,7 +406,7 @@ maison (« je suis bien rentré »…).
 En service depuis le 16/12/2026 : Haiku, Opus (outils dépôt + maison) et apprenti testés ; l'apprenti a appris
 4 phrases du salon dès sa première passe (~15 centimes). Voix Haiku : en attente de l'intégration Anthropic dans HA.
 
-**Réponse à l'oral** : bouton 🔇/🔊 en haut de l'onglet Dialogue (retenu par appareil) ; une question dictée au 🎤
+**Réponse à l'oral** : bouton 🔇/🔊 en haut de la conversation (retenu par appareil) ; une question dictée au 🎤
 est toujours suivie d'une réponse lue. Voix Piper de HA (`tts_get_url`, la même que Jarvis), repli sur la voix du
 navigateur ; Markdown et code retirés, réponse longue coupée vers 600 caractères. 🔊 sous chaque réponse pour la relire.
 
@@ -425,7 +425,7 @@ n'a rien à faire) ; s'il a agi sur la maison, elle y reste pour devenir une phr
 peut être n'importe où (« Ok Jarvis, … », « …, Friday ») ; graphies dictées tolérées (Fraïday, Fraïdé…). Chaque
 modèle relit ses propres tours en entier et ceux des autres en texte (`[Maison]`, `[Jarvis]`, `[Friday]`) :
 Friday sait ce que Jarvis vient de répondre. Les anciennes conversations (un modèle par conversation) sont
-converties à l'ouverture. L'onglet **Voix** (micros, Assist) reste 100 % local.
+converties à l'ouverture. Les micros (Assist, pipeline « Jarvis ») restent 100 % locaux.
 
 **Service** [`services/jarvis`](services/jarvis/jarvis.py) (API HTTP + flux SSE, session HA vérifiée comme
 Routines) et carte [`jarvis-chat-card.js`](homeassistant/www/jarvis-chat-card.js) : conversations gardées
@@ -443,7 +443,7 @@ git fetch root@192.168.1.112:/opt/stacks/jarvis-atelier jarvis/<id> && git diff 
 git merge FETCH_HEAD     # si c'est bon, puis le circuit habituel (push, pull sur le serveur, déploiement)
 ```
 
-**Apprenti** (toutes les 15 min, ou « Lancer maintenant » en bas de l'onglet Dialogue) : prend les phrases de
+**Apprenti** (toutes les 15 min, ou « Lancer maintenant » en bas de la page Jarvis) : prend les phrases de
 la liste « 🤖 Jarvis : pas compris » (5 au plus par passage), demande à Opus une automatisation à déclencheur
 `conversation` (entités vérifiées dans HA), la **contrôle** (déclencheur `conversation` seulement, actions de la
 liste blanche, id `appris_…`), l'écrit dans `homeassistant/packages/appris/jarvis_appris.yaml` (**hors Git**),

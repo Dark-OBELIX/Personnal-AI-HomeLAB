@@ -5,7 +5,7 @@
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
-    🤖 Jarvis  (/jarvis, tous)                    : Dialogue (Claude Opus / Haiku), Voix (parler ou écrire à Assist)
+    🤖 Jarvis  (/jarvis, tous)                    : une page, schéma animé + conversation (maison, Haiku, Opus)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
       tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
     + par utilisateur (MASQUES_PAR_UTILISATEUR) : autres panneaux masqués, ex. pour Flo Énergie, Activité,
@@ -150,51 +150,11 @@ VUE_TICKETS = {"title": "Tickets resto", "path": "tickets-resto", "type": "secti
         ]},
     ]},
 ]}
-# Jarvis : console de l'assistant vocal. L'action « assist » ouvre la fenêtre Assist sur le pipeline Jarvis
-# (français, whisper → Assist → Piper ; README « Assistant vocal »), micro allumé ou en mode texte.
-# Le micro du navigateur ne marche qu'en HTTPS (appli HA, ou adresse Tailscale) : pas sur http://192.168.1.112:8123.
-PIPELINE_JARVIS = "01jarvisfr0000000000000000"
-EXEMPLES_JARVIS = """\
-**Exemples**
-- « Allume le plafonnier du salon » · « Éteins toutes les lumières »
-- « Quelles lumières sont allumées ? »
-- « Mets les lumières du salon en lumière froide » · « Lumière chaude dans la chambre »
-- « Ajoute du pain à la liste de courses »
-- « Mets un minuteur de 10 minutes »
-- « Quelle heure est-il ? »
-- « Ok au boulot » : imprimante, LED de l'imprimante, barre de l'écran
-
-**Routines** (compte connecté ; micro du bureau → Hugo)
-- « Je viens de boire 500 ml » · « J'ai bu un verre d'eau » · « J'ai bu 1 litre et demi »
-- « J'ai pris ma créatine » · « J'ai fait mon renfo du cou » · « Pas d'alcool aujourd'hui »
-- « Je sors du crossfit » · « J'ai fait un entraînement de rugby » · « J'ai joué un match »
-
-Jarvis ne voit que les appareils **exposés à Assist** (Paramètres → Assistants vocaux → Exposer).
-"""
-# Jarvis → Dialogue : carte maison (homeassistant/www/jarvis-chat-card.js) branchée sur le service jarvis
-# (API Claude : Opus pour les tâches complexes, Haiku pour les questions rapides, apprenti des phrases).
-VUE_JARVIS_DIALOGUE = {"title": "Dialogue", "path": "dialogue", "icon": "mdi:chat-processing", "type": "panel",
-                       "cards": [{"type": "custom:jarvis-chat-card"}]}
-VUE_JARVIS = {"title": "Voix", "path": "jarvis", "icon": "mdi:microphone", "type": "sections", "max_columns": 2,
-              "sections": [
-    {"type": "grid", "cards": [
-        {"type": "heading", "heading": "Jarvis", "icon": "mdi:robot"},
-        {"type": "button", "name": "Parler à Jarvis", "icon": "mdi:microphone", "show_state": False,
-         "grid_options": {"columns": 6, "rows": 3},
-         "tap_action": {"action": "assist", "pipeline_id": PIPELINE_JARVIS, "start_listening": True}},
-        {"type": "button", "name": "Écrire à Jarvis", "icon": "mdi:keyboard-outline", "show_state": False,
-         "grid_options": {"columns": 6, "rows": 3},
-         "tap_action": {"action": "assist", "pipeline_id": PIPELINE_JARVIS, "start_listening": False}},
-    ]},
-    {"type": "grid", "cards": [
-        {"type": "heading", "heading": "Ce qu'il comprend", "icon": "mdi:message-text-outline"},
-        {"type": "markdown", "content": EXEMPLES_JARVIS},
-    ]},
-    {"type": "grid", "cards": [
-        {"type": "heading", "heading": "Pas compris", "icon": "mdi:message-question-outline"},
-        {"type": "todo-list", "entity": "todo.jarvis_pas_compris", "hide_create": True},
-    ]},
-]}
+# Jarvis : une seule page, la carte maison (homeassistant/www/jarvis-chat-card.js) branchée sur le service jarvis :
+# schéma animé (Jarvis, Friday, nuages Opus et Haiku, maison) et conversation (maison en local, « Jarvis » → Haiku,
+# « Friday » → Opus, apprenti des phrases). Panneau plein écran, pas d'onglets.
+VUE_JARVIS = {"title": "Jarvis", "path": "jarvis", "icon": "mdi:robot", "type": "panel",
+              "cards": [{"type": "custom:jarvis-chat-card"}]}
 
 MAISON = "dashboard_maison"
 # Page Maison : onglet Maison simple (boutons), puis un onglet détaillé par pièce, puis Énergie.
@@ -337,7 +297,7 @@ PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/syst
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
-                 "/local/jarvis-chat-card.js": 3}   # cartes hors onglets : URL → version (cache des navigateurs)
+                 "/local/jarvis-chat-card.js": 4}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
@@ -353,7 +313,7 @@ GROUPES = [
     ("bureau", "Bureau", "mdi:desk", True,
      [("imprimante", "imprimante"), VUE_LUMIERE_BUREAU, ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
-    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS_DIALOGUE, VUE_JARVIS]),
+    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
 
