@@ -502,13 +502,26 @@ def assist_local(phrase: str) -> dict | None:
     return {"texte": ((r.get("speech") or {}).get("plain") or {}).get("speech") or "C'est fait."}
 
 
-def classer_pas_compris(phrase: str, note: str) -> None:
-    """Coche la phrase dans la liste « pas compris » (déjà traitée par Haiku : l'apprenti n'a rien à faire)."""
+def pas_compris_ouverts() -> set[str]:
+    """uid des phrases en attente dans la liste « pas compris »."""
     try:
-        ha("POST", "/api/services/todo/update_item",
-           {"entity_id": LISTE_PAS_COMPRIS, "item": f"« {phrase.strip()} »", "status": "completed", "description": note})
+        rep = ha("POST", "/api/services/todo/get_items?return_response",
+                 {"entity_id": LISTE_PAS_COMPRIS, "status": "needs_action"})
+        items = ((rep or {}).get("service_response", {}).get(LISTE_PAS_COMPRIS, {}) or {}).get("items", [])
+        return {i["uid"] for i in items if i.get("uid")}
     except RuntimeError:
-        pass                                     # pas dans la liste (ou pas encore) : rien à faire
+        return set()
+
+
+def classer_pas_compris(avant: set[str], note: str) -> None:
+    """Coche ce que l'essai local vient d'ajouter à la liste « pas compris » (phrase entière ou « appareil
+    inconnu ») : Haiku y a déjà répondu, l'apprenti n'a rien à faire."""
+    for uid in pas_compris_ouverts() - avant:
+        try:
+            ha("POST", "/api/services/todo/update_item",
+               {"entity_id": LISTE_PAS_COMPRIS, "item": uid, "status": "completed", "description": note})
+        except RuntimeError:
+            pass
 
 
 NOMS = {"local": "Maison", "haiku": "Jarvis", "opus": "Friday"}
@@ -621,6 +634,7 @@ def repondre(c: dict, texte: str, admin: bool, emettre) -> None:
         emettre("route", {"modele": "local"})
         emettre("texte", rendu["texte"])
         return fini("local", [])
+    avant = pas_compris_ouverts() if mot == "jarvis" else set()
     if mot != "friday" and phrase:
         local = assist_local(phrase)
         if local:
@@ -639,7 +653,7 @@ def repondre(c: dict, texte: str, admin: bool, emettre) -> None:
     emettre("route", {"modele": modele})
     messages = claude(c, modele, texte, rendu, emettre)
     if modele == "haiku" and not rendu.get("maison"):
-        classer_pas_compris(phrase, "Répondu par Jarvis (Haiku) : pas une phrase de domotique.")
+        classer_pas_compris(avant, "Répondu par Jarvis (Haiku) : pas une action sur la maison.")
     fini(modele, messages)
 
 
