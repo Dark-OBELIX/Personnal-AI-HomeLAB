@@ -442,7 +442,9 @@ jour), créatine / alcool (fait, pas fait), séances (CrossFit, renfo…), **auj
 puis lus, phrases apprises dépliables, « Lancer le prof », « Tout marquer lu ») et compté dans la bulle du Prof.
 Suivi **en direct** d'un passage : barre de progression, phrase en cours et son étape (lit → étudie avec Opus →
 vérifie → enseigne à Jarvis → terminé, détail « Opus réfléchit (tour 2) »), liste du passage, journal horodaté,
-passages précédents ; au repos, l'heure du prochain passage (`GET /api/prof` : `file`, `journal`, `passages`). Jarvis (Haiku) et Friday (Opus) ont l'outil `travaux` :
+passages précédents ; au repos, l'heure du prochain passage (`GET /api/prof` : `file`, `journal`, `passages`).
+Une phrase en attente pas pertinente se **retire** avant le passage du prof (✕ à côté d'elle, `POST /api/prof/retirer`) :
+elle est supprimée de la liste « pas compris » et ne sera pas apprise. Jarvis (Haiku) et Friday (Opus) ont l'outil `travaux` :
 rapports non lus d'abord, phrases en attente, cours en cours, branches de l'atelier de Friday pas encore fusionnées.
 « Jarvis, quoi de neuf ? » / « Jarvis, quels sont les travaux en cours ? » ; les rapports lus par Jarvis deviennent
 lus (compte admin seulement).

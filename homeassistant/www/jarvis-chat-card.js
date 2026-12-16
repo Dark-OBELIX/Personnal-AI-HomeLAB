@@ -941,6 +941,7 @@ class JarvisProfCard extends HTMLElement {
         if (b?.id === "lancer") this._action("POST", "/apprenti/lancer", "Prof lancé : les rapports arrivent d'ici une à deux minutes.");
         if (b?.id === "lus") this._action("POST", "/apprenti/vu", "");
         if (b?.id === "recharger") this._charger();
+        if (b?.classList.contains("retirer")) this._retirer(b.dataset.uid, b.dataset.phrase);
       });
     }
   }
@@ -963,6 +964,20 @@ class JarvisProfCard extends HTMLElement {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.erreur || `HTTP ${r.status}`);
     return d;
+  }
+
+  async _retirer(uid, phrase) {
+    if (!uid || !confirm(`Retirer ${phrase} ? Le prof ne l'apprendra pas.`)) return;
+    try {
+      const a = this._hass.auth;
+      if (a.expired) await a.refreshAccessToken();
+      const r = await fetch(`${this._config.api}/prof/retirer`, { method: "POST", cache: "no-store",
+        headers: { Authorization: `Bearer ${a.data.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ uid }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.erreur || `HTTP ${r.status}`);
+      this._msg = `Retirée : ${phrase}`;
+    } catch (e) { this._msg = e.message; }
+    this._charger();
   }
 
   async _action(methode, chemin, msg) {
@@ -1049,6 +1064,8 @@ class JarvisProfCard extends HTMLElement {
         h3 { font-size: .95em; font-weight: 500; margin: 16px 0 6px; }
         .attente { margin: 0; padding-left: 18px; font-size: .9em; }
         .attente li { margin: 2px 0; }
+        button.retirer { border: 0; padding: 0 6px; margin-left: 4px; color: var(--secondary-text-color); font-size: 1em; }
+        button.retirer:hover { color: var(--error-color); }
         .attente span { color: var(--secondary-text-color); font-size: .85em; }
         .rapport { border-bottom: 1px solid var(--divider-color); padding: 8px 0 8px 10px; font-size: .9em; }
         .rapport.neuf { border-left: 3px solid var(--primary-color); }
@@ -1095,8 +1112,9 @@ class JarvisProfCard extends HTMLElement {
           ${nonLus.length ? `<button id="lus">Tout marquer lu (${nonLus.length})</button>` : ""}
         </div>
         ${fileHtml}${journalHtml}${passagesHtml}
-        <h3>📥 En attente (${(p.attente || []).length})</h3>
-        ${(p.attente || []).length ? `<ul class="attente">${p.attente.map((a) => `<li>${esc(a.phrase)} <span>${esc(a.date || "")}</span></li>`).join("")}</ul>`
+        <h3>📥 En attente (${(p.attente || []).length}) <small style="font-weight:400;color:var(--secondary-text-color)">✕ = pas à apprendre</small></h3>
+        ${(p.attente || []).length ? `<ul class="attente">${p.attente.map((a) => `<li>${esc(a.phrase)} <span>${esc(a.date || "")}</span>
+            <button class="retirer" data-uid="${esc(a.uid || "")}" data-phrase="${esc(a.phrase)}" title="Retirer : pas à apprendre">✕</button></li>`).join("")}</ul>`
           : `<div class="vide">Rien : Jarvis a tout compris.</div>`}
         <h3>📋 Rapports non lus (${nonLus.length})</h3>
         ${nonLus.map(rapport).join("") || `<div class="vide">Aucun : tu es à jour. « Jarvis, quoi de neuf ? » les lit aussi.</div>`}
