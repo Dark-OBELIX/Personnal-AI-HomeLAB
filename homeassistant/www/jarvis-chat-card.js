@@ -1,7 +1,9 @@
 /*
  * jarvis-chat-card — dialogue avec Jarvis (service « jarvis », API Claude) dans Home Assistant.
- *   🤖 Jarvis  Claude Opus 5.5 : tâches complexes (code, plugins, diagnostic) ; administrateurs seulement.
- *   ⚡ Rapide   Claude Haiku 5.5 : questions courtes, peu cher (tous les comptes).
+ * Une seule conversation ; le service choisit l'étage à chaque message :
+ *   🏠 Maison   phrase comprise par Assist (local, gratuit) — essayé en premier ;
+ *   ⚡ Jarvis   mot « Jarvis » dans la phrase : Claude Haiku 5.5, demande courte sur la maison ou recherche simple ;
+ *   🧠 Friday   mot « Friday » dans la phrase : Claude Opus 5.5, tâches complexes (administrateurs).
  * La réponse s'affiche au fil de l'eau (flux SSE) ; les outils utilisés (fichiers lus, maison, web) s'affichent
  * en gris, la réflexion résumée est repliée. 🎤 : dictée du navigateur quand elle existe (sinon le clavier
  * de l'iPhone a sa propre dictée). En bas (administrateurs) : l'apprenti, qui transforme les phrases « pas
@@ -74,16 +76,16 @@ function aLire(src) {
 // lancée plus tard, quand la réponse arrive)
 const SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-const MODES = {
-  jarvis: { nom: "🤖 Jarvis", aide: "Opus 5.5 — tâches complexes : code, plugins, diagnostic du homelab" },
-  rapide: { nom: "⚡ Rapide", aide: "Haiku 5.5 — questions courtes, réponse en quelques phrases" },
+const ETAGES = {
+  local: { badge: "🏠 Maison", cls: "b-local" },
+  haiku: { badge: "⚡ Jarvis · Haiku", cls: "b-haiku" },
+  opus: { badge: "🧠 Friday · Opus", cls: "b-opus" },
 };
 
 class JarvisChatCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._mode = "jarvis";
     this._convs = [];
     this._conv = null;          // conversation affichée {id, titre, mode, affichage, cout, branche}
     this._busy = false;
@@ -143,10 +145,7 @@ class JarvisChatCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) {
-      if (!hass.user?.is_admin) this._mode = "rapide";
-      this._refresh();
-    }
+    if (first) this._refresh();
   }
 
   getCardSize() { return 14; }
@@ -185,7 +184,6 @@ class JarvisChatCard extends HTMLElement {
     if (!id) { this._conv = null; this._paint(); return; }
     try {
       this._conv = await this._api("GET", `/conversations/${id}`);
-      this._mode = this._conv.mode;
       this._msg = "";
     } catch (e) {
       this._msg = e.message;
@@ -215,12 +213,12 @@ class JarvisChatCard extends HTMLElement {
     this._dicte = false;
     if (lire) this._debloquerAudio();
     try {
-      if (!this._conv || this._conv.mode !== this._mode) {
-        const c = await this._api("POST", "/conversations", { mode: this._mode });
+      if (!this._conv) {
+        const c = await this._api("POST", "/conversations", {});
         this._conv = { ...c, affichage: [] };
       }
       this._el.saisie.value = "";
-      const rep = { role: "assistant", texte: "", pensee: "", outils: [], enCours: true };
+      const rep = { role: "assistant", texte: "", pensee: "", outils: [], enCours: true, modele: "" };
       this._conv.affichage.push({ role: "user", texte }, rep);
       this._paint();
       this._basDePage();
@@ -263,7 +261,8 @@ class JarvisChatCard extends HTMLElement {
         const brut = (bloc.match(/^data: (.*)$/m) || [])[1];
         if (!type || brut === undefined) continue;
         const d = JSON.parse(brut);
-        if (type === "texte") rep.texte += d;
+        if (type === "route") rep.modele = d.modele;
+        else if (type === "texte") rep.texte += d;
         else if (type === "pensee") rep.pensee += d;
         else if (type === "outil") rep.outils.push(d);
         else if (type === "fin") this._conv.cout = d.cout;
@@ -323,10 +322,6 @@ class JarvisChatCard extends HTMLElement {
         ha-card { display: flex; flex-direction: column; height: calc(100vh - 120px); min-height: 480px; overflow: hidden; }
         .haut { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 12px 8px;
                 border-bottom: 1px solid var(--divider-color); }
-        .modes { display: flex; border-radius: 18px; overflow: hidden; border: 1px solid var(--divider-color); }
-        .modes button { border: 0; background: none; color: var(--primary-text-color); padding: 6px 12px; font: inherit; cursor: pointer; }
-        .modes button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
-        .modes button:disabled { opacity: .4; cursor: default; }
         select { flex: 1; min-width: 140px; font: inherit; padding: 6px; border-radius: 8px;
                  background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
         .petit { border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color);
@@ -343,6 +338,9 @@ class JarvisChatCard extends HTMLElement {
         .assistant pre { background: var(--secondary-background-color); padding: 8px; border-radius: 8px; overflow-x: auto; }
         .assistant pre code { padding: 0; background: none; }
         .outil { font-size: .8em; color: var(--secondary-text-color); }
+        .badge { display: inline-block; font-size: .72em; padding: 1px 8px; border-radius: 10px; margin-bottom: 3px;
+                 background: var(--secondary-background-color); color: var(--secondary-text-color); }
+        .b-haiku { color: var(--warning-color, #ffa000); } .b-opus { color: var(--primary-color); }
         .relire { border: 0; background: none; cursor: pointer; padding: 2px 0; font-size: .9em; opacity: .55; }
         .relire:hover { opacity: 1; }
         details { font-size: .85em; color: var(--secondary-text-color); }
@@ -367,7 +365,6 @@ class JarvisChatCard extends HTMLElement {
       </style>
       <ha-card>
         <div class="haut">
-          <div class="modes">${Object.entries(MODES).map(([k, v]) => `<button data-mode="${k}">${v.nom}</button>`).join("")}</div>
           <select id="convs"></select>
           <button class="petit" id="nouvelle" title="Nouvelle conversation">＋</button>
           <button class="petit" id="suppr" title="Supprimer cette conversation">🗑</button>
@@ -395,11 +392,6 @@ class JarvisChatCard extends HTMLElement {
       const m = (this._conv?.affichage || [])[+b.dataset.i];
       if (m?.texte) this._parler(m.texte);
     });
-    this.shadowRoot.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => {
-      this._mode = b.dataset.mode;
-      if (this._conv && this._conv.mode !== this._mode) this._conv = null;
-      this._paint();
-    }));
     this._el.convs.addEventListener("change", (e) => this._ouvrir(e.target.value));
     $("nouvelle").addEventListener("click", () => { this._conv = null; this._paint(); this._el.saisie.focus(); });
     this._el.suppr.addEventListener("click", () => this._supprimer());
@@ -427,24 +419,20 @@ class JarvisChatCard extends HTMLElement {
   _paint() {
     if (!this._el) return;
     const admin = !!this._hass?.user?.is_admin;
-    this.shadowRoot.querySelectorAll(".modes button").forEach((b) => {
-      b.classList.toggle("on", b.dataset.mode === this._mode);
-      b.disabled = b.dataset.mode === "jarvis" && !admin;
-    });
-    const convs = this._convs.filter((c) => c.mode === this._mode);
-    this._el.convs.innerHTML = `<option value="">— Nouvelle conversation —</option>` + convs.map((c) =>
+    this._el.convs.innerHTML = `<option value="">— Nouvelle conversation —</option>` + this._convs.map((c) =>
       `<option value="${c.id}" ${this._conv?.id === c.id ? "selected" : ""}>${esc(c.titre)}</option>`).join("");
     this._el.suppr.disabled = !this._conv;
     this._el.voix.textContent = this._voix ? "🔊" : "🔇";
     this._el.voix.title = this._voix ? "Réponses lues à voix haute (toucher pour couper)" : "Lire les réponses à voix haute";
-    this._el.aide.textContent = MODES[this._mode].aide;
+    this._el.aide.textContent = admin ? "🏠 maison en local · « Jarvis… » ⚡ Haiku · « Friday… » 🧠 Opus"
+                                      : "🏠 maison en local · « Jarvis… » ⚡ Haiku";
     const d = this._depense;
     this._el.cout.textContent = [
       this._conv ? `conversation : ${(this._conv.cout || 0).toFixed(3)} $` : "",
       d ? `mois : ${d.usd.toFixed(2)} / ${d.plafond.toFixed(0)} $` : "",
-      this._conv?.mode === "jarvis" && this._conv.branche ? `atelier : ${this._conv.branche}` : "",
+      (this._conv?.affichage || []).some((m) => m.modele === "opus") ? `atelier : ${this._conv.branche}` : "",
     ].filter(Boolean).join(" · ");
-    this._el.saisie.placeholder = this._mode === "jarvis" ? "Demande une tâche à Jarvis (Opus)…" : "Pose une question rapide (Haiku)…";
+    this._el.saisie.placeholder = "Allume le salon · Jarvis, … · Friday, …";
     this._el.envoyer.disabled = this._busy;
     this._peindreMessages();
     this._peindreApprenti(admin);
@@ -454,15 +442,20 @@ class JarvisChatCard extends HTMLElement {
     const aff = this._conv?.affichage || [];
     if (!aff.length) {
       this._el.messages.innerHTML = `<div class="vide">${this._msg ? esc(this._msg) :
-        this._mode === "jarvis"
-          ? "Jarvis (Opus) lit le dépôt du homelab, l'état de la maison et le web. Il écrit son code dans l'<b>atelier</b> (une branche Git à part) : rien n'est déployé sans toi.<br><br>Ex. « Développe-moi une carte pour suivre la consommation du frigo »"
-          : "Questions courtes, réponses rapides. Ex. « Quelle est la hauteur de la tour Eiffel ? »<br><br>Pour allumer une lumière, la voix de Jarvis (bouton « Parler à Jarvis ») reste plus rapide."}</div>`;
+        `<b>🏠 Maison</b> : les phrases connues se font en local, sans Claude. Ex. « allume le plafonnier du salon »<br><br>
+         <b>⚡ Jarvis</b> (Haiku) : dis « Jarvis » pour une demande courte ou une recherche.
+         Ex. « Jarvis, il fait un peu sombre ici » · « Jarvis, quelle est la hauteur de l'Everest ? »` +
+        (this._hass?.user?.is_admin ? `<br><br><b>🧠 Friday</b> (Opus) : dis « Friday » pour une tâche complexe. Il lit le dépôt,
+         la maison et le web, et écrit son code dans l'<b>atelier</b> (une branche Git à part) : rien n'est déployé sans toi.
+         Ex. « Friday, développe-moi une carte pour suivre le frigo »` : "")}</div>`;
       return;
     }
     this._el.messages.innerHTML = aff.map((m, i) => {
       if (m.role === "user") return `<div class="user">${esc(m.texte)}</div>`;
       if (m.role === "erreur") return `<div class="erreur">⚠️ ${esc(m.texte)}</div>`;
+      const e = ETAGES[m.modele];
       return `<div class="assistant">
+        ${e ? `<span class="badge ${e.cls}">${e.badge}</span>` : ""}
         ${m.pensee ? `<details><summary>Réflexion</summary><div>${esc(m.pensee)}</div></details>` : ""}
         ${(m.outils || []).map((o) => `<div class="outil">${esc(o)}</div>`).join("")}
         <div class="${m.enCours ? "attente" : ""}">${md(m.texte)}</div>
@@ -491,4 +484,4 @@ class JarvisChatCard extends HTMLElement {
 
 customElements.define("jarvis-chat-card", JarvisChatCard);
 window.customCards = window.customCards || [];
-window.customCards.push({ type: "jarvis-chat-card", name: "Jarvis (dialogue)", description: "Dialogue avec Claude Opus / Haiku" });
+window.customCards.push({ type: "jarvis-chat-card", name: "Jarvis (dialogue)", description: "Maison en local, Jarvis (Haiku), Friday (Opus)" });

@@ -1,10 +1,15 @@
 """Jarvis : dialogue avec Claude (API Anthropic) depuis Home Assistant, et apprentissage des phrases.
 
-Trois usages :
-  « jarvis »  Claude Opus 5.5, pour les tâches complexes (développer un plugin, un driver, diagnostiquer) :
-              lit le dépôt, écrit dans l'ATELIER (copie Git à part, une branche par conversation, jamais
-              déployée seule), lit les états de HA, pilote la maison (domaines autorisés), cherche sur le web.
-  « rapide »  Claude Haiku 5.5, questions courtes, sans outil (peu cher).
+Une seule conversation, trois étages choisis par message (route()) :
+  maison      phrase comprise par Assist (moteur local de HA, /api/conversation/process) : gratuit, instantané.
+              Essayé en premier, sauf avec « Friday ».
+  « Jarvis »  mot-clé dans la phrase, et Assist n'a pas compris : Claude Haiku 5.5, demande courte sur la maison
+              (lit les états, appelle des actions permises) ou recherche simple sur le web.
+  « Friday »  mot-clé dans la phrase : Claude Opus 5.5, tâches complexes (plugin, driver, diagnostic ;
+              administrateurs) : lit le dépôt, écrit dans l'ATELIER (copie Git à part, une branche par
+              conversation, jamais déployée seule), lit et pilote la maison, cherche sur le web.
+  Sans mot-clé et pas compris par Assist : « pas compris » (la phrase reste dans la liste pour l'apprenti).
+  Chaque modèle reçoit ses propres tours en entier et ceux des autres en texte (historique en ajout seul).
   apprenti    toutes les APPRENTI_MIN minutes (ou à la demande) : lit la liste « 🤖 Jarvis : pas compris »,
               demande à Opus une phrase maison (automatisation à déclencheur « conversation »), la vérifie
               (liste blanche d'actions), l'écrit dans homeassistant/packages/appris/ (hors Git), valide la
@@ -17,10 +22,10 @@ refusés, actions HA limitées à une liste de domaines. La clé API et le jeton
 API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authorization: Bearer <jeton HA> » :
   GET    /api/sante
   GET    /api/conversations                     mes conversations
-  POST   /api/conversations         {mode}      nouvelle conversation (« jarvis » ou « rapide »)
+  POST   /api/conversations                     nouvelle conversation
   GET    /api/conversations/<id>                messages à afficher
   DELETE /api/conversations/<id>
-  POST   /api/conversations/<id>/messages {texte}   → flux SSE : texte, pensee, outil, fin, erreur
+  POST   /api/conversations/<id>/messages {texte}   → flux SSE : route, texte, pensee, outil, fin, erreur
   GET    /api/depenses                          dépense du mois
   GET    /api/apprenti                          phrases apprises / refusées
   POST   /api/apprenti/lancer
@@ -75,6 +80,11 @@ PRIX_RECHERCHE_WEB = 0.01                    # $ par recherche
 MAX_TOURS = 30                               # appels d'outils par message
 MAX_RESULTAT = 20_000                        # caractères renvoyés par un outil
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+LIAISON_BETA = "thinking-binding-controls-2026-08-01"   # réflexion invalide (consignes changées…) : ignorée, pas d'erreur
+REFLEXION = {"type": "adaptive", "display": "summarized", "block_binding": {"prefix_mismatch_behavior": "drop_block"}}
+# Mots-clés (écrits ou dictés) : « Friday » → Opus, « Jarvis » → Haiku
+MOT_FRIDAY = re.compile(r"\b(?:friday|fra[iï]day|fra[iï]d[ée]|fra[iï]dei)\b", re.I)
+MOT_JARVIS = re.compile(r"\b(?:jarvis|jarvice|djarvis|jarviss)\b", re.I)
 
 # Actions HA permises (dialogue et phrases apprises) : domaines « de la maison », rien qui touche à HA lui-même
 DOMAINES_PERMIS = {"light", "switch", "scene", "script", "cover", "fan", "climate", "media_player",
@@ -292,6 +302,18 @@ OUTILS_JARVIS = [
 ]
 
 
+OUTILS_RAPIDE = [
+    {"type": "web_search_20250305", "name": "web_search", "max_uses": 3},
+    {"name": "ha_maison", "eager_input_streaming": True,
+     "description": "Liste les appareils pilotables de la maison : entity_id, nom, pièce, état. À appeler avant "
+                    "d'agir si tu ne connais pas l'entity_id exact.",
+     "input_schema": _schema({}, [])},
+] + [o for o in OUTILS_JARVIS if o.get("name") in ("ha_modele", "ha_action")]
+
+MODELE_MAISON = ("{% for s in states if s.domain in " + json.dumps(sorted(DOMAINES_PERMIS - {"todo"})) + " %}"
+                 "{{ s.entity_id }} | {{ s.name }} | {{ area_name(s.entity_id) or '-' }} | {{ s.state }}\n{% endfor %}")
+
+
 def outil(nom: str, args: dict, branche: str) -> str:
     """Exécute un outil client ; lève ValueError/RuntimeError pour une erreur à renvoyer à Claude."""
     if not isinstance(args, dict):
@@ -305,6 +327,8 @@ def outil(nom: str, args: dict, branche: str) -> str:
             raise ValueError(f"« {cle} » doit être un texte")
         return v
 
+    if nom == "ha_maison":
+        return tronquer(str(ha("POST", "/api/template", {"template": MODELE_MAISON})), 12000)
     if nom == "ha_modele":
         return tronquer(str(ha("POST", "/api/template", {"template": texte("modele")})))
     if nom == "ha_action":
@@ -380,6 +404,7 @@ def resume_outil(nom: str, args) -> str:
             "chercher": f"🔍 cherche « {a.get('motif', '')} »", "ecrire_fichier": f"✏️ écrit {a.get('chemin', '')}",
             "remplacer": f"✏️ modifie {a.get('chemin', '')}", "enregistrer": "💾 commit dans l'atelier",
             "differences": "🧾 relit ses changements", "ha_modele": "🏠 lit les états de la maison",
+            "ha_maison": "🏠 regarde les appareils de la maison",
             "ha_action": f"🏠 {a.get('action', '')} {', '.join(a.get('entites') or [])}",
             "web_search": f"🌐 cherche sur le web : {a.get('query', '')}"}.get(nom, f"🔧 {nom}")
 
@@ -391,7 +416,9 @@ def consignes_jarvis() -> str:
         claude_md = CLAUDE_MD.read_text(encoding="utf-8")
     except OSError:
         claude_md = "(introuvable)"
-    return f"""Tu es Jarvis, l'assistant du homelab de Hugo (domotique Home Assistant, serveur Debian « serveurhome »).
+    return f"""Tu es Friday, l'assistant de développement du homelab de Hugo (domotique Home Assistant, serveur Debian « serveurhome »).
+Hugo t'appelle avec le mot « Friday » pour les tâches complexes ; « Jarvis » (Claude Haiku) traite les demandes courtes
+et la maison répond seule aux phrases connues : leurs tours apparaissent dans la conversation sous forme de texte.
 Tu réponds en français, en tutoyant Hugo, avec des phrases simples ; réponses courtes sauf si la tâche demande du détail.
 Le texte s'affiche dans une page de Home Assistant (Markdown simple : titres, listes, blocs de code).
 
@@ -411,10 +438,15 @@ Règles du dépôt (CLAUDE.md, extrait) : suis-les pour tout code ou toute docum
 {claude_md}"""
 
 
-CONSIGNES_RAPIDE = ("Tu es Jarvis en mode rapide (Claude Haiku). Réponds en français, en tutoyant, en une à trois phrases "
-                    "courtes, sans Markdown : la réponse peut être lue à voix haute. Si la question demande une action "
-                    "dans la maison, dis d'utiliser la commande vocale de Jarvis ; si elle demande un long travail, "
-                    "propose le mode Jarvis (Opus).")
+CONSIGNES_RAPIDE = """Tu es Jarvis, l'assistant de la maison de Hugo (Claude Haiku). Hugo t'appelle avec le mot « Jarvis ».
+Tu arrives quand le moteur local de Home Assistant n'a pas compris la phrase.
+Réponds en français, en tutoyant, en une à trois phrases courtes, sans Markdown : la réponse peut être lue à voix haute.
+- Demande sur la maison : regarde les appareils (ha_maison), puis agis (ha_action) ou lis un état (ha_modele).
+  N'invente jamais un entity_id. Une action inhabituelle ou difficile à annuler : demande d'abord confirmation.
+  Dis simplement ce que tu as fait.
+- Question simple : réponds directement ; cherche sur le web seulement pour un fait récent ou précis.
+- Long travail (code, plugin, diagnostic du serveur) : dis de recommencer la phrase avec « Friday » (Claude Opus).
+Les tours de « Friday » (Opus) et de la maison apparaissent dans la conversation sous forme de texte."""
 
 
 # ── Conversations ────────────────────────────────────────────────────────────
@@ -429,7 +461,7 @@ def charger_conv(cid: str, u: Utilisateur) -> dict:
     c = lire_json(chemin_conv(cid), None)
     if not c or c["utilisateur"] != u.id:
         raise KeyError(cid)
-    return c
+    return ancienne_vers_tours(c)
 
 
 def liste_convs(u: Utilisateur) -> list[dict]:
@@ -445,32 +477,77 @@ _conv_en_cours: set[str] = set()
 _verrou_convs = threading.Lock()
 
 
-def repondre(c: dict, texte: str, emettre) -> None:
-    """Un message de Hugo : boucle agent (streaming) jusqu'à la réponse finale. emettre(type, données)."""
-    jarvis = c["mode"] == "jarvis"
-    modele = OPUS if jarvis else HAIKU
+def route(texte: str) -> tuple[str, str]:
+    """(« friday » | « jarvis » | « aucun », phrase sans le mot-clé)."""
+    if MOT_FRIDAY.search(texte):
+        mot, motif = "friday", MOT_FRIDAY
+    elif MOT_JARVIS.search(texte):
+        mot, motif = "jarvis", MOT_JARVIS
+    else:
+        return "aucun", texte.strip()
+    reste = motif.sub(" ", texte)
+    reste = re.sub(r"^[\s,.;:!?-]*(?:(?:ok|okay|hey|eh|dis|dites)\b[\s,.;:!?-]*)*", "", reste, flags=re.I)
+    reste = re.sub(r"\s+([,.;:!?])", r"\1", re.sub(r"\s{2,}", " ", reste))
+    reste = re.sub(r"[\s,;:]+([.!?]?)$", r"\1", reste).strip(" ,;:-")
+    return mot, reste
+
+
+def assist_local(phrase: str) -> dict | None:
+    """Phrase envoyée au moteur local de HA. None si aucune phrase connue ne correspond."""
+    res = ha("POST", "/api/conversation/process",
+             {"text": phrase, "language": "fr", "agent_id": "conversation.home_assistant"})
+    r = (res or {}).get("response", {}) if isinstance(res, dict) else {}
+    if r.get("response_type") == "error" and (r.get("data") or {}).get("code") in ("no_intent_match", "no_valid_targets"):
+        return None
+    return {"texte": ((r.get("speech") or {}).get("plain") or {}).get("speech") or "C'est fait."}
+
+
+def classer_pas_compris(phrase: str, note: str) -> None:
+    """Coche la phrase dans la liste « pas compris » (déjà traitée par Haiku : l'apprenti n'a rien à faire)."""
+    try:
+        ha("POST", "/api/services/todo/update_item",
+           {"entity_id": LISTE_PAS_COMPRIS, "item": f"« {phrase.strip()} »", "status": "completed", "description": note})
+    except RuntimeError:
+        pass                                     # pas dans la liste (ou pas encore) : rien à faire
+
+
+NOMS = {"local": "Maison", "haiku": "Jarvis", "opus": "Friday"}
+
+
+def historique(c: dict, modele: str) -> list[dict]:
+    """Messages pour l'API : les tours de ce modèle en entier, ceux des autres en texte (toujours rendus pareil)."""
+    msgs = []
+    for t in c["tours"]:
+        if t["modele"] == modele:
+            msgs += t["messages"]
+        else:
+            for question, reponse in t["paires"]:
+                msgs.append({"role": "user", "content": question})
+                msgs.append({"role": "assistant",
+                             "content": f"[{NOMS.get(t['modele'], t['modele'])}] {reponse or '(pas de réponse)'}"})
+    return msgs
+
+
+def claude(c: dict, modele: str, texte: str, rendu: dict, emettre) -> list[dict]:
+    """Boucle agent (streaming) d'un message. Renvoie les messages du tour (question comprise)."""
     if depense_du_mois() >= PLAFOND_USD:
         raise RuntimeError(f"plafond du mois atteint ({PLAFOND_USD:.0f} $) : JARVIS_PLAFOND_USD dans .env")
-    c["messages"].append({"role": "user", "content": texte})
-    c["affichage"].append({"role": "user", "texte": texte})
-    rendu = {"role": "assistant", "texte": "", "pensee": "", "outils": []}
-    c["affichage"].append(rendu)
-    if c["titre"] == "Nouvelle conversation":
-        c["titre"] = texte.strip().splitlines()[0][:60]
-    params = dict(model=modele, max_tokens=64000 if jarvis else 2000,
-                  thinking={"type": "adaptive", "display": "summarized"},
+    opus = modele == "opus"
+    base = historique(c, modele)
+    tour = [{"role": "user", "content": texte}]
+    params = dict(model=OPUS if opus else HAIKU, max_tokens=64000 if opus else 4000, thinking=REFLEXION,
                   cache_control={"type": "ephemeral"})
-    if jarvis:
+    if opus:
         params.update(system=consignes_jarvis(), tools=OUTILS_JARVIS, output_config={"effort": "high"},
-                      betas=[FALLBACK_BETA], fallbacks="default")
+                      betas=[FALLBACK_BETA, LIAISON_BETA], fallbacks="default")
     else:
-        params.update(system=CONSIGNES_RAPIDE, output_config={"effort": "low"})
+        params.update(system=CONSIGNES_RAPIDE, tools=OUTILS_RAPIDE, output_config={"effort": "low"},
+                      betas=[LIAISON_BETA])
+    tag = "jarvis" if opus else "rapide"
     erreurs_json = 0
     for _ in range(MAX_TOURS):
         try:
-            flux = (client.beta.messages.stream(messages=c["messages"], **params) if jarvis
-                    else client.messages.stream(messages=c["messages"], **params))
-            with flux as stream:
+            with client.beta.messages.stream(messages=base + tour, **params) as stream:
                 for ev in stream:
                     if ev.type == "content_block_start" and ev.content_block.type in ("tool_use", "server_tool_use"):
                         emettre("outil_debut", {"nom": ev.content_block.name})
@@ -488,8 +565,8 @@ def repondre(c: dict, texte: str, emettre) -> None:
             if erreurs_json > 2:
                 raise RuntimeError("réponse d'outil illisible, trois fois de suite")
             continue
-        c["cout"] = round(c.get("cout", 0) + compter(modele, msg.usage, c["mode"]), 5)
-        c["messages"].append({"role": "assistant", "content": [b.to_dict() for b in msg.content]})
+        c["cout"] = round(c.get("cout", 0) + compter(params["model"], msg.usage, tag), 5)
+        tour.append({"role": "assistant", "content": [b.to_dict() for b in msg.content]})
         if msg.stop_reason == "refusal":
             raise RuntimeError("Claude a refusé cette demande (filtre de sécurité).")
         if msg.stop_reason == "pause_turn":
@@ -510,15 +587,75 @@ def repondre(c: dict, texte: str, emettre) -> None:
             rendu["outils"].append(ligne)
             emettre("outil", ligne)
             try:
+                if not opus and b.name not in ("ha_maison", "ha_modele", "ha_action"):
+                    raise ValueError("outil non disponible pour Jarvis")
                 res, err = outil(b.name, b.input, c["branche"]), False
+                if b.name == "ha_action":
+                    rendu["maison"] = True
             except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
                 res, err = f"Erreur : {exc}", True
             resultats.append({"type": "tool_result", "tool_use_id": b.id, "content": res, "is_error": err})
-        c["messages"].append({"role": "user", "content": resultats})
+        tour.append({"role": "user", "content": resultats})
         rendu["texte"] += "\n\n" if rendu["texte"] and not rendu["texte"].endswith("\n\n") else ""
     else:
         rendu["texte"] += "\n\n_(arrêté : trop d'étapes pour un seul message)_"
-    emettre("fin", {"cout": c["cout"], "mois": round(depense_du_mois(), 4)})
+    return tour
+
+
+def repondre(c: dict, texte: str, admin: bool, emettre) -> None:
+    """Un message : maison (local) → « Jarvis » (Haiku) → « Friday » (Opus). emettre(type, données).
+    En cas d'erreur, le tour n'est pas gardé (c["tours"] inchangé) : l'historique reste valide pour l'API."""
+    mot, phrase = route(texte)
+    c["affichage"].append({"role": "user", "texte": texte})
+    rendu = {"role": "assistant", "texte": "", "pensee": "", "outils": [], "modele": "local"}
+    c["affichage"].append(rendu)
+    if c["titre"] == "Nouvelle conversation":
+        c["titre"] = (phrase or texte).strip().splitlines()[0][:60]
+
+    def fini(modele: str, messages: list[dict]) -> None:
+        c["tours"].append({"modele": modele, "paires": [[texte, rendu["texte"].strip()]], "messages": messages})
+        emettre("fin", {"cout": c["cout"], "mois": round(depense_du_mois(), 4)})
+
+    if mot == "friday" and not admin:
+        rendu["texte"] = "Friday (Claude Opus) est réservé aux administrateurs. Essaie avec « Jarvis »."
+        emettre("route", {"modele": "local"})
+        emettre("texte", rendu["texte"])
+        return fini("local", [])
+    if mot != "friday" and phrase:
+        local = assist_local(phrase)
+        if local:
+            rendu["texte"] = local["texte"]
+            emettre("route", {"modele": "local"})
+            emettre("texte", rendu["texte"])
+            return fini("local", [])
+    if mot == "aucun" or not phrase:
+        rendu["texte"] = ("Je n'ai pas compris. Pour une demande courte ou une recherche, dis « Jarvis » dans ta phrase ; "
+                          "pour une tâche longue, « Friday ».") if phrase else "Oui ? Dis-moi ce que tu veux."
+        emettre("route", {"modele": "local"})
+        emettre("texte", rendu["texte"])
+        return fini("local", [])
+    modele = "opus" if mot == "friday" else "haiku"
+    rendu["modele"] = modele
+    emettre("route", {"modele": modele})
+    messages = claude(c, modele, texte, rendu, emettre)
+    if modele == "haiku" and not rendu.get("maison"):
+        classer_pas_compris(phrase, "Répondu par Jarvis (Haiku) : pas une phrase de domotique.")
+    fini(modele, messages)
+
+
+def ancienne_vers_tours(c: dict) -> dict:
+    """Conversation d'avant le 16/12 (un modèle par conversation) → tours."""
+    if "tours" not in c:
+        modele = "opus" if c.get("mode") == "jarvis" else "haiku"
+        aff = c.get("affichage", [])
+        paires = [[m["texte"], (aff[i + 1].get("texte", "") if i + 1 < len(aff) else "").strip()]
+                  for i, m in enumerate(aff) if m.get("role") == "user"]
+        for m in aff:
+            if m.get("role") == "assistant":
+                m.setdefault("modele", modele)
+        c["tours"] = [{"modele": modele, "paires": paires, "messages": c.pop("messages", [])}] if paires else []
+        c["mode"] = "auto"
+    return c
 
 
 # ── Apprenti : phrases pas comprises → phrases maison ────────────────────────
@@ -786,15 +923,10 @@ def make_handler(sessions: Sessions):
             self._json(200, liste_convs(u))
 
         def r_nouvelle(self, u, m, corps):
-            mode = corps.get("mode", "jarvis")
-            if mode not in ("jarvis", "rapide"):
-                return self._json(400, {"erreur": "mode inconnu"})
-            if mode == "jarvis" and not u.admin:
-                raise PermissionError("le mode Jarvis (Opus) est réservé aux administrateurs")
             cid = uuid.uuid4().hex[:12]
-            c = {"id": cid, "utilisateur": u.id, "mode": mode, "titre": "Nouvelle conversation", "cout": 0.0,
+            c = {"id": cid, "utilisateur": u.id, "mode": "auto", "titre": "Nouvelle conversation", "cout": 0.0,
                  "maj": datetime.now().isoformat(timespec="seconds"), "branche": f"jarvis/{cid}",
-                 "messages": [], "affichage": []}
+                 "tours": [], "affichage": []}
             ecrire_json(chemin_conv(cid), c)
             self._json(201, {k: c[k] for k in ("id", "titre", "mode", "maj", "cout", "branche")})
 
@@ -828,8 +960,6 @@ def make_handler(sessions: Sessions):
             texte = corps.get("texte")
             if not isinstance(texte, str) or not texte.strip():
                 return self._json(400, {"erreur": "message vide"})
-            if c["mode"] == "jarvis" and not u.admin:
-                raise PermissionError("réservé aux administrateurs")
             with _verrou_convs:
                 if cid in _conv_en_cours:
                     return self._json(409, {"erreur": "Jarvis répond déjà dans cette conversation"})
@@ -855,15 +985,15 @@ def make_handler(sessions: Sessions):
                 except OSError:
                     client_parti = True
 
-            avant = copy.deepcopy(c["messages"])
+            avant = copy.deepcopy(c["tours"])
             try:
-                repondre(c, texte.strip(), emettre)
+                repondre(c, texte.strip(), u.admin, emettre)
             except (RuntimeError, anthropic.APIError) as exc:
                 log.warning("Conversation %s : %s", cid, exc)
                 msg = str(exc)
                 if isinstance(exc, anthropic.APIStatusError):
                     msg = f"API Claude ({exc.status_code}) : {getattr(exc, 'message', exc)}"
-                c["messages"] = avant            # message non abouti : l'historique reste valide pour l'API
+                c["tours"] = avant               # message non abouti : l'historique reste valide pour l'API
                 c["affichage"].append({"role": "erreur", "texte": msg})
                 emettre("erreur", msg)
             finally:
