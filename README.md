@@ -123,7 +123,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
 | 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre ses phrases ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité |
@@ -419,7 +419,11 @@ local, le serveur n'a pas de GPU). Chaque réponse porte un badge 🏠 / ⚡ / �
 | ⚡ Jarvis | mot **« Jarvis »** dans la phrase, et Assist n'a pas compris | **Claude Haiku 5.5** (effort bas) : appareils de la maison (`ha_maison`), états, actions permises, recherche web simple ; 1 à 3 phrases | ~0,05 à 0,1 centime |
 | 🧠 Friday | mot **« Friday »** dans la phrase (administrateurs) | **Claude Opus 5.5** (effort élevé) : tâches complexes, code, diagnostic, atelier | quelques centimes à quelques dizaines de centimes |
 
-Sans mot-clé et pas compris par Assist : « pas compris », et la phrase reste dans la liste pour l'apprenti.
+**Interlocuteur gardé** (réglage 🔗, activé par défaut, retenu par appareil) : après « Jarvis » ou « Friday », la
+suite va au même modèle sans redire le mot (la maison est toujours essayée d'abord, même pour une suite de Friday) ;
+une pastille « → ⚡ Jarvis ✕ » au-dessus de la saisie le montre, ✕ le lâche ; un autre mot-clé change d'interlocuteur.
+Sans mot-clé ni interlocuteur, et pas compris par Assist : « pas compris », la phrase reste dans la liste pour le prof.
+**Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
 Quand Haiku répond à une question qui n'agit pas sur la maison, il coche la phrase dans la liste (l'apprenti
 n'a rien à faire) ; s'il a agi sur la maison, elle y reste pour devenir une phrase maison locale. Le mot-clé
 peut être n'importe où (« Ok Jarvis, … », « …, Friday ») ; graphies dictées tolérées (Fraïday, Fraïdé…). Chaque
@@ -443,12 +447,12 @@ git fetch root@192.168.1.112:/opt/stacks/jarvis-atelier jarvis/<id> && git diff 
 git merge FETCH_HEAD     # si c'est bon, puis le circuit habituel (push, pull sur le serveur, déploiement)
 ```
 
-**Apprenti** (toutes les 15 min, ou « Lancer maintenant » en bas de la page Jarvis) : prend les phrases de
+**Prof** (« apprenti » dans le code ; toutes les 15 min, ou « Lancer maintenant » en bas de la page Jarvis) : prend les phrases de
 la liste « 🤖 Jarvis : pas compris » (5 au plus par passage), demande à Opus une automatisation à déclencheur
 `conversation` (entités vérifiées dans HA), la **contrôle** (déclencheur `conversation` seulement, actions de la
 liste blanche, id `appris_…`), l'écrit dans `homeassistant/packages/appris/jarvis_appris.yaml` (**hors Git**),
 valide la config de HA (sinon il annule), recharge les automatisations, coche la phrase dans la liste, écrit
-une ligne « 🤖 Jarvis apprenti » dans Activité et notifie l'iPhone de Hugo. Une phrase hors domotique (« quelle
+une ligne « 🎓 Prof de Jarvis » dans Activité et notifie l'iPhone de Hugo. Une phrase hors domotique (« quelle
 heure à Tokyo ») est marquée « pas pour moi ». Oublier une phrase : supprimer son entrée dans le fichier, puis
 Outils de développement → YAML → recharger les automatisations.
 

@@ -12,7 +12,7 @@ Une seule conversation, trois étages choisis par message (route()) :
   suivants sans mot-clé vont au même modèle (la maison est toujours essayée d'abord) ; « oublier » le lâche.
   Sans mot-clé ni interlocuteur, pas compris par Assist : « pas compris » (la phrase reste pour l'apprenti).
   Chaque modèle reçoit ses propres tours en entier et ceux des autres en texte (historique en ajout seul).
-  apprenti    toutes les APPRENTI_MIN minutes (ou à la demande) : lit la liste « 🤖 Jarvis : pas compris »,
+  prof        (« apprenti » dans le code) toutes les APPRENTI_MIN minutes (ou à la demande) : lit la liste « 🤖 Jarvis : pas compris »,
               demande à Opus une phrase maison (automatisation à déclencheur « conversation »), la vérifie
               (liste blanche d'actions), l'écrit dans homeassistant/packages/appris/ (hors Git), valide la
               config de HA, recharge les automatisations, coche la phrase et prévient Hugo.
@@ -31,6 +31,7 @@ API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authoriza
   GET    /api/depenses                          dépense du mois
   GET    /api/apprenti                          phrases apprises / refusées
   POST   /api/apprenti/lancer
+  GET    /api/prof                              état du prof (pour le schéma) : en cours, phrase, en attente
 """
 
 from __future__ import annotations
@@ -763,10 +764,20 @@ def verifier_automatisation(texte: str) -> dict:
 
 
 _verrou_apprenti = threading.Lock()
+# État du prof, lu par le schéma de la page (GET /api/prof)
+PROF = {"en_cours": False, "phrase": "", "etape": "", "prochain": "", "dernier": None}
+_cache_attente: list = [0.0, 0]          # [instant, nombre de phrases en attente]
+
+
+def phrases_en_attente() -> int:
+    if time.monotonic() - _cache_attente[0] > 30:
+        _cache_attente[:] = [time.monotonic(), len(pas_compris_ouverts())]
+    return _cache_attente[1]
 
 
 def apprendre_phrase(item: dict) -> dict:
     phrase = item.get("summary", "")
+    PROF.update(etape="étudie")
     messages = [{"role": "user", "content": f"Phrase non comprise (liste « pas compris ») : {phrase}\n"
                                             f"Détail : {item.get('description') or '—'}\nDate : {datetime.now():%d/%m/%Y}"}]
     outils = [o for o in OUTILS_JARVIS if o["name"] == "ha_modele"] + [OUTIL_PROPOSER]
@@ -828,14 +839,18 @@ def lancer_apprenti() -> list[dict]:
                  {"entity_id": LISTE_PAS_COMPRIS, "status": "needs_action"})
         items = ((rep or {}).get("service_response", {}).get(LISTE_PAS_COMPRIS, {}) or {}).get("items", [])
         nouveaux = []
-        for item in [i for i in items if i.get("summary") not in deja][:5]:
+        a_voir = [i for i in items if i.get("summary") not in deja][:5]
+        PROF.update(en_cours=bool(a_voir))
+        for item in a_voir:
             phrase = item["summary"]
+            PROF.update(phrase=phrase, etape="lit")
             entree = {"phrase": phrase, "date": datetime.now().isoformat(timespec="seconds")}
             try:
                 prop = apprendre_phrase(item)
                 entree["raison"] = prop.get("raison", "")
                 if prop.get("decision") == "automatisation":
                     auto = verifier_automatisation(prop.get("yaml", ""))
+                    PROF.update(etape="enseigne")
                     installer(auto)
                     entree.update(statut="appris", id=auto["id"], yaml=prop["yaml"])
                     ha("POST", "/api/services/todo/update_item",
@@ -846,25 +861,31 @@ def lancer_apprenti() -> list[dict]:
             except (ValueError, RuntimeError, yaml.YAMLError, anthropic.APIError) as exc:
                 entree.update(statut="erreur", raison=f"{entree.get('raison', '')} — {exc}".strip(" —"))
             log.info("Apprenti : %s → %s (%s)", phrase, entree["statut"], entree.get("raison", ""))
+            PROF.update(dernier={"phrase": phrase, "statut": entree["statut"], "date": entree["date"]})
             journal.append(entree)
             nouveaux.append(entree)
             ecrire_json(DATA / "apprenti.json", journal[-200:])
             try:
                 ha("POST", "/api/services/logbook/log",
-                   {"name": "🤖 Jarvis apprenti", "message": f"— {phrase} → {entree['statut']} : {entree.get('raison', '')}"})
+                   {"name": "🎓 Prof de Jarvis", "message": f"— {phrase} → {entree['statut']} : {entree.get('raison', '')}"})
                 if entree["statut"] == "appris" and NOTIFY:
                     dom, srv = NOTIFY.split(".", 1)
                     ha("POST", f"/api/services/{dom}/{srv}",
-                       {"title": "🤖 Jarvis a appris une phrase", "message": f"{phrase}\n{entree.get('raison', '')}"})
+                       {"title": "🎓 Le prof a appris une phrase à Jarvis", "message": f"{phrase}\n{entree.get('raison', '')}"})
             except RuntimeError as exc:
                 log.warning("Journal / notification : %s", exc)
         return nouveaux
     finally:
+        PROF.update(en_cours=False, phrase="", etape="")
+        _cache_attente[0] = 0.0
         _verrou_apprenti.release()
 
 
 def boucle_apprenti(stop: threading.Event) -> None:
-    while APPRENTI_MIN > 0 and not stop.wait(APPRENTI_MIN * 60):
+    while APPRENTI_MIN > 0:
+        PROF["prochain"] = datetime.fromtimestamp(time.time() + APPRENTI_MIN * 60).isoformat(timespec="seconds")
+        if stop.wait(APPRENTI_MIN * 60):
+            break
         try:
             lancer_apprenti()
         except Exception:
@@ -878,7 +899,7 @@ ROUTES = [(m, re.compile(p + "$"), n) for m, p, n in (
     ("GET", r"/api/conversations/([0-9a-f]{12})", "conv"), ("DELETE", r"/api/conversations/([0-9a-f]{12})", "suppr"),
     ("POST", r"/api/conversations/([0-9a-f]{12})/messages", "message"),
     ("GET", r"/api/depenses", "depenses"), ("GET", r"/api/apprenti", "apprenti"),
-    ("POST", r"/api/apprenti/lancer", "apprenti_lancer"))]
+    ("POST", r"/api/apprenti/lancer", "apprenti_lancer"), ("GET", r"/api/prof", "prof"))]
 
 
 def make_handler(sessions: Sessions):
@@ -976,6 +997,9 @@ def make_handler(sessions: Sessions):
             if not u.admin:
                 raise PermissionError("réservé aux administrateurs")
             self._json(200, list(reversed(lire_json(DATA / "apprenti.json", []))))
+
+        def r_prof(self, u, m, corps):
+            self._json(200, {**PROF, "en_attente": phrases_en_attente()})
 
         def r_apprenti_lancer(self, u, m, corps):
             if not u.admin:

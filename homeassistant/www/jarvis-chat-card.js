@@ -1,6 +1,6 @@
 /*
  * jarvis-chat-card — dialogue avec Jarvis (service « jarvis », API Claude) dans Home Assistant.
- * En haut, un schéma animé : Jarvis au centre, Friday, les nuages Opus et Haiku, la maison ; les liens
+ * En haut, un schéma animé : Jarvis au centre, Friday, les nuages Opus et Haiku, la maison, le prof ; les liens
  * montrent ce qui se passe (demande qui monte, réflexion, outil, réponse qui descend). En dessous, la conversation.
  * 🔗 (réglage, retenu par appareil) : après « Jarvis » ou « Friday », la suite va au même modèle sans redire le
  * mot-clé ; la pastille « → Jarvis ✕ » au-dessus de la saisie montre à qui l'on parle, ✕ le lâche.
@@ -13,7 +13,10 @@
  * de l'iPhone a sa propre dictée). En bas (administrateurs) : l'apprenti, qui transforme les phrases « pas
  * comprises » d'Assist en phrases maison.
  * 🔊 : réponse lue à voix haute avec la voix Piper de HA (la même que Jarvis) ; toujours lue quand la question
- * a été dictée au 🎤. Une réponse longue : on lit le début, la suite reste à l'écran.
+ * a été dictée au 🎤, et le micro se rouvre après la réponse lue (conversation à la voix ; silence = fin).
+ * Une réponse longue : on lit le début, la suite reste à l'écran.
+ * 🎓 Prof (« apprenti » dans le service) : transforme les phrases « pas comprises » en phrases maison avec Opus ;
+ * sa bulle dans le schéma montre s'il étudie (lien vers Opus) ou enseigne une phrase à Jarvis.
  *
  *   type: custom:jarvis-chat-card
  *   api: …/api     # par défaut : https://<hôte>:8451/api en HTTPS, http://<hôte>:8100/api en HTTP
@@ -94,8 +97,11 @@ const LIENS = {
   jh: { d: "M 334,213 L 450,90", t: [404, 160, "start"] },            // Jarvis → Haiku
   jf: { d: "M 257,224 L 198,187", t: [232, 194, "start"] },             // Jarvis → Friday
   fo: { d: "M 158,142 L 135,90", t: [138, 122, "end"] },              // Friday → Opus
+  pj: { d: "M 251,252 L 127,262", t: [190, 249, "middle"] },          // Jarvis → Prof
+  po: { d: "M 92,233 L 92,90", t: [100, 150, "start"] },              // Prof → Opus
 };
-const REPOS = { jarvis: "Prêt", friday: "développement", opus: "API Claude", haiku: "API Claude", maison: "Assist local" };
+const REPOS = { jarvis: "Prêt", friday: "développement", opus: "API Claude", haiku: "API Claude", maison: "Assist local",
+                prof: "phrases à apprendre" };
 
 function schemaSVG() {
   const lien = (id, l) => `<g class="lien" id="l_${id}"><path class="base" d="${l.d}"/><path class="flux" d="${l.d}"/>
@@ -112,6 +118,7 @@ function schemaSVG() {
     ${nuage("opus", 120, "Opus 5.5")}${nuage("haiku", 480, "Haiku 5.5")}
     ${rond("friday", 170, 170, 32, "Friday")}
     ${rond("maison", 505, 255, 26, "🏠")}
+    ${rond("prof", 95, 263, 30, "Prof")}
     ${rond("jarvis", 300, 250, 50, "Jarvis", "tri des demandes · maison · voix")}
   </svg>`;
 }
@@ -136,12 +143,24 @@ class JarvisChatCard extends HTMLElement {
       if (!this._busy) this._noeud("jarvis", "actif pense", "🔊 parle");
     });
     const finParole = () => { this._parle = false; if (!this._busy) this._noeud("jarvis"); };
-    this._audio.addEventListener("ended", finParole);
+    this._audio.addEventListener("ended", () => { finParole(); this._apresParole(); });
     this._audio.addEventListener("pause", finParole);
     this._dicte = false;        // la question en cours a été dictée au 🎤
     try { this._voix = localStorage.getItem("jarvis-voix") === "1"; } catch (e) { this._voix = false; }
     try { this._garder = localStorage.getItem("jarvis-garder") !== "0"; } catch (e) { this._garder = true; }
     this._oublier = false;      // ✕ sur la pastille : le prochain message lâche l'interlocuteur
+    this._relancer = false;     // rouvrir le micro après la réponse lue (la question avait été dictée)
+    this._prof = null;          // état du prof (GET /prof)
+  }
+
+  disconnectedCallback() { clearTimeout(this._minuteProf); this._minuteProf = null; }
+  connectedCallback() { if (this._hass && !this._minuteProf) this._suivreProf(); }
+
+  // Conversation à la voix : après la réponse lue, le micro se rouvre (rien de dit → la boucle s'arrête)
+  _apresParole() {
+    if (!this._relancer || this._busy) return;
+    this._relancer = false;
+    setTimeout(() => this._dicter(true), 350);
   }
 
   // ── Voix ─────────────────────────────────────────────────────────────────
@@ -170,6 +189,7 @@ class JarvisChatCard extends HTMLElement {
       if (!synth) { this._msg = `Lecture impossible (${e.message || e}).`; this._paint(); return; }
       const u = new SpeechSynthesisUtterance(message);
       u.lang = "fr-FR";
+      u.onend = () => this._apresParole();
       synth.speak(u);
     }
   }
@@ -206,6 +226,37 @@ class JarvisChatCard extends HTMLElement {
     if (qui) this._noeud("jarvis", "", qui === "friday" ? "suite : Friday" : "suite : Haiku");
     const admin = !!this._hass?.user?.is_admin;
     ["n_friday", "n_opus", "l_jf", "l_fo"].forEach((id) => this.shadowRoot.getElementById(id)?.classList.toggle("off", !admin));
+    this._peindreProf();
+  }
+
+  // ── Prof : état lu toutes les 15 s (4 s pendant un cours), dessiné dans le schéma ──
+  async _suivreProf() {
+    clearTimeout(this._minuteProf);
+    try { this._prof = await this._api("GET", "/prof"); } catch (e) { this._prof = null; }
+    this._peindreProf();
+    if (this.isConnected) this._minuteProf = setTimeout(() => this._suivreProf(), this._prof?.en_cours ? 4000 : 15000);
+  }
+
+  _peindreProf() {
+    const p = this._prof;
+    if (!p) { this._lien("pj"); this._lien("po"); this._noeud("prof"); return; }
+    const court = (t) => String(t || "").replace(/[«»]/g, "").trim().slice(0, 20);
+    if (p.en_cours) {
+      const enseigne = p.etape === "enseigne";
+      this._lien("po", enseigne ? "retour" : "aller", enseigne ? "" : "étudie");
+      this._lien("pj", enseigne ? "retour" : "attente", enseigne ? "enseigne" : "");
+      this._noeud("prof", "actif pense", `« ${court(p.phrase)} »`);
+      if (!this._busy || this._route !== "opus") this._noeud("opus", "actif pense", "cours du prof");
+      return;
+    }
+    this._lien("po");
+    this._lien("pj");
+    const d = p.dernier;
+    const recent = d && Date.now() - new Date(d.date).getTime() < 3 * 60 * 1000;
+    const statut = recent ? (d.statut === "appris" ? "✓ phrase apprise" : d.statut === "impossible" ? "pas pour moi" : "⚠ erreur")
+      : p.en_attente ? `${p.en_attente} en attente` : "rien à apprendre";
+    this._noeud("prof", recent && d.statut === "appris" ? "actif" : "", statut);
+    if (!this._busy && this._route !== "opus") this._noeud("opus");
   }
 
   // Un événement du flux → schéma. outil_debut : nom de l'outil ; outil : ligne lisible.
@@ -304,7 +355,7 @@ class JarvisChatCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) { this._refresh(); this._schemaRepos(); }
+    if (first) { this._refresh(); this._schemaRepos(); this._suivreProf(); }
   }
 
   getCardSize() { return 14; }
@@ -370,6 +421,7 @@ class JarvisChatCard extends HTMLElement {
     this._busy = true;
     this._msg = "";
     const lire = this._voix || this._dicte;
+    const relancer = this._dicte;
     this._dicte = false;
     if (lire) this._debloquerAudio();
     try {
@@ -385,7 +437,7 @@ class JarvisChatCard extends HTMLElement {
       this._basDePage();
       await this._flux(texte, rep);
       rep.enCours = false;
-      if (lire && rep.texte) this._parler(rep.texte);
+      if (lire && rep.texte) { this._relancer = relancer; this._parler(rep.texte); }
     } catch (e) {
       this._conv?.affichage.push({ role: "erreur", texte: e.message });
       this._schema("erreur");
@@ -445,30 +497,42 @@ class JarvisChatCard extends HTMLElement {
   async _lancerApprenti() {
     try {
       await this._api("POST", "/apprenti/lancer");
-      this._msg = "Apprenti lancé : les résultats arrivent d'ici une à deux minutes (bouton ↻).";
+      this._msg = "Prof lancé : les résultats arrivent d'ici une à deux minutes (bouton ↻).";
+      setTimeout(() => this._suivreProf(), 1500);
     } catch (e) { this._msg = e.message; }
     this._paint();
   }
 
   // Dictée : API de reconnaissance vocale du navigateur (Chrome, Safari) ; absente dans certaines applis
-  _dicter() {
+  // auto : micro rouvert après une réponse lue (si le navigateur le refuse sans geste, on le dit)
+  _dicter(auto = false) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { this._msg = "Dictée non disponible ici : utilise le micro du clavier."; this._paint(); return; }
+    if (!SR) { if (!auto) { this._msg = "Dictée non disponible ici : utilise le micro du clavier."; this._paint(); } return; }
+    if (this._busy || this._ecoute) return;
     const rec = new SR();
     rec.lang = "fr-FR";
     rec.interimResults = true;
-    const base = this._el.saisie.value ? this._el.saisie.value + " " : "";
+    const base = !auto && this._el.saisie.value ? this._el.saisie.value + " " : "";
+    if (auto) this._el.saisie.value = "";
     this._el.micro.classList.add("actif");
+    this._ecoute = true;
+    this._noeud("jarvis", "actif", "🎤 j'écoute");
     rec.onresult = (ev) => {
       this._el.saisie.value = base + Array.from(ev.results).map((r) => r[0].transcript).join("");
     };
     this._debloquerAudio();
     rec.onend = () => {
+      this._ecoute = false;
       this._el.micro.classList.remove("actif");
       if (this._el.saisie.value.trim()) { this._dicte = true; this._envoyer(); }
+      else if (!this._busy) this._schemaRepos();          // silence : fin de la conversation à la voix
     };
-    rec.onerror = () => this._el.micro.classList.remove("actif");
-    rec.start();
+    rec.onerror = (ev) => {
+      this._ecoute = false;
+      this._el.micro.classList.remove("actif");
+      if (auto && ev.error === "not-allowed") { this._msg = "Le navigateur n'a pas rouvert le micro : touche 🎤."; this._paint(); }
+    };
+    try { rec.start(); } catch (e) { this._ecoute = false; this._el.micro.classList.remove("actif"); }
   }
 
   _basDePage(siDejaEnBas = false) {
@@ -606,6 +670,11 @@ class JarvisChatCard extends HTMLElement {
     $("n_opus").addEventListener("click", () => prefixe("Friday"));
     $("n_maison").addEventListener("click", () => this._el.saisie.focus());
     $("n_jarvis").addEventListener("click", () => this._dicter());
+    $("n_prof").addEventListener("click", () => {
+      this._ouvertApprenti = true;
+      if (this._apprenti === null) this._chargerApprenti(); else this._paint();
+      this._el.apprenti.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
     this._schemaRepos();
     // 🔊 sous une réponse : la relire
     this._el.messages.addEventListener("click", (e) => {
@@ -700,7 +769,7 @@ class JarvisChatCard extends HTMLElement {
     const liste = this._apprenti || [];
     const etat = { appris: ["ok", "✅ appris"], impossible: ["ko", "➖ pas pour moi"], erreur: ["err", "⚠️ erreur"] };
     this._el.apprenti.innerHTML = `<details ${this._ouvertApprenti ? "open" : ""}>
-      <summary>🎓 Apprenti : phrases « pas comprises » → phrases maison</summary>
+      <summary>🎓 Prof : phrases « pas comprises » → phrases maison</summary>
       <div style="margin:6px 0">
         <button class="petit" id="lancer">Lancer maintenant</button>
         <button class="petit" id="recharger">↻</button>
@@ -709,7 +778,7 @@ class JarvisChatCard extends HTMLElement {
         const [cls, lib] = etat[j.statut] || ["", j.statut];
         return `<div class="ligne"><b>${esc(j.phrase)}</b> — <span class="${cls}">${lib}</span>
           <div>${esc(j.raison || "")}</div></div>`;
-      }).join("") : "Rien pour l'instant : l'apprenti passe toutes les 15 minutes sur la liste « pas compris »."}
+      }).join("") : "Rien pour l'instant : le prof passe toutes les 15 minutes sur la liste « pas compris »."}
     </details>`;
   }
 }
