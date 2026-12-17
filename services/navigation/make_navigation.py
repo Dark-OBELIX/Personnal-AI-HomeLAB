@@ -254,6 +254,14 @@ VUE_SALON = {"title": "Salon", "path": "salon", "icon": "mdi:sofa", "type": "sec
      "conditions": [{"condition": "state", "entity": "input_select.salon_ampoule_couleur", "state": choix}],
      "card": {"type": "custom:led-strip-card", "entity": entite, "name": nom}}
     for choix, (entite, nom) in _CIBLES.items()
+]}, {"type": "grid", "cards": [
+    # Prise LSC (Tuya Local, La Bourgogne, sans Internet) vue comme une lumière : light.lampe_salon
+    {"type": "heading", "heading": "Lampe du salon", "icon": "mdi:floor-lamp"},
+    {"type": "tile", "entity": "light.lampe_salon", "name": "Lampe", "grid_options": {"columns": "full"}},
+    {"type": "tile", "entity": "sensor.salon_prise_lampe_salon_puissance", "name": "Puissance",
+     "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": "sensor.lampe_salon_energie", "name": "Consommation", "icon": "mdi:lightning-bolt",
+     "grid_options": {"columns": 6}},
 ]}]}
 # Chambre : réglage détaillé du bandeau LED (couleur, luminosité, presets)
 VUE_CHAMBRE = {"title": "Chambre", "path": "chambre", "icon": "mdi:bed", "type": "sections", "max_columns": 2,

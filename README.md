@@ -122,7 +122,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
-| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon**, **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
+| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
 | 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
@@ -219,6 +219,29 @@ rm -rf $T && docker compose restart homeassistant
   et carte couleur `led-strip-card` pour la ou les ampoules choisies.
 - **Interrupteur mural** : il coupe le courant (ampoules « indisponibles ») ; le laisser allumé.
 - Pas d'OpenBeken / ESPHome : firmware récent, probablement protégé contre tuya-cloudcutter.
+
+### Lampe du salon (prise LSC, Tuya Local à travers La Bourgogne)
+
+Prise **LSC Smart Connect** d'Action (réf. 3202088, 16 A, mesure de puissance), puce Tuya BK7231N gardée
+**d'origine** (pas de flash : tuya-cloudcutter n'a pas de profil 3202088 et prend toute la carte Wi-Fi du
+laptop). Sur **La Bourgogne** en `192.168.20.50`, pilotée **en local** par Tuya Local, **sans Internet**.
+
+```
+HA 192.168.1.112 ──TCP 6668──► Pi 192.168.1.10 ──DNAT──► prise 192.168.20.50:6668
+prise ──► maison : bloqué (règle de La Bourgogne) ; prise ──► Internet : bloqué (règle propre à la prise)
+```
+
+- **Pi** : [`services/bourgogne/prise-lsc.sh`](services/bourgogne/prise-lsc.sh) (réservation, redirection
+  réservée à HA, Internet coupé).
+- **Ajout dans HA** : Tuya Local → « cloud » (code utilisateur Smart Life + QR code) → appareil « LSC Power
+  Plug FR incl. Power meter » → **hôte `192.168.1.10`** (le Pi, pas `.20.50`), protocole auto. La clé locale
+  est pré-remplie par HA : la laisser telle quelle (Hugo valide lui-même). Réappairer : lever le temps de
+  l'opération la règle `Prise-LSC-sans-Internet` du Pi (`uci set firewall.prise_lsc_sans_internet.enabled=0`).
+- **Entités** : la prise est vue comme une **lumière** (aide « Changer le type d'un interrupteur ») :
+  `light.lampe_salon` (« Lampe du salon », alias « lampe salon », « lampe » ; pièce Salon, Assist) ;
+  `sensor.salon_prise_lampe_salon_puissance` / `_tension` / `_courant` ; compteur
+  `sensor.lampe_salon_energie` (kWh, intégrale de la puissance, [`packages/salon.yaml`](homeassistant/packages/salon.yaml)),
+  dans le tableau **Énergie**. Onglet **Salon** : section « Lampe du salon ».
 
 ## Domotique et appareils
 
@@ -750,6 +773,7 @@ Appareils connectés (réservations du Pi, `uci show dhcp | grep host`) :
 |---|---|---|
 | `192.168.20.10` | Frigo LG GBBSJ10DEP (`frigo-lg`, MAC `90:7a:be:8f:f2:d2`) | LG ThinQ, cloud (AWS Irlande) ; appairé avec l'appli ThinQ, iPhone sur La Bourgogne |
 | `192.168.20.11` | Lave-linge LG (`lave-linge-lg`, MAC `0c:0f:d8:08:28:bc`) | LG ThinQ, cloud ; même procédure d'appairage |
+| `192.168.20.50` | Prise LSC « Lampe du salon » (`prise-lsc`, MAC `2c:b4:71:1b:bf:ef`) | Tuya Local, HA la joint par le Pi (port 6668) ; **sans Internet** |
 
 Rangement : `.10 – .49` électroménager, `.50 – .99` objets divers, `.100 – .200` dynamique.
  Les ampoules du salon restent sur le réseau principal (décision du 14/12/2026).

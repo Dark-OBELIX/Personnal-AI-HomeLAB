@@ -48,3 +48,16 @@ scene:
         brightness: 102   # 40 % (255 = 100 %)
         color_temp_kelvin: 2700
       light.ampoule_energizer_2: *chaude
+
+# Lampe du salon : prise LSC Smart Connect (Action, 3202088) sur La Bourgogne, Tuya Local, sans Internet
+# (voir README). La prise est vue comme une lumière (aide « switch_as_x » : light.lampe_salon) ; elle ne
+# donne que la puissance instantanée → compteur kWh calculé ici (tableau Énergie).
+sensor:
+  - platform: integration
+    name: "Lampe salon énergie"
+    unique_id: lampe_salon_energie
+    source: sensor.salon_prise_lampe_salon_puissance
+    unit_prefix: k
+    unit_time: h
+    method: left
+    round: 3
