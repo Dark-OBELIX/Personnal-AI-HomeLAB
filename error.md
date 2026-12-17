@@ -255,3 +255,13 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
   bruit de fond vers -50 dBFS. Port `analog-input-headphone-mic` (le jack est détecté : « Headphone Mic Jack » on).
 - **Éviter** : mesurer le niveau (parecord 3 s + rms) avant de brancher un micro sur jarvis-bureau ; régler ensuite
   finement le gain depuis la page de l'appareil dans HA.
+
+## Prof : des phrases restent « en attente » pour toujours (17/12/2026)
+
+- **Symptôme** : Bureau → Prof, liste « En attente » : « Jarvis au boulot » et deux « Appareil ou pièce inconnu » ne
+  disparaissent jamais ; aucun passage du prof ne les traite.
+- **Cause** : le prof ne cochait la phrase que si elle était **apprise** ; une phrase jugée « pas pour moi » restait
+  dans la liste, et les passages suivants sautaient toute phrase déjà présente dans son journal (`apprenti.json`).
+- **Correction** : verdict « impossible » → phrase cochée avec la raison ; au passage suivant, les phrases déjà jugées
+  impossibles sont cochées ; une erreur technique ou une phrase apprise qui revient est réessayée (3 fois au plus).
+- **Éviter** : tout état final d'un traitement doit sortir la phrase de la file d'attente.

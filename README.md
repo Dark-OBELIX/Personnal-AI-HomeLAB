@@ -482,7 +482,8 @@ la liste « 🤖 Jarvis : pas compris » (5 au plus par passage), demande à Opu
 liste blanche, id `appris_…`), l'écrit dans `homeassistant/packages/appris/jarvis_appris.yaml` (**hors Git**),
 valide la config de HA (sinon il annule), recharge les automatisations, coche la phrase dans la liste, écrit un rapport (Bureau → Prof),
 une ligne « 🎓 Prof de Jarvis » dans Activité et notifie l'iPhone de Hugo. Une phrase hors domotique (« quelle
-heure à Tokyo ») est marquée « pas pour moi ». Oublier une phrase : supprimer son entrée dans le fichier, puis
+heure à Tokyo ») est marquée « pas pour moi » et cochée dans la liste avec la raison ; une erreur technique ou
+une phrase apprise qui revient dans la liste est réessayée (3 fois au plus). Oublier une phrase : supprimer son entrée dans le fichier, puis
 Outils de développement → YAML → recharger les automatisations.
 
 **Garde-fous** : plafond de dépense mensuel (`JARVIS_PLAFOND_USD`, 20 $ par défaut ; compté avec les prix de

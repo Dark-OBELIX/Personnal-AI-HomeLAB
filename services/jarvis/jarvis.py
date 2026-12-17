@@ -920,17 +920,43 @@ def installer(auto: dict) -> None:
     ha("POST", "/api/services/automation/reload", {})
 
 
+def cocher_pas_compris(item: str, rapport: dict) -> None:
+    """Coche une phrase de la liste « pas compris » avec le verdict du prof (appris ou pas pour lui)."""
+    note = (f"Appris par le prof ({rapport.get('id')}) : " if rapport.get("statut") == "appris"
+            else "Pas pour le prof : ") + str(rapport.get("raison", ""))
+    try:
+        ha("POST", "/api/services/todo/update_item",
+           {"entity_id": LISTE_PAS_COMPRIS, "item": item, "status": "completed", "description": note[:250]})
+    except RuntimeError as exc:
+        log.warning("Prof : phrase non cochée (%s) : %s", item, exc)
+
+
 def lancer_apprenti() -> list[dict]:
     if not _verrou_apprenti.acquire(blocking=False):
         return []
     try:
         journal = lire_json(DATA / "apprenti.json", [])
-        deja = {j["phrase"] for j in journal}
+        dernier = {j["phrase"]: j for j in journal}                  # dernier rapport de chaque phrase
+        essais = {}
+        for j in journal:
+            essais[j["phrase"]] = essais.get(j["phrase"], 0) + 1
         rep = ha("POST", "/api/services/todo/get_items?return_response",
                  {"entity_id": LISTE_PAS_COMPRIS, "status": "needs_action"})
         items = ((rep or {}).get("service_response", {}).get(LISTE_PAS_COMPRIS, {}) or {}).get("items", [])
         nouveaux = []
-        a_voir = [i for i in items if i.get("summary") not in deja][:5]
+        a_voir = []
+        for i in items:
+            d = dernier.get(i.get("summary"))
+            if not d:
+                a_voir.append(i)
+            elif d["statut"] == "impossible":
+                # Déjà jugée « pas pour moi » : cochée avec la raison, pour ne pas rester en attente
+                cocher_pas_compris(i.get("uid") or i["summary"], d)
+                _cache_attente[0] = 0.0
+            elif essais.get(i["summary"], 0) < 3:
+                # Erreur technique, ou phrase apprise mais revenue (pas assez couverte) : nouvel essai, 3 au plus
+                a_voir.append(i)
+        a_voir = a_voir[:5]
         debut = datetime.now()
         PROF.update(en_cours=bool(a_voir), file=[{"phrase": i["summary"], "statut": "à venir"} for i in a_voir],
                     index=0, debut=debut.isoformat(timespec="seconds"), journal=[])
@@ -949,11 +975,9 @@ def lancer_apprenti() -> list[dict]:
                     prof_etape("enseigne", "installe la phrase, valide la config de HA")
                     installer(auto)
                     entree.update(statut="appris", id=auto["id"], yaml=prop["yaml"])
-                    ha("POST", "/api/services/todo/update_item",
-                       {"entity_id": LISTE_PAS_COMPRIS, "item": phrase, "status": "completed",
-                        "description": f"Appris par Jarvis ({auto['id']}) : {entree['raison']}"[:250]})
                 else:
                     entree["statut"] = "impossible"
+                cocher_pas_compris(item.get("uid") or phrase, entree)
             except (ValueError, RuntimeError, yaml.YAMLError, anthropic.APIError) as exc:
                 entree.update(statut="erreur", raison=f"{entree.get('raison', '')} — {exc}".strip(" —"))
             log.info("Apprenti : %s → %s (%s)", phrase, entree["statut"], entree.get("raison", ""))
