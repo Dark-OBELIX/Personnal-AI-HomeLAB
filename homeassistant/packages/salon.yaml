@@ -61,3 +61,27 @@ sensor:
     unit_time: h
     method: left
     round: 3
+
+# « Jarvis, allume le salon » : plafonnier (2 ampoules) + lampe du salon. L'extinction (« éteins le salon »)
+# est une phrase apprise par le Prof (packages/appris, hors Git), complétée avec light.lampe_salon le 17/12.
+automation:
+  - id: salon_allumer_vocal
+    alias: "Salon : allumer (plafonnier + lampe) à la voix"
+    mode: single
+    triggers:
+      - trigger: conversation
+        command:
+          - "[Jarvis] (allume|allumes|allumer) [la|les] (lumière|lumières) [du|de|dans le] salon"
+          - "[Jarvis] (allume|allumes|allumer) [le] salon"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id:
+            - light.plafonnier_salon
+            - light.lampe_salon
+      - set_conversation_response: "Salon allumé."
+      - action: logbook.log
+        data:
+          name: "🤖 Jarvis"
+          entity_id: "{{ this.entity_id }}"
+          message: "— « {{ trigger.sentence }} » → plafonnier + lampe du salon allumés"

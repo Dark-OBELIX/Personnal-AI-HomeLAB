@@ -242,6 +242,9 @@ prise ──► maison : bloqué (règle de La Bourgogne) ; prise ──► Inte
   `sensor.salon_prise_lampe_salon_puissance` / `_tension` / `_courant` ; compteur
   `sensor.lampe_salon_energie` (kWh, intégrale de la puissance, [`packages/salon.yaml`](homeassistant/packages/salon.yaml)),
   dans le tableau **Énergie**. Onglet **Salon** : section « Lampe du salon ».
+- **Voix** : « (Jarvis,) allume le salon » / « allume la lumière du salon » allume le plafonnier **et** la lampe
+  (`automation.salon_allumer_vocal`, packages/salon.yaml) ; « éteins le salon » éteint les deux (phrase apprise
+  par le Prof, `appris_eteindre_lumiere_salon`, complétée avec la lampe).
 
 ## Domotique et appareils
 
