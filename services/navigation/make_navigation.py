@@ -199,6 +199,8 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
         # barre Yeelight du bureau (services/barre-bureau) : état supposé ; appui long = luminosité
         _bouton("Barre bureau", "mdi:wall-sconce-flat", "light.toggle", "light.bureau_barre",
                 show_state=True, state_color=True),
+        _bouton("Établi", "mdi:desk-lamp", "light.toggle", "light.lumiere_etabli",
+                show_state=True, state_color=True),
     ]},
     {"type": "grid", "cards": [
         {"type": "heading", "heading": "Cuisine", "icon": "mdi:fridge"},
@@ -224,7 +226,8 @@ VUE_IA_BUREAU = {"title": "IA", "path": "ia", "icon": "mdi:brain", "type": "pane
 VUE_PROF_BUREAU = {"title": "Prof", "path": "prof", "icon": "mdi:school", "type": "panel",
                    "cards": [{"type": "custom:jarvis-prof-card"}]}
 
-# Bureau → Lumière : barre Yeelight de l'écran (services/barre-bureau) ; état supposé, luminosité sans garantie
+# Bureau → Lumière : barre Yeelight de l'écran (services/barre-bureau) ; état supposé, luminosité sans garantie ;
+# lumière de l'établi (prise LSC, packages/bureau.yaml)
 VUE_LUMIERE_BUREAU = {"title": "Lumière", "path": "lumiere", "icon": "mdi:wall-sconce-flat", "type": "sections",
                       "max_columns": 2, "sections": [{"type": "grid", "cards": [
     {"type": "heading", "heading": "Barre de l'écran", "icon": "mdi:wall-sconce-flat"},
@@ -235,6 +238,15 @@ VUE_LUMIERE_BUREAU = {"title": "Lumière", "path": "lumiere", "icon": "mdi:wall-
      "grid_options": {"columns": "full"}},
     {"type": "tile", "entity": "number.bureau_barre_du_bureau_mise_en_veille_de_la_telecommande",
      "name": "Mise en veille de la télécommande", "grid_options": {"columns": "full"}},
+]}, {"type": "grid", "cards": [
+    # Prise LSC (Tuya Local, La Bourgogne, sans Internet) vue comme une lumière (packages/bureau.yaml)
+    {"type": "heading", "heading": "Établi", "icon": "mdi:desk-lamp"},
+    {"type": "tile", "entity": "light.lumiere_etabli", "name": "Lumière de l'établi",
+     "grid_options": {"columns": "full"}},
+    {"type": "tile", "entity": "sensor.bureau_lumiere_etabli_puissance", "name": "Puissance",
+     "grid_options": {"columns": 6}},
+    {"type": "tile", "entity": "sensor.lumiere_etabli_energie", "name": "Consommation", "icon": "mdi:lightning-bolt",
+     "grid_options": {"columns": 6}},
 ]}]}
 # Salon (packages/salon.yaml) : 3 boutons, choix de l'ampoule (les deux, 1 ou 2), carte couleur du bandeau
 _CIBLES = {"Les deux": ("light.plafonnier_salon", "Plafonnier (2 ampoules)"),

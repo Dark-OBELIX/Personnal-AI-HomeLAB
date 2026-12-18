@@ -245,6 +245,12 @@ prise ──► maison : bloqué (règle de La Bourgogne) ; prise ──► Inte
 - **Voix** : « (Jarvis,) allume le salon » / « allume la lumière du salon » allume le plafonnier **et** la lampe
   (`automation.salon_allumer_vocal`, packages/salon.yaml) ; « éteins le salon » éteint les deux (phrase apprise
   par le Prof, `appris_eteindre_lumiere_salon`, complétée avec la lampe).
+- **2e prise, « Lumière établi »** (Bureau) : même montage en `192.168.20.51`, joignable par HA via
+  **`192.168.1.11`** (2e adresse du Pi côté maison, interface `lan_prises` : Tuya Local ne parle que sur le
+  port 6668, il faut donc une adresse du Pi par prise). `light.lumiere_etabli` (alias « établi », « lumière de
+  l'établi »), puissance `sensor.bureau_lumiere_etabli_*`, compteur `sensor.lumiere_etabli_energie`
+  ([`packages/bureau.yaml`](homeassistant/packages/bureau.yaml)), tableau Énergie ; bouton « Établi » de
+  l'onglet Maison et section « Établi » de **Bureau → Lumière**.
 
 ## Domotique et appareils
 
@@ -701,7 +707,7 @@ réservations par adresse MAC dans la Bbox (Réseau → DHCP), rangées par usag
 
 | Plage | Usage | Réservations |
 |---|---|---|
-| .2 – .19 | Infrastructure | `.10` Pi 3B `pi-bourgogne` (routeur de La Bourgogne) ; le serveur reste en `.112` pour ne pas reflasher le bandeau LED |
+| .2 – .19 | Infrastructure | `.10` Pi 3B `pi-bourgogne` (routeur de La Bourgogne), `.11` 2e adresse du Pi (prise de l'établi) ; le serveur reste en `.112` pour ne pas reflasher le bandeau LED |
 | .20 – .39 | Domotique | `.20` bandeau LED chambre, `.21` ampoule 1, `.22` ampoule 2, `.23` imprimante, `.24` Salon |
 | .40 – .59 | Hugo | `.40` Vador-2 (laptop), `.41` Skywalker (iPhone) |
 | .60 – .79 | Flo | `.60` PC pro, `.61` MacBook, `.62` iPad, `.63` téléphone A36, `.72` iPhone (`IPHONE-de-Floriane`) |
@@ -778,7 +784,8 @@ Appareils connectés (réservations du Pi, `uci show dhcp | grep host`) :
 |---|---|---|
 | `192.168.20.10` | Frigo LG GBBSJ10DEP (`frigo-lg`, MAC `90:7a:be:8f:f2:d2`) | LG ThinQ, cloud (AWS Irlande) ; appairé avec l'appli ThinQ, iPhone sur La Bourgogne |
 | `192.168.20.11` | Lave-linge LG (`lave-linge-lg`, MAC `0c:0f:d8:08:28:bc`) | LG ThinQ, cloud ; même procédure d'appairage |
-| `192.168.20.50` | Prise LSC « Lampe du salon » (`prise-lsc`, MAC `2c:b4:71:1b:bf:ef`) | Tuya Local, HA la joint par le Pi (port 6668) ; **sans Internet** |
+| `192.168.20.50` | Prise LSC « Lampe du salon » (`prise-lsc`, MAC `2c:b4:71:1b:bf:ef`) | Tuya Local, HA la joint par `192.168.1.10:6668` (Pi) ; **sans Internet** |
+| `192.168.20.51` | Prise LSC « Lumière établi » (`prise-etabli`, MAC `2c:b4:71:1b:7b:a6`) | Tuya Local, HA la joint par `192.168.1.11:6668` (2e adresse du Pi) ; **sans Internet** |
 
 Rangement : `.10 – .49` électroménager, `.50 – .99` objets divers, `.100 – .200` dynamique.
  Les ampoules du salon restent sur le réseau principal (décision du 14/12/2026).

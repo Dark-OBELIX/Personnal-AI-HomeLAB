@@ -1,0 +1,13 @@
+# Bureau : lumière de l'établi = 2e prise LSC Smart Connect (Action, 3202088) sur La Bourgogne, Tuya Local,
+# sans Internet (voir README « Lampe du salon » : même montage, hôte 192.168.1.11 sur le Pi).
+# La prise est vue comme une lumière (aide « switch_as_x ») : light.lumiere_etabli (Assist : « établi »,
+# « lumière de l'établi »). Elle ne donne que la puissance → compteur kWh calculé ici (tableau Énergie).
+sensor:
+  - platform: integration
+    name: "Lumière établi énergie"
+    unique_id: lumiere_etabli_energie
+    source: sensor.bureau_lumiere_etabli_puissance
+    unit_prefix: k
+    unit_time: h
+    method: left
+    round: 3

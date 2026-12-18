@@ -18,7 +18,7 @@ après chaque nouvelle erreur résolue.
 | Home Assistant | `http://192.168.1.112:8123`, `https://serveurhome.tail935d3b.ts.net` ; version épinglée dans `docker-compose.yml` |
 | Box | Bbox (Bouygues), `192.168.1.254` / `mabbox.bytel.fr` ; pas de Wi-Fi invité ; DHCP dynamique .100–.200, IP fixes rangées (README « Plan d'adressage ») |
 | La Bourgogne | Wi-Fi objets connectés : Pi 3B OpenWrt `pi-bourgogne` `192.168.1.10` (`ssh root@192.168.1.10`, clé), réseau `192.168.20.0/24`, Internet oui, maison bloquée (README) |
-| IP fixes | Pi `.10`, bandeau `.20`, ampoules `.21` `.22`, imprimante `.23`, Salon `.24`, Vador-2 `.40`, Skywalker `.41`, Flo `.60–.63`, `.72` |
+| IP fixes | Pi `.10` (+ `.11` pour la prise de l'établi), bandeau `.20`, ampoules `.21` `.22`, imprimante `.23`, Salon `.24`, Vador-2 `.40`, Skywalker `.41`, Flo `.60–.63`, `.72` |
 | Comptes HA | `Home_hugo` (admin), `Flo` (non admin) ; notifications iPhone : `notify.mobile_app_skywalker` |
 
 Un connecteur MCP Home Assistant (`mcp__home-assistant__*`) est souvent disponible : l'utiliser pour lire des
