@@ -144,12 +144,14 @@ def modele_lisible(desc: str, code: str) -> tuple[str, str]:
     if not mots:
         return code, code
     complet = " ".join(mots)
-    if len(mots) == 1:
-        court = complet
-    elif mots[1][:1].isdigit():
-        court = f"{mots[0]} {mots[1]}"                # Boeing 787-8, Cessna 172
+    # nom court : le 1er mot avec un chiffre après le constructeur (Regional Jet CRJ-1000 → CRJ-1000)
+    num = next((m for m in mots[1:] if any(c.isdigit() for c in m)), "")
+    if not num:
+        court = " ".join(mots[1:]) or complet
+    elif num[:1].isdigit():
+        court = f"{mots[0]} {num}"                    # Boeing 787-8, Cessna 172
     else:
-        court = mots[1]                               # A320neo, ATR-72-600
+        court = num                                   # A320neo, ATR-72-600
     return complet, court
 
 
