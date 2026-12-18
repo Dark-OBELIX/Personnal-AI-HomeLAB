@@ -263,6 +263,7 @@ class RadarCard extends HTMLElement {
         :host([data-mode="map"]) .range input { accent-color: #e08a00; }
         .range b { color: #fff; }
         .info .route { font-size: 14px; margin: 2px 0 6px; }
+        .info .modele { font-size: 14px; font-weight: 500; margin: 0 0 2px; opacity: .9; }
         .info .route small { display: block; opacity: .75; font-size: 11px; }
         .attrib { position: absolute; right: 6px; bottom: 4px; font: 10px var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, "Noto Sans", sans-serif));
                   color: rgba(255,255,255,.6); display: none; }
@@ -388,6 +389,7 @@ class RadarCard extends HTMLElement {
     this._info.innerHTML = `
       <span class="close" title="Fermer">✕</span>
       <h3>${esc(p.indicatif)}</h3>
+      <div class="modele">✈️ ${esc(p.modele || p.type || "Modèle inconnu")}${p.immat && p.immat !== p.indicatif ? ` · ${esc(p.immat)}` : ""}</div>
       ${route}
       Altitude : ${fmtAlt(p)}${p.altitude_m != null && !p.au_sol ? ` (${p.altitude_m.toLocaleString("fr-FR")} m)` : ""}${vario}<br>
       Vitesse : ${p.vitesse_kmh != null ? `${p.vitesse_kmh} km/h` : "?"} · cap ${p.cap != null ? `${Math.round(p.cap)}°` : "?"}<br>
@@ -593,7 +595,8 @@ class RadarCard extends HTMLElement {
       if (!compact || selected) {
         ctx.font = '11px Roboto, "Noto Sans", sans-serif';
         ctx.fillStyle = color;
-        ctx.fillText(`${fmtAlt(p)}${p.vitesse_kmh != null ? ` · ${p.vitesse_kmh} km/h` : ""}`, pos.x + 14, pos.y + 11);
+        const mod = p.modele_court || p.type;
+        ctx.fillText(`${mod ? `${mod} · ` : ""}${fmtAlt(p)}${p.vitesse_kmh != null ? ` · ${p.vitesse_kmh} km/h` : ""}`, pos.x + 14, pos.y + 11);
       }
       ctx.restore();
       this._hit.push({ id: p.id, x: pos.x, y: pos.y });

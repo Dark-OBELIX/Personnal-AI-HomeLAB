@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import os
 import signal
 import threading
@@ -109,6 +110,8 @@ class Aircraft:
     indicatif: str        # indicatif de vol, sinon immatriculation, sinon hex
     immat: str
     type: str             # code OACI du modèle (A20N, B738…)
+    modele: str           # modèle lisible (« Airbus A320neo »), sinon le code OACI
+    modele_court: str     # sans le constructeur (« A320neo »), pour l'étiquette de la carte
     lat: float
     lon: float
     altitude_m: int | None
@@ -131,6 +134,25 @@ def _num(value) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
+def modele_lisible(desc: str, code: str) -> tuple[str, str]:
+    """« AIRBUS A-320neo » → (« Airbus A320neo », « A320neo ») ; sans description : le code OACI."""
+    mots = []
+    for m in desc.split():
+        if m.isalpha() and m.isupper() and len(m) > 3:
+            m = m.capitalize()                        # AIRBUS → Airbus, BOEING → Boeing
+        mots.append(re.sub(r"^([A-Z])-(\d)", r"\1\2", m))   # A-320neo → A320neo
+    if not mots:
+        return code, code
+    complet = " ".join(mots)
+    if len(mots) == 1:
+        court = complet
+    elif mots[1][:1].isdigit():
+        court = f"{mots[0]} {mots[1]}"                # Boeing 787-8, Cessna 172
+    else:
+        court = mots[1]                               # A320neo, ATR-72-600
+    return complet, court
+
+
 def parse_aircraft(a: dict, lat0: float, lon0: float, max_km: float) -> Aircraft | None:
     lat, lon = _num(a.get("lat")), _num(a.get("lon"))
     if lat is None or lon is None:
@@ -148,11 +170,14 @@ def parse_aircraft(a: dict, lat0: float, lon0: float, max_km: float) -> Aircraft
     hex_id = str(a.get("hex") or "").lower()
     flight = str(a.get("flight") or "").strip()
     reg = str(a.get("r") or "").strip()
+    modele = modele_lisible(str(a.get("desc") or "").strip(), str(a.get("t") or ""))
     return Aircraft(
         id=hex_id,
         indicatif=flight or reg or hex_id.upper(),
         immat=reg,
         type=str(a.get("t") or ""),
+        modele=modele[0],
+        modele_court=modele[1],
         lat=round(lat, 5),
         lon=round(lon, 5),
         altitude_m=round(alt_ft * FT_TO_M) if alt_ft is not None else None,

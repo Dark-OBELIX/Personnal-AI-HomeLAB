@@ -563,7 +563,9 @@ prévision gratuite). API publique ouverte en local (`:8097`), positions non con
 ### Radar (avions)
 
 Avions autour de l'appareil (📍 Ici) ou de la maison, toutes les 10 s, affichage radar ou carte (fond Esri),
-rayon 5–100 km, trajectoires, route habituelle du vol (adsbdb). Source **adsb.fi** (appels espacés de 1,5 s).
+rayon 5–100 km, trajectoires, route habituelle du vol (adsbdb), **modèle de l'avion** (champ `desc` d'adsb.fi
+mis en forme : « Airbus A320neo » dans la fiche, « A320neo » sous l'indicatif sur la carte ; à défaut le code OACI).
+Source **adsb.fi** (appels espacés de 1,5 s).
 Entités : `sensor.radar_avions`, `sensor.radar_liste`, `binary_sensor.radar_api`. Position de la maison
 copiée de HA dans `.env` (hors Git) :
 
