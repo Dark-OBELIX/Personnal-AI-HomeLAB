@@ -11,7 +11,7 @@
  * Les lumières se pilotent ; le lave-linge et l'imprimante sont en lecture seule ; portes, fenêtres et clim
  * (sans capteur pour l'instant) restent simulées dans la maquette.
  */
-const MAQUETTE = "/local/appart-3d.html?v=1";
+const MAQUETTE = "/local/appart-3d.html?v=2";
 
 // id dans la maquette → entité HA et façon de lire son état
 const LIENS = {

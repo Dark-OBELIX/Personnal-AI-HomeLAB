@@ -222,7 +222,8 @@ rm -rf $T && docker compose restart homeassistant
 
 ### Vue 3D de l'appartement (onglet Maison → 3D, par défaut)
 
-Maquette 3D de l'appart (three.js, chargé depuis jsDelivr) : pièces cliquables, portes, fenêtres, équipements,
+Maquette 3D de l'appart (three.js, chargé depuis jsDelivr) : pièces cliquables, **clic sur une lumière = on/off
+direct**, portes, fenêtres, équipements,
 murs coupés, jour / nuit (suit `sun.sun`). C'est le **1er onglet de la page Maison**, donc ce qui s'ouvre au
 lancement de HA.
 
