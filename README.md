@@ -122,7 +122,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
-| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
+| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **3D** (onglet ouvert au lancement : maquette 3D de l'appart, voir « Vue 3D »), **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
 | 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
@@ -219,6 +219,33 @@ rm -rf $T && docker compose restart homeassistant
   et carte couleur `led-strip-card` pour la ou les ampoules choisies.
 - **Interrupteur mural** : il coupe le courant (ampoules « indisponibles ») ; le laisser allumé.
 - Pas d'OpenBeken / ESPHome : firmware récent, probablement protégé contre tuya-cloudcutter.
+
+### Vue 3D de l'appartement (onglet Maison → 3D, par défaut)
+
+Maquette 3D de l'appart (three.js, chargé depuis jsDelivr) : pièces cliquables, portes, fenêtres, équipements,
+murs coupés, jour / nuit (suit `sun.sun`). C'est le **1er onglet de la page Maison**, donc ce qui s'ouvre au
+lancement de HA.
+
+- **Maquette** `/local/appart-3d.html` : **hors Git** (plan de l'appartement, repo public). Source : dossier
+  `plans/` du laptop (`appart-3d.html`, plan `appart.drawio`), à côté du repo. Après une modification :
+  ```bash
+  scp ../plans/appart-3d.html root@192.168.1.112:/opt/stacks/homelab/homeassistant/www/appart-3d.html
+  ```
+  puis incrémenter `?v=` de `MAQUETTE` dans la carte (cache des navigateurs).
+- **Carte** [`www/appart-3d-card.js`](homeassistant/www/appart-3d-card.js) : affiche la maquette dans une iframe
+  (même origine) et fait le lien par `postMessage` (`appart:batch`, `appart:night` → maquette ;
+  `appart:ready`, `appart:action` → carte). Liens dans `LIENS` (et rappel des entités dans `ENTITIES` de la maquette) :
+
+  | Maquette | Entité | |
+  |---|---|---|
+  | Plafonniers 1 / 2 (séjour) | `light.ampoule_energizer_1` / `_2` | pilotable |
+  | Lampe (séjour) | `light.lampe_salon` | pilotable |
+  | LED surf (chambre) | `light.chambre_bandeau_chambre` | pilotable |
+  | Barre LED établi / barre de l'écran (bureau) | `light.lumiere_etabli` / `light.bureau_barre` | pilotable |
+  | Lave-linge (tambour qui tourne) | `sensor.salle_de_bain_lave_linge_etat_actuel` | lecture seule |
+  | Imprimante 3D du bas (statut, %) | `sensor.bureau_neptune_4pro_current_print_state` / `_progress` | lecture seule |
+
+  Portes, fenêtres, clim et imprimante du haut : pas de capteur, **simulés** dans la maquette (« non lié »).
 
 ### Lampe du salon (prise LSC, Tuya Local à travers La Bourgogne)
 

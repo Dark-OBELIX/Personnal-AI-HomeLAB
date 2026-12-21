@@ -1,6 +1,6 @@
 """Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
-    🏠 Maison  (/dashboard-maison, tous)         : Maison (boutons simples), Salon, Chambre, Cuisine, Salle de bain, Énergie
+    🏠 Maison  (/dashboard-maison, tous)         : 3D (par défaut), Maison (boutons simples), Salon, Chambre, Cuisine, Salle de bain, Énergie
     👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA, Prof
@@ -218,6 +218,11 @@ VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_colu
          "grid_options": {"columns": 6}},
     ]},
 ]}
+# Maison → 3D (1er onglet, donc ce qui s'ouvre au lancement de HA) : maquette 3D de l'appartement pilotée par HA
+# (carte appart-3d-card ; la maquette /local/appart-3d.html est hors Git, voir README « Vue 3D »)
+VUE_3D = {"title": "3D", "path": "3d", "icon": "mdi:home-floor-3", "type": "panel",
+          "cards": [{"type": "custom:appart-3d-card"}]}
+
 # Bureau → IA : dépenses de l'API Claude (carte jarvis-ia-card, dans jarvis-chat-card.js ; service jarvis)
 VUE_IA_BUREAU = {"title": "IA", "path": "ia", "icon": "mdi:brain", "type": "panel",
                  "cards": [{"type": "custom:jarvis-ia-card"}]}
@@ -325,7 +330,7 @@ PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/syst
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
-                 "/local/jarvis-chat-card.js": 10}   # cartes hors onglets : URL → version (cache des navigateurs)
+                 "/local/jarvis-chat-card.js": 10, "/local/appart-3d-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
@@ -414,7 +419,7 @@ def main(storage: Path) -> None:
     maison_path = storage / f"lovelace.{MAISON}"
     if maison_path.exists():
         maison = read_json(maison_path, {})
-        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_SDB, VUE_ENERGIE)]
+        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_3D, VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_SDB, VUE_ENERGIE)]
         write_json(maison_path, maison)
         print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
 
