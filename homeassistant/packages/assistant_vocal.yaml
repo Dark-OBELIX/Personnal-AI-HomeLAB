@@ -340,7 +340,8 @@ automation:
           message: "— « {{ trigger.sentence }} » → lumière {{ teinte }} ({{ kelvin }} K) : {{ lumieres | join(', ') }}"
 
   # ── Presets ──
-  # « ok au boulot » : imprimante (si éteinte), LED de l'imprimante, barre de l'écran.
+  # « ok au boulot » : imprimante (si éteinte), LED de l'imprimante, barre de l'écran, barre LED de l'établi
+  # (prise connectée vue comme une lumière : light.lumiere_etabli, voir bureau.yaml).
   - id: jarvis_boulot
     trace:
       stored_traces: 20
@@ -360,11 +361,14 @@ automation:
           - action: switch.turn_on
             target: {entity_id: switch.imprimante_prise}
       - action: light.turn_on
-        target: {entity_id: light.bureau_barre}
+        target:
+          entity_id:
+            - light.bureau_barre
+            - light.lumiere_etabli
       - action: script.turn_on
         target: {entity_id: script.jarvis_boulot_leds_imprimante}
       - set_conversation_response: >-
-          C'est parti : barre de l'écran allumée,
+          C'est parti : barre de l'écran et établi allumés,
           {% if imprimante_eteinte %}j'allume l'imprimante, ses LED suivront dans une minute ou deux
           {%- elif klipper_pret %}LED de l'imprimante allumées
           {%- else %}l'imprimante ne répond pas encore, ses LED s'allumeront dès qu'elle sera prête{% endif %}.
@@ -372,4 +376,4 @@ automation:
         data:
           name: "🤖 Jarvis"
           entity_id: "{{ this.entity_id }}"
-          message: "— « {{ trigger.sentence }} » → au boulot (imprimante {{ 'allumée' if imprimante_eteinte else 'déjà allumée' }}, LED, barre)"
+          message: "— « {{ trigger.sentence }} » → au boulot (imprimante {{ 'allumée' if imprimante_eteinte else 'déjà allumée' }}, LED, barre, établi)"

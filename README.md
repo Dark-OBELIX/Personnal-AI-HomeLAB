@@ -415,7 +415,8 @@ français (« mets le salon en lumière froide » finissait en « pas compris »
 en lumière froide », « lumière chaude dans la chambre », « passe la lumière en blanc neutre » → 6500 / 4000 / 2700 K ;
 pièce dite = toutes ses lumières réglables en blanc, sinon les lumières allumées ; pièce inconnue → liste « pas compris ».
 **Preset « au boulot »** (automatisation `jarvis_boulot`) : « ok au boulot », « on se met au travail », « mode
-boulot » → allume la prise de l'imprimante si elle est coupée, la barre de l'écran, et lance
+boulot » → allume la prise de l'imprimante si elle est coupée, la barre de l'écran, la barre LED de l'établi
+(prise connectée, `light.lumiere_etabli`), et lance
 `script.jarvis_boulot_leds_imprimante`, qui attend (5 min au plus) que Klipper réponde pour allumer les deux LED
 (`caselight` buse, `caselight1` logo). Jarvis répond tout de suite, sans attendre l'imprimante.
 Chaque phrase maison laisse une ligne **« 🤖 Jarvis »** dans **Activité** (qui, phrase dite, résultat ou erreur),
