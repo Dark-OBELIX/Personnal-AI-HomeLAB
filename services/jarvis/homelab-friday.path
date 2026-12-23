@@ -1,0 +1,11 @@
+# Mise en service des changements de Friday : une demande écrite par le conteneur jarvis lance le script de l'hôte.
+# Installer : install -d -o 1000 -g 1000 data/jarvis/deploiement ; cp services/jarvis/homelab-friday.{path,service} /etc/systemd/system/
+#            systemctl daemon-reload && systemctl enable --now homelab-friday.path
+[Unit]
+Description=Homelab : demande de mise en service de Friday
+
+[Path]
+PathModified=/opt/stacks/homelab/data/jarvis/deploiement/demande.json
+
+[Install]
+WantedBy=multi-user.target

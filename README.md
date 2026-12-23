@@ -530,7 +530,22 @@ Routines) et carte [`jarvis-chat-card.js`](homeassistant/www/jarvis-chat-card.js
 `light`, `switch`, `scene`, `script`, `cover`, `climate`, `media_player`, `input_*`, `todo`… jamais HA lui-même) ;
 le dépôt dans l'**atelier** : `/opt/stacks/jarvis-atelier`, un clone Git du dépôt du serveur, **une branche
 `jarvis/<id>` par conversation**. Opus y lit, cherche, écrit et fait ses commits ; `.env`, `secrets.yaml`,
-`data/`, `.git` lui sont refusés. **Rien n'est déployé** : relire et récupérer son travail depuis le laptop :
+`data/`, `.git` lui sont refusés.
+
+**Mise en service automatique** (outil `mettre_en_service`, sans validation de Hugo) : seulement si ses commits ne
+touchent que `homeassistant/packages/<fichier>.yaml` (ajout ou modification), `README.md` et `error.md`. Friday recale
+sa branche sur le dépôt et dépose une demande (`data/jarvis/deploiement/demande.json`) ; sur l'**hôte**, l'unité
+`homelab-friday.path` lance [`services/jarvis/mise_en_service.py`](services/jarvis/mise_en_service.py) (root), qui
+ne fait pas confiance au conteneur et **revérifie** : dépôt propre et à jour (`git pull --ff-only`), périmètre,
+aucun secret ni les coordonnées de la maison dans les lignes ajoutées ; puis applique (cherry-pick, auteur
+« Jarvis »), valide la config (API `check_config`), recharge le YAML (`homeassistant.reload_all`) — sinon **retour
+à l'état d'avant** —, **pousse sur GitHub** (clé de déploiement du serveur `/root/.ssh/id_ed25519_github_homelab`,
+écriture sur ce seul dépôt ; `git remote` : lecture en HTTPS, envoi en SSH), notifie l'iPhone (« 🧠 Friday a mis
+en service un changement ») et laisse une ligne « 🧠 Friday » dans Activité. Résultat dans `resultat.json`.
+Conséquence : **toujours `git pull` sur le laptop avant de travailler** (Friday peut avoir poussé).
+
+Hors de ce périmètre (code des services, pages, sécurité…) **rien n'est déployé** : relire et récupérer son travail
+depuis le laptop :
 
 ```bash
 git fetch root@192.168.1.112:/opt/stacks/jarvis-atelier jarvis/<id> && git diff HEAD...FETCH_HEAD
@@ -560,6 +575,18 @@ mkdir -p data/jarvis /opt/stacks/jarvis-atelier homeassistant/packages/appris
 chown 1000:1000 data/jarvis /opt/stacks/jarvis-atelier homeassistant/packages/appris
 docker compose up -d --build jarvis
 tailscale serve --bg --https=8451 http://127.0.0.1:8100
+```
+
+Mise en service automatique de Friday (une fois) : clé de déploiement GitHub du serveur, puis l'unité systemd.
+
+```bash
+ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519_github_homelab -C serveurhome-friday-homelab
+printf "\nHost github.com\n  IdentityFile /root/.ssh/id_ed25519_github_homelab\n  IdentitiesOnly yes\n" >> /root/.ssh/config
+git remote set-url --push origin git@github.com:Dark-OBELIX/Personnal-AI-HomeLAB.git
+cat /root/.ssh/id_ed25519_github_homelab.pub   # → GitHub : dépôt → Settings → Deploy keys → Allow write access
+install -d -o 1000 -g 1000 data/jarvis/deploiement
+cp services/jarvis/homelab-friday.{path,service} /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now homelab-friday.path
 ```
 
 ### Siri et HomeKit

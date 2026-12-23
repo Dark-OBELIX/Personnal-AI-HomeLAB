@@ -1,0 +1,9 @@
+# Lancé par homelab-friday.path : vérifie et met en service une branche de l'atelier de Friday (voir le script).
+[Unit]
+Description=Homelab : mise en service des changements de Friday (config HA et docs)
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/stacks/homelab/services/jarvis/mise_en_service.py
+TimeoutStartSec=300

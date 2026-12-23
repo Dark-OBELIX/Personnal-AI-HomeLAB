@@ -7,7 +7,11 @@ Une seule conversation, trois étages choisis par message (route()) :
               (lit les états, appelle des actions permises) ou recherche simple sur le web.
   « Friday »  mot-clé dans la phrase : Claude Opus 5.5, tâches complexes (plugin, driver, diagnostic ;
               administrateurs) : lit le dépôt, écrit dans l'ATELIER (copie Git à part, une branche par
-              conversation, jamais déployée seule), lit et pilote la maison, cherche sur le web.
+              conversation), lit et pilote la maison, cherche sur le web. Outil « mettre_en_service » : la
+              branche est mise en service SANS validation de Hugo si elle ne touche que la config HA
+              (homeassistant/packages/*.yaml) et les docs (README.md, error.md) ; c'est le script de l'hôte
+              mise_en_service.py (unité homelab-friday.path) qui revérifie tout, applique, recharge HA, pousse
+              sur GitHub et prévient Hugo (retour arrière si la config est invalide). Le reste : Hugo fusionne.
   Interlocuteur gardé (réglage « garder », activé par défaut) : après « Jarvis » ou « Friday », les messages
   suivants sans mot-clé vont au même modèle (la maison est toujours essayée d'abord) ; « oublier » le lâche.
   Sans mot-clé ni interlocuteur, pas compris par Assist : « pas compris » (la phrase reste pour l'apprenti).
@@ -305,8 +309,8 @@ OUTILS_JARVIS = [
                     "Renvoie fichier:ligne:texte, 200 résultats au plus.",
      "input_schema": _schema({"motif": {"type": "string"}, "chemin": {"type": "string"}}, ["motif"])},
     {"name": "ecrire_fichier", "eager_input_streaming": True,
-     "description": "Écrit (crée ou remplace entièrement) un fichier dans l'atelier. Rien n'est déployé : Hugo "
-                    "relit la branche et la fusionne lui-même. Jamais de secret dans un fichier (dépôt public).",
+     "description": "Écrit (crée ou remplace entièrement) un fichier dans l'atelier. Rien n'est déployé tant que tu "
+                    "n'appelles pas « mettre_en_service ». Jamais de secret dans un fichier (dépôt public).",
      "input_schema": _schema({"chemin": {"type": "string"}, "contenu": {"type": "string"}}, ["chemin", "contenu"])},
     {"name": "remplacer", "eager_input_streaming": True,
      "description": "Remplace un passage exact (unique) d'un fichier de l'atelier par un autre texte.",
@@ -316,6 +320,13 @@ OUTILS_JARVIS = [
      "description": "Fait un commit Git de tout le travail en cours dans l'atelier, avec ce message "
                     "(style du dépôt : « Zone : changement », en français). Renvoie le résumé des fichiers.",
      "input_schema": _schema({"message": {"type": "string"}}, ["message"])},
+    {"name": "mettre_en_service", "eager_input_streaming": True,
+     "description": "Met en service la branche de cette conversation, sans attendre Hugo : seulement si les commits ne "
+                    "touchent que homeassistant/packages/<fichier>.yaml (ajout ou modification), README.md et error.md. "
+                    "Appelle « enregistrer » avant. Le serveur recale la branche sur le dépôt, revérifie (périmètre, "
+                    "aucun secret), applique, valide la config HA, recharge le YAML, pousse sur GitHub et prévient "
+                    "Hugo ; config invalide → retour arrière. Prend jusqu'à 2 minutes. Renvoie le résultat.",
+     "input_schema": _schema({}, [])},
     {"name": "differences", "eager_input_streaming": True,
      "description": "Montre ce que cette conversation a changé dans l'atelier par rapport au dépôt du serveur (git diff).",
      "input_schema": _schema({}, [])},
@@ -448,10 +459,57 @@ def outil(nom: str, args: dict, branche: str) -> str:
             git("-c", "user.name=Jarvis", "-c", "user.email=jarvis@serveurhome", "commit", "-qm",
                 texte("message")[:2000])
             return git("show", "--stat", "--format=%h %s", "HEAD")
+        if nom == "mettre_en_service":
+            return mettre_en_service(branche)
         if nom == "differences":
             git("add", "-A")
             return tronquer(git("diff", "--stat", "origin/HEAD") + "\n" + git("diff", "origin/HEAD")) or "aucune différence"
     raise ValueError(f"outil inconnu : {nom}")
+
+
+PERIMETRE = (re.compile(r"^homeassistant/packages/[A-Za-z0-9_.-]+\.yaml$"), re.compile(r"^(README|error)\.md$"))
+
+
+def mettre_en_service(branche: str) -> str:
+    """Recale la branche sur le dépôt, prévérifie le périmètre, dépose la demande pour l'hôte et attend le résultat.
+    (À appeler dans « with atelier(branche) ». Le vrai contrôle est fait par l'hôte : services/jarvis/mise_en_service.py.)"""
+    git("add", "-A")
+    if git("status", "--porcelain").strip():
+        raise ValueError("du travail n'est pas enregistré : appelle d'abord « enregistrer »")
+    git("fetch", "-q", "origin")
+    if git("rev-list", "--count", "origin/HEAD..HEAD").strip() == "0":
+        return "rien à mettre en service : la branche n'a pas de commit en plus du dépôt"
+    r = subprocess.run(["git", "-C", str(ATELIER), "-c", "user.name=Jarvis", "-c", "user.email=jarvis@serveurhome",
+                        "rebase", "-q", "origin/HEAD"], capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        git("rebase", "--abort", ok_codes=(0, 128))
+        raise ValueError("ta branche entre en conflit avec le dépôt à jour : refais le changement sur les fichiers "
+                         f"actuels (relis-les) puis enregistre ({r.stderr.strip()[:200]})")
+    hors = []
+    for ligne in git("diff", "--name-status", "origin/HEAD", "HEAD").splitlines():
+        etat, _, chemin = ligne.partition("\t")
+        chemin = chemin.split("\t")[-1]
+        if not any(m.match(chemin) for m in PERIMETRE) or etat.startswith("D"):
+            hors.append(chemin)
+    if hors:
+        raise ValueError("hors du périmètre de mise en service automatique (config HA et docs seulement) : "
+                         + ", ".join(hors) + ". Laisse la branche à Hugo, qui la relira et la fusionnera.")
+    dossier = DATA / "deploiement"
+    dossier.mkdir(exist_ok=True)
+    ident = uuid.uuid4().hex
+    (dossier / "demande.json").write_text(json.dumps({"id": ident, "branche": branche,
+                                                      "quand": datetime.now().isoformat(timespec="seconds")}),
+                                          encoding="utf-8")
+    fin = time.time() + 240
+    while time.time() < fin:
+        time.sleep(2)
+        res = lire_json(dossier / "resultat.json", {})
+        if res.get("id") == ident:
+            if res.get("ok") and res.get("statut") == "en service":
+                git("fetch", "-q", "origin")
+                git("reset", "-q", "--hard", "origin/HEAD")              # tout est dans le dépôt : branche propre
+            return json.dumps({k: res.get(k) for k in ("statut", "detail", "commits", "pousse")}, ensure_ascii=False)
+    raise RuntimeError("le serveur n'a pas répondu en 4 minutes (unité homelab-friday.path arrêtée ?)")
 
 
 def resume_outil(nom: str, args) -> str:
@@ -460,6 +518,7 @@ def resume_outil(nom: str, args) -> str:
     return {"lire_fichier": f"📄 lit {a.get('chemin', '')}", "lister": f"📁 liste {a.get('chemin', '')}",
             "chercher": f"🔍 cherche « {a.get('motif', '')} »", "ecrire_fichier": f"✏️ écrit {a.get('chemin', '')}",
             "remplacer": f"✏️ modifie {a.get('chemin', '')}", "enregistrer": "💾 commit dans l'atelier",
+            "mettre_en_service": "🚀 met en service (vérifie, applique, recharge HA)",
             "differences": "🧾 relit ses changements", "ha_modele": "🏠 lit les états de la maison",
             "ha_maison": "🏠 regarde les appareils de la maison", "travaux": "📋 lit les rapports du prof",
             "routines_lire": "📅 lit tes routines",
@@ -483,8 +542,14 @@ Le texte s'affiche dans une page de Home Assistant (Markdown simple : titres, li
 
 Tu as des outils :
 - le dépôt Git du homelab, dans un ATELIER : une copie à part, sur une branche propre à cette conversation. Tu peux lire,
-  chercher, écrire, puis « enregistrer » (commit). Rien n'est déployé : Hugo relit la branche et la fusionne lui-même.
-  Dis-lui à la fin le nom de la branche et ce qu'il doit relire ou lancer (dans un bloc de code).
+  chercher, écrire, puis « enregistrer » (commit).
+  Mise en service : quand Hugo te demande de changer un comportement de la maison (automatisation, script, scène,
+  phrase Assist, capteur modèle…) et que ton changement ne touche QUE homeassistant/packages/<fichier>.yaml, README.md
+  et error.md, appelle « mettre_en_service » après « enregistrer » : c'est appliqué tout de suite, sans validation de
+  Hugo (le serveur revérifie, valide la config et annule si elle est invalide). Mets à jour le README dans le même
+  commit. Dis ensuite à Hugo ce qui est en service (et ce qui ne l'est pas si c'est refusé, avec la raison).
+  Pour tout autre fichier (code des services, pages, sécurité…) : rien n'est déployé, Hugo relit la branche et la
+  fusionne lui-même ; dis-lui le nom de la branche et ce qu'il doit relire ou lancer (dans un bloc de code).
 - Home Assistant : lire les états (modèle Jinja2) et appeler des actions sur la maison (domaines limités).
 - la recherche web, pour la documentation ou des faits récents.
 - Routines (routines_lire, routines_noter) : le suivi quotidien de la personne qui parle (aujourd'hui ou les jours d'avant).

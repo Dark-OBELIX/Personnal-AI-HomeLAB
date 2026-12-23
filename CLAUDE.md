@@ -26,7 +26,8 @@ Un connecteur MCP Home Assistant (`mcp__home-assistant__*`) est souvent disponib
 
 ## Façon de travailler
 
-1. Modifier **dans le clone local**, puis commit + push, puis `git pull` sur le serveur, puis déployer.
+1. **`git pull` d'abord** (Friday peut avoir poussé des changements de config HA : voir README « Mise en service
+   automatique »), puis modifier **dans le clone local**, commit + push, `git pull` sur le serveur, déployer.
    ```bash
    git -c user.name=Hugo -c user.email=hugolaplace33@gmail.com commit -m "Sujet : ce qui change
 
