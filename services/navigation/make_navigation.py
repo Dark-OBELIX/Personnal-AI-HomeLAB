@@ -330,7 +330,7 @@ PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/syst
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
-                 "/local/jarvis-chat-card.js": 10, "/local/appart-3d-card.js": 3}   # cartes hors onglets : URL → version (cache des navigateurs)
+                 "/local/jarvis-chat-card.js": 11, "/local/appart-3d-card.js": 3}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)

@@ -9,8 +9,9 @@
  *   ⚡ Jarvis   mot « Jarvis » dans la phrase : Claude Haiku 5.5, demande courte sur la maison ou recherche simple ;
  *   🧠 Friday   mot « Friday » dans la phrase : Claude Opus 5.5, tâches complexes (administrateurs).
  * La réponse s'affiche au fil de l'eau (flux SSE) ; les outils utilisés (fichiers lus, maison, web) s'affichent
- * en gris, la réflexion résumée est repliée. 🎤 : dictée du navigateur quand elle existe (sinon le clavier
- * de l'iPhone a sa propre dictée). Coûts (conversation, jetons, mois) en haut à droite du schéma.
+ * en gris, la réflexion résumée est repliée. 🎤 : dictée par la chaîne vocale de HA (micro → Whisper du serveur,
+ * pipeline « Jarvis », fin au silence ; marche dans l'appli iPhone), sinon dictée du navigateur ; 2e appui = stop.
+ * Coûts (conversation, jetons, mois) en haut à droite du schéma.
  * 🔊 : réponse lue à voix haute avec la voix Piper de HA (la même que Jarvis) ; toujours lue quand la question
  * a été dictée au 🎤, et le micro se rouvre après la réponse lue (conversation à la voix ; silence = fin).
  * Une réponse longue : on lit le début, la suite reste à l'écran.
@@ -501,9 +502,113 @@ class JarvisChatCard extends HTMLElement {
     this._basDePage(true);
   }
 
-  // Dictée : API de reconnaissance vocale du navigateur (Chrome, Safari) ; absente dans certaines applis
-  // auto : micro rouvert après une réponse lue (si le navigateur le refuse sans geste, on le dit)
-  _dicter(auto = false) {
+  // Dictée : d'abord la chaîne vocale de HA (micro → Whisper du serveur, comme l'Assist de HA : marche dans l'appli
+  // iPhone, où la reconnaissance du navigateur est absente ou refusée), sinon celle du navigateur.
+  // auto : micro rouvert après une réponse lue. 2e appui sur 🎤 pendant l'écoute : on arrête et on transcrit.
+  async _dicter(auto = false) {
+    if (this._ecoute) { if (this._finMicro) this._finMicro(); return; }
+    if (this._busy) return;
+    try {
+      if (await this._dicterHA(auto)) return;
+    } catch (e) {
+      console.warn("Jarvis : dictée par HA impossible", e);
+      if (e && e.name === "NotAllowedError") {
+        this._msg = auto ? "Le micro ne s'est pas rouvert : touche 🎤." : "Micro refusé : autorise le micro pour l'appli Home Assistant (Réglages de l'iPhone).";
+        this._paint(); return;
+      }
+    }
+    this._dicterNavigateur(auto);
+  }
+
+  // Chaîne vocale de HA, étape « stt » seule : audio PCM 16 kHz 16 bits mono envoyé en binaire sur le WebSocket de HA
+  // (assist_pipeline/run) ; HA détecte la fin de la phrase (silence) et renvoie le texte. false = pas disponible.
+  async _dicterHA(auto) {
+    const conn = this._hass && this._hass.connection;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !conn || !conn.socket) return false;
+    if (this._pipeline === undefined) {
+      const l = await this._hass.callWS({ type: "assist_pipeline/pipeline/list" });
+      const avecStt = (l.pipelines || []).filter((p) => p.stt_engine);
+      const p = avecStt.find((x) => /jarvis/i.test(x.name)) || avecStt.find((x) => x.id === l.preferred_pipeline) || avecStt[0];
+      this._pipeline = p ? p.id : null;
+    }
+    if (!this._pipeline) return false;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    const base = !auto && this._el.saisie.value ? this._el.saisie.value + " " : "";
+    if (auto) this._el.saisie.value = "";
+    this._ecoute = true;
+    this._el.micro.classList.add("actif");
+    this._noeud("jarvis", "actif", "🎤 j'écoute");
+    this._debloquerAudio();
+    let stream, src, proc, unsub, handler = null, fini = false, envoyer = true, minuteur;
+    const attente = [];                               // audio capté avant que HA donne le canal binaire
+    const envoi = (pcm) => {
+      const b = new Uint8Array(pcm.byteLength + 1); b[0] = handler; b.set(new Uint8Array(pcm.buffer), 1);
+      conn.socket.send(b);
+    };
+    const finirAudio = () => {                        // plus de son : coupe le micro, prévient HA (octet seul)
+      if (!envoyer) return;
+      envoyer = false;
+      try { proc && proc.disconnect(); src && src.disconnect(); } catch (e) { /* rien */ }
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (handler !== null) conn.socket.send(new Uint8Array([handler]));
+      if (!fini) this._noeud("jarvis", "actif pense", "✍️ transcription");
+    };
+    const terminer = (texte, erreur) => {
+      if (fini) return;
+      fini = true;
+      clearTimeout(minuteur);
+      finirAudio();
+      if (unsub) { try { unsub(); } catch (e) { /* rien */ } }
+      this._finMicro = null;
+      this._ecoute = false;
+      this._el.micro.classList.remove("actif");
+      if (erreur) { this._msg = `Dictée : ${erreur}`; this._paint(); }
+      if (texte && texte.trim()) { this._el.saisie.value = base + texte.trim(); this._dicte = true; this._envoyer(); }
+      else if (!this._busy) this._schemaRepos();      // silence : fin de la conversation à la voix
+    };
+    this._finMicro = finirAudio;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      if (!this._ctx || this._ctx.state === "closed") this._ctx = new AC();
+      await this._ctx.resume();
+      const ratio = this._ctx.sampleRate / 16000;
+      src = this._ctx.createMediaStreamSource(stream);
+      proc = this._ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = (ev) => {
+        if (!envoyer) return;
+        const f = ev.inputBuffer.getChannelData(0), n = Math.floor(f.length / ratio), pcm = new Int16Array(n);
+        for (let i = 0; i < n; i++) {                 // 48 / 44,1 kHz → 16 kHz : moyenne de chaque tranche
+          const a = Math.floor(i * ratio), b = Math.min(f.length, Math.floor((i + 1) * ratio));
+          let s = 0; for (let j = a; j < b; j++) s += f[j];
+          const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
+          pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+        }
+        if (handler === null) attente.push(pcm); else envoi(pcm);
+      };
+      src.connect(proc); proc.connect(this._ctx.destination);
+      unsub = await conn.subscribeMessage((ev) => {
+        if (ev.type === "run-start") {
+          handler = ev.data.runner_data.stt_binary_handler_id;
+          if (envoyer) attente.splice(0).forEach(envoi); else conn.socket.send(new Uint8Array([handler]));
+        } else if (ev.type === "stt-vad-end") finirAudio();
+        else if (ev.type === "stt-end") terminer(((ev.data || {}).stt_output || {}).text || "");
+        else if (ev.type === "error") terminer("", ev.data && ev.data.code === "stt-no-text-recognized" ? "" : ((ev.data || {}).message || "erreur"));
+        else if (ev.type === "run-end") terminer("");
+      }, { type: "assist_pipeline/run", start_stage: "stt", end_stage: "stt", pipeline: this._pipeline,
+           input: { sample_rate: 16000 }, timeout: 60 });
+      minuteur = setTimeout(finirAudio, 30000);       // 30 s au plus
+    } catch (e) {
+      fini = true; finirAudio(); this._finMicro = null;
+      this._ecoute = false; this._el.micro.classList.remove("actif");
+      if (!this._busy) this._schemaRepos();
+      throw e;
+    }
+    return true;
+  }
+
+  // Reconnaissance vocale du navigateur (Chrome, Safari) : secours si la chaîne vocale de HA n'est pas utilisable
+  _dicterNavigateur(auto = false) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { if (!auto) { this._msg = "Dictée non disponible ici : utilise le micro du clavier."; this._paint(); } return; }
     if (this._busy || this._ecoute) return;

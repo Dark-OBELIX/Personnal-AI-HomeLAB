@@ -525,7 +525,9 @@ converties à l'ouverture. Les micros (Assist, pipeline « Jarvis ») restent 10
 **Service** [`services/jarvis`](services/jarvis/jarvis.py) (API HTTP + flux SSE, session HA vérifiée comme
 Routines) et carte [`jarvis-chat-card.js`](homeassistant/www/jarvis-chat-card.js) : conversations gardées
 (`data/jarvis/conversations/`), réponse au fil de l'eau, outils affichés en gris, réflexion résumée repliée,
-🎤 dictée du navigateur (sinon le micro du clavier), dépense du mois.
+🎤 dictée par la **chaîne vocale de HA** (micro → Whisper du serveur, pipeline « Jarvis », comme l'Assist de HA :
+marche dans l'appli iPhone ; audio PCM 16 kHz envoyé sur le WebSocket de HA, `assist_pipeline/run` étape `stt` ; fin
+au silence, 30 s au plus, 2e appui = stop), sinon dictée du navigateur ; dépense du mois.
 
 **Outils de Friday (Opus)** : recherche web ; lecture des états de HA (modèle Jinja2) et actions sur la maison (domaines
 `light`, `switch`, `scene`, `script`, `cover`, `climate`, `media_player`, `input_*`, `todo`… jamais HA lui-même) ;
