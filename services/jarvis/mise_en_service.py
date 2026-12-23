@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import os
 import re
 import subprocess
 import sys
@@ -46,9 +47,15 @@ SECRETS = [
 ]
 
 
+# L'atelier appartient à l'utilisateur du conteneur (1000) : git (root) le juge « douteux ». L'exception passe par
+# l'environnement (GIT_CONFIG_*), seule façon d'atteindre aussi le sous-processus upload-pack de « git fetch ».
+GIT_ENV = {**os.environ, "GIT_CONFIG_COUNT": "2",
+           "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": str(ATELIER),
+           "GIT_CONFIG_KEY_1": "safe.directory", "GIT_CONFIG_VALUE_1": f"{ATELIER}/.git"}
+
+
 def git(*args: str, ok=(0,)) -> str:
-    r = subprocess.run(["git", "-c", f"safe.directory={ATELIER}", "-c", f"safe.directory={ATELIER}/.git",
-                        "-C", str(DEPOT), *args], capture_output=True, text=True, timeout=120)
+    r = subprocess.run(["git", "-C", str(DEPOT), *args], capture_output=True, text=True, timeout=120, env=GIT_ENV)
     if r.returncode not in ok:
         raise RuntimeError(f"git {' '.join(args[:3])} : {(r.stderr or r.stdout).strip()[:400]}")
     return r.stdout
