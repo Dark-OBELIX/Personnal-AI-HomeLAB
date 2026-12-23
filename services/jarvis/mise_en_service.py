@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import fcntl
 import json
-import os
 import re
 import subprocess
 import sys
@@ -47,15 +46,13 @@ SECRETS = [
 ]
 
 
-# L'atelier appartient à l'utilisateur du conteneur (1000) : git (root) le juge « douteux ». L'exception passe par
-# l'environnement (GIT_CONFIG_*), seule façon d'atteindre aussi le sous-processus upload-pack de « git fetch ».
-GIT_ENV = {**os.environ, "GIT_CONFIG_COUNT": "2",
-           "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": str(ATELIER),
-           "GIT_CONFIG_KEY_1": "safe.directory", "GIT_CONFIG_VALUE_1": f"{ATELIER}/.git"}
+# L'atelier appartient à l'utilisateur du conteneur (1000) : git (root) le juge « douteux ». L'exception est passée
+# au sous-processus qui lit l'atelier (--upload-pack), sans toucher à la config globale de root.
+UPLOAD_PACK = f"git -c safe.directory={ATELIER} -c safe.directory={ATELIER}/.git upload-pack"
 
 
 def git(*args: str, ok=(0,)) -> str:
-    r = subprocess.run(["git", "-C", str(DEPOT), *args], capture_output=True, text=True, timeout=120, env=GIT_ENV)
+    r = subprocess.run(["git", "-C", str(DEPOT), *args], capture_output=True, text=True, timeout=120)
     if r.returncode not in ok:
         raise RuntimeError(f"git {' '.join(args[:3])} : {(r.stderr or r.stdout).strip()[:400]}")
     return r.stdout
@@ -114,7 +111,7 @@ def mettre_en_service(dem: dict) -> dict:
     except RuntimeError as exc:
         return {"ok": False, "statut": "refusé", "detail": f"dépôt pas à jour avec GitHub : {exc}"}
     avant = git("rev-parse", "HEAD").strip()
-    git("fetch", "-q", str(ATELIER), f"+{branche}:refs/friday/demande")
+    git("fetch", "-q", f"--upload-pack={UPLOAD_PACK}", str(ATELIER), f"+{branche}:refs/friday/demande")
     commits = [l[2:] for l in git("cherry", "HEAD", "refs/friday/demande").splitlines() if l.startswith("+ ")]
     if not commits:
         return {"ok": True, "statut": "rien à faire", "detail": "tout est déjà en service", "commits": []}
