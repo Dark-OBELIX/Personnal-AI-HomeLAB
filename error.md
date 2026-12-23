@@ -265,3 +265,15 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
 - **Correction** : verdict « impossible » → phrase cochée avec la raison ; au passage suivant, les phrases déjà jugées
   impossibles sont cochées ; une erreur technique ou une phrase apprise qui revient est réessayée (3 fois au plus).
 - **Éviter** : tout état final d'un traitement doit sortir la phrase de la file d'attente.
+
+## Mise en service de Friday : « propriétaire douteux » sur l'atelier (23/12/2026)
+
+- **Symptôme** : l'outil `mettre_en_service` renvoie « erreur » ; journal de `homelab-friday.service` :
+  `git fetch /opt/stacks/jarvis-atelier : fatal : propriétaire douteux détecté dans le dépôt`.
+- **Cause** : le script de l'hôte tourne en root, l'atelier appartient à l'utilisateur du conteneur (1000). Ni
+  `git -c safe.directory=…` ni les variables `GIT_CONFIG_*` n'atteignent le sous-processus `upload-pack` qui lit
+  l'atelier pendant le `fetch`.
+- **Correction** : `git fetch --upload-pack="git -c safe.directory=<atelier> -c safe.directory=<atelier>/.git upload-pack"`
+  (sans toucher à la config globale de root).
+- **Éviter** : pour lire depuis root un dépôt appartenant à un autre utilisateur, passer l'exception au processus qui
+  lit vraiment ce dépôt (`--upload-pack`), pas seulement au git appelant.
