@@ -246,7 +246,8 @@ lancement de HA.
   | Lave-linge (tambour qui tourne) | `sensor.salle_de_bain_lave_linge_etat_actuel` | lecture seule |
   | Imprimante 3D du bas (statut, %) | `sensor.bureau_neptune_4pro_current_print_state` / `_progress` | lecture seule |
 
-  Portes, fenêtres, clim et imprimante du haut : pas de capteur, **simulés** dans la maquette (« non lié »).
+  Fenêtres, clim et imprimante du haut : pas de capteur, **simulés** dans la maquette (« non lié »). Portes : fonction
+  désactivée pour l'instant (`PORTES = false` dans la maquette), dessinées dans leur position habituelle.
 
 ### Lampe du salon (prise LSC, Tuya Local à travers La Bourgogne)
 
