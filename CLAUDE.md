@@ -102,5 +102,8 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
 
 ## En cours / idées en attente
 
-La liste des chantiers est dans `TODO.md` (« to-do domotique »), **fichier privé hors Git** (laptop seulement) : la ressortir quand Hugo la demande,
-la tenir à jour (retirer ce qui est fait ou abandonné, ajouter ce qui est reporté). Proposer, ne pas faire d'office.
+La liste des chantiers (« to-do domotique ») est la liste HA **🤖 To-do Jarvis** (`todo.to_do_jarvis`, page Listes,
+admins) depuis le 28/12/2026 : titre court, détail = « Rubrique : … » + texte, état TODO / BACKLOG (1re ligne
+`#backlog` du détail). La lire et la tenir à jour par le connecteur MCP (`todo` : lire, ajouter, cocher, supprimer)
+ou l'API de HA ; la ressortir quand Hugo la demande. `TODO.md` (laptop, hors Git) n'est plus qu'une archive.
+Proposer, ne pas faire d'office.
