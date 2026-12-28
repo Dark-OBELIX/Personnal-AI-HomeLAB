@@ -744,6 +744,8 @@ Onglet Bureau → Sécurité, carte [`sentinelle-card.js`](homeassistant/www/sen
 
 - **Ports pièges** (21, 23, 445, 3389…) : rien n'écoute ; une tentative = **alerte** (balayage du réseau).
 - **Internet → serveur** (bloqué, en info), **SSH refusé**, **connexion HA refusée** (alerte à partir de 3).
+- **Bruit ignoré** : DHCP, mDNS, LLMNR, SSDP ; tout paquet vers une adresse de groupe (multicast, broadcast) ;
+  depuis un appareil de la **maison** en IPv6 public : WS-Discovery (3702) et le port 18555 (annonces locales).
 - **Registre des appareils par MAC** (d'après Info Wi-Fi) : IP, 🔒 IP fixe / 🔓 dynamique, statut ✅ connu /
   ❔ à confirmer / 🚫 suspect ; nouvel appareil → notification « C'est OK » / « Je ne connais pas ».
   `script.sentinelle_appareil` (mac, action : valider, suspect, oublier).

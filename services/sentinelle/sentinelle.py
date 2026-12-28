@@ -39,6 +39,9 @@ AFFICHES = 40            # événements envoyés à HA
 # Vador-2 (MAC Wi-Fi, adresse Tailscale) : un SSH refusé, c'est en général sa clé SSH verrouillée
 PC_CONNUS = {"44:a3:bb:54:14:6a", "100.101.248.15"}
 BRUIT = {67, 68, 546, 547, 5353, 5355, 1900}   # DHCP, mDNS, LLMNR, SSDP : pas des attaques
+# Bruit des appareils de la maison en IPv6 public (ignoré seulement s'il vient de la maison, pas d'Internet) :
+# 3702 = WS-Discovery (Windows, imprimantes), 18555 = annonces d'un appareil de la maison (vu 21 fois en déc. 2026)
+BRUIT_MAISON6 = {3702, 18555}
 PORTS = {21: "FTP", 23: "Telnet", 25: "SMTP", 110: "POP3", 135: "RPC Windows", 139: "NetBIOS",
          445: "SMB (partage Windows)", 1433: "SQL Server", 3306: "MySQL", 3389: "Bureau à distance",
          5900: "VNC", 6379: "Redis", 8080: "HTTP alternatif", 8888: "HTTP alternatif",
@@ -80,14 +83,20 @@ def pare_feu(depuis: float, jusqua: float) -> list[dict]:
     prefixes = prefixes_ipv6()
     for ligne in texte.splitlines():
         src = re.search(r"\bSRC=(\S+)", ligne)
+        dst = re.search(r"\bDST=(\S+)", ligne)
         port = re.search(r"\bDPT=(\d+)", ligne)
         if not src:
             continue
+        if dst and (dst.group(1).lower().startswith("ff") or dst.group(1) == "255.255.255.255"
+                    or ipaddress.ip_address(dst.group(1)).is_multicast):
+            continue   # envoyé à un groupe (multicast, broadcast) : annonce sur le réseau, pas vers le serveur
         if "sentinelle-internet" in ligne and (src.group(1) == "0.0.0.0" or (port and int(port.group(1)) in BRUIT)):
             continue   # bruit normal du réseau : demandes DHCP, annonces mDNS
         if "sentinelle-piege" in ligne:
             cible = pieges
         elif any(ipaddress.ip_address(src.group(1)) in p for p in prefixes if ":" in src.group(1)):
+            if port and int(port.group(1)) in BRUIT_MAISON6:
+                continue      # découverte d'appareils entre machines de la maison
             cible = maison6   # appareil de la maison qui parle au serveur par son adresse IPv6 publique
         else:
             cible = internet
