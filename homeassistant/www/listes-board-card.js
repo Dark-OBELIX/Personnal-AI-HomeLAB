@@ -6,9 +6,14 @@
  *     - { entity: todo.liste_de_courses, nom: "Courses", icone: "🛒", couleur: vert }
  *     - { entity: todo.to_do_hugo, nom: "To-do Hugo", icone: "👨", couleur: bleu }
  *
- * - En-tête en pastille colorée + nombre de tâches à faire ; tâches en cartes (case à cocher, note, échéance).
- * - « + Nouvelle tâche » en bas de chaque colonne ; toucher le texte d'une tâche pour le modifier ; ✕ pour la
- *   supprimer ; terminées repliées sous la colonne (« Vider » retire les terminées de cette liste).
+ * - En-tête en pastille colorée + nombre de tâches à faire ; tâches en cartes (case à cocher, titre, échéance ;
+ *   📝 = la tâche a un détail).
+ * - « + Nouvelle tâche » en bas de chaque colonne (le texte devient le titre) ; toucher une carte l'ouvre : titre,
+ *   détail, état ; ✕ pour la supprimer ; terminées repliées sous la colonne (« Vider » retire les terminées).
+ * - États (option « etats: true » d'une liste) : TODO ou BACKLOG, en pastille sur la carte (la toucher bascule) ;
+ *   les TODO sont toujours au-dessus des BACKLOG. HA n'a pas d'état personnalisé : BACKLOG = 1re ligne
+ *   « #backlog » du détail (description de la tâche), masquée ici ; sans marqueur (tâche ajoutée par Jarvis,
+ *   Assist ou l'appli) = TODO.
  * - Données en direct : WebSocket todo/item/subscribe ; actions todo.add_item / update_item / remove_item /
  *   remove_completed_items (droits de l'utilisateur connecté). Sur téléphone : colonnes en défilement horizontal.
  * Couleurs : vert, bleu, rose, orange, violet, gris (teintes claires, suivent le thème clair / sombre).
@@ -16,6 +21,10 @@
 const COULEURS = { vert: "#4f9d69", bleu: "#3f7fd0", rose: "#c8559a", orange: "#d9822b", violet: "#8a63c9", gris: "#8a8f98" };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const MARQUE_BACKLOG = /^#backlog[ \t]*(?:\r?\n|$)/i;
+// description HA → { backlog, detail } ; et l'inverse
+const lire = (it) => { const d = it.description || ""; const b = MARQUE_BACKLOG.test(d); return { backlog: b, detail: (b ? d.replace(MARQUE_BACKLOG, "") : d).trim() }; };
+const ecrire = (backlog, detail) => { const t = (detail || "").trim(); return backlog ? "#backlog" + (t ? "\n" + t : "") : t; };
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 // échéance → [texte, classe] : en retard (rouge), aujourd'hui (orange), sinon neutre
@@ -41,7 +50,7 @@ class ListesBoardCard extends HTMLElement {
     this._listes = config.listes.map((l) => ({ ...l }));   // copie : HA donne une config gelée (non modifiable)
     this._items = {};          // entité → éléments (todo/item/subscribe)
     this._unsubs = [];
-    this._edition = null;      // { entity, uid } : texte en cours de modification (pas de rendu pendant ce temps)
+    this._ouverte = null;      // { entity, uid, backlog } : carte ouverte (pas de nouveau rendu de sa colonne)
     try { this._ouvertes = new Set(JSON.parse(localStorage.getItem("listes-board-faits") || "[]")); } catch (e) { this._ouvertes = new Set(); }
   }
 
@@ -115,6 +124,30 @@ class ListesBoardCard extends HTMLElement {
         .suppr { flex: none; opacity: .35; border: 0; background: none; cursor: pointer; padding: 0 2px; font-size: 13px;
                  color: var(--secondary-text-color); transition: opacity .2s; }
         @media (hover: none) { .suppr { opacity: .55; } }
+        .carte { cursor: pointer; }
+        .carte.ouverte { cursor: default; flex-direction: column; gap: 8px; border-color: var(--c); }
+        .tete { display: flex; align-items: flex-start; gap: 10px; width: 100%; }
+        .bas { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .bas:empty { display: none; }
+        .bas .badge { margin-top: 0; }
+        .note { font-size: 12px; color: var(--secondary-text-color); }
+        .etat { border: 0; cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+                padding: 2px 8px; border-radius: 6px; }
+        .etat.todo { background: color-mix(in srgb, var(--c) 22%, transparent); color: color-mix(in srgb, var(--c) 75%, var(--primary-text-color)); }
+        .etat.backlog { background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent); color: var(--secondary-text-color); }
+        .editeur { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+        .editeur input, .editeur textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 7px 9px;
+                border-radius: 8px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color);
+                color: var(--primary-text-color); }
+        .editeur input:focus, .editeur textarea:focus { outline: none; border-color: var(--c); }
+        .editeur textarea { resize: vertical; min-height: 70px; }
+        .choix { display: flex; gap: 6px; }
+        .choix .etat { padding: 5px 12px; font-size: 12px; opacity: .55; }
+        .choix .etat.on { opacity: 1; outline: 1.5px solid currentColor; }
+        .actions { display: flex; justify-content: flex-end; gap: 8px; }
+        .bouton { border: 1px solid var(--divider-color, #ccc); background: none; color: var(--primary-text-color); cursor: pointer;
+                  font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; }
+        .bouton.on { background: var(--c); border-color: var(--c); color: #fff; }
         .edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 2px 4px; border-radius: 6px;
                 border: 1px solid var(--c); background: var(--card-background-color); color: var(--primary-text-color); }
         .vide { padding: 8px 6px 2px; font-size: 13px; color: var(--secondary-text-color); }
@@ -153,6 +186,13 @@ class ListesBoardCard extends HTMLElement {
         this._action("add_item", { entity: l.entity, donnees: { item: texte } });
       });
       col.addEventListener("click", (e) => this._clic(l, e));
+      col.addEventListener("keydown", (e) => {            // carte ouverte : Entrée dans le titre = enregistrer, Échap = fermer
+        const carte = e.target.closest && e.target.closest(".carte.ouverte");
+        if (!carte) return;
+        const it = (this._items[l.entity] || []).find((x) => x.uid === carte.dataset.uid);
+        if (e.key === "Enter" && e.target.classList.contains("ed-titre") && it) { e.preventDefault(); this._enregistrer(l, carte, it); }
+        else if (e.key === "Escape") { this._ouverte = null; this._colonne(l, true); }
+      });
       this._titre(l);
       this._colonne(l);
     });
@@ -165,32 +205,44 @@ class ListesBoardCard extends HTMLElement {
     l._col.querySelector(".nom").textContent = `${l.icone ? l.icone + " " : ""}${nom}`;
   }
 
-  _carte(it, fait) {
-    const e = echeance(it.due);
-    return `<div class="carte${fait ? " fait" : ""}" data-uid="${esc(it.uid)}">
-      <button class="coche" data-act="coche" aria-label="${fait ? "Remettre à faire" : "Terminer"}">${fait ? "✓" : ""}</button>
-      <div class="txt"><div class="t" data-act="edit">${esc(it.summary)}</div>
-        ${it.description ? `<div class="d">${esc(it.description)}</div>` : ""}
-        ${e && !fait ? `<span class="badge ${e[1]}">📅 ${esc(e[0])}</span>` : ""}</div>
-      <button class="suppr" data-act="suppr" aria-label="Supprimer">✕</button>
+  _carte(l, it, fait) {
+    const e = echeance(it.due), { backlog, detail } = lire(it);
+    const ouverte = this._ouverte && this._ouverte.entity === l.entity && this._ouverte.uid === it.uid;
+    const tete = `<div class="tete">
+        <button class="coche" data-act="coche" aria-label="${fait ? "Remettre à faire" : "Terminer"}">${fait ? "✓" : ""}</button>
+        <div class="txt"><div class="t">${esc(it.summary)}</div>
+          ${ouverte ? "" : `<div class="bas">${l.etats && !fait ? `<button class="etat ${backlog ? "backlog" : "todo"}" data-act="etat" title="Changer d'état">${backlog ? "BACKLOG" : "TODO"}</button>` : ""}${e && !fait ? `<span class="badge ${e[1]}">📅 ${esc(e[0])}</span>` : ""}${detail ? `<span class="note" title="Détail">📝</span>` : ""}</div>`}</div>
+        <button class="suppr" data-act="suppr" aria-label="Supprimer">✕</button>
+      </div>`;
+    if (!ouverte) return `<div class="carte${fait ? " fait" : ""}" data-uid="${esc(it.uid)}" data-act="ouvrir">${tete}</div>`;
+    const etat = this._ouverte.backlog;
+    return `<div class="carte ouverte${fait ? " fait" : ""}" data-uid="${esc(it.uid)}">
+      <div class="editeur">
+        <input class="ed-titre" value="${esc(it.summary)}" placeholder="Titre" enterkeyhint="done">
+        <textarea class="ed-detail" placeholder="Détail (facultatif)">${esc(detail)}</textarea>
+        ${l.etats ? `<div class="choix"><button class="etat todo${etat ? "" : " on"}" data-act="choix" data-v="todo">TODO</button><button class="etat backlog${etat ? " on" : ""}" data-act="choix" data-v="backlog">BACKLOG</button></div>` : ""}
+        ${e ? `<span class="badge ${e[1]}">📅 ${esc(e[0])}</span>` : ""}
+        <div class="actions"><button class="bouton" data-act="fermer">Fermer</button><button class="bouton on" data-act="enregistrer">Enregistrer</button></div>
+      </div>
     </div>`;
   }
 
-  _colonne(l) {
-    if (!l._col || (this._edition && this._edition.entity === l.entity)) return;   // pas pendant une modification
+  _colonne(l, force = false) {
+    if (!l._col || (this._ouverte && this._ouverte.entity === l.entity && !force)) return;   // pas pendant une modification
     const items = this._items[l.entity];
-    const afaire = (items || []).filter((x) => x.status !== "completed");
+    let afaire = (items || []).filter((x) => x.status !== "completed");
+    if (l.etats) afaire = [...afaire.filter((x) => !lire(x).backlog), ...afaire.filter((x) => lire(x).backlog)];   // TODO avant BACKLOG
     const faits = (items || []).filter((x) => x.status === "completed");
     l._col.querySelector(".n").textContent = items ? afaire.length : "…";
     l._col.querySelector(".cartes").innerHTML = !items ? "" : afaire.length
-      ? afaire.map((x) => this._carte(x, false)).join("") : `<div class="vide">Rien à faire 🎉</div>`;
+      ? afaire.map((x) => this._carte(l, x, false)).join("") : `<div class="vide">Rien à faire 🎉</div>`;
     const ouvert = this._ouvertes.has(l.entity);
     l._col.querySelector(".faits").innerHTML = !faits.length ? "" : `
       <div class="faits-tete">
         <button class="lien" data-act="faits">${ouvert ? "▾" : "▸"} ${faits.length} terminée${faits.length > 1 ? "s" : ""}</button>
         ${ouvert ? `<button class="lien droite" data-act="vider">Vider</button>` : ""}
       </div>
-      ${ouvert ? `<div class="cartes">${faits.map((x) => this._carte(x, true)).join("")}</div>` : ""}`;
+      ${ouvert ? `<div class="cartes">${faits.map((x) => this._carte(l, x, true)).join("")}</div>` : ""}`;
   }
 
   _clic(l, e) {
@@ -202,8 +254,23 @@ class ListesBoardCard extends HTMLElement {
       this._action("update_item", { entity: l.entity, donnees: { item: uid, status: it.status === "completed" ? "needs_action" : "completed" } });
     } else if (act === "suppr" && it) {
       this._action("remove_item", { entity: l.entity, donnees: { item: uid } });
-    } else if (act === "edit" && it && !this._edition) {
-      this._modifier(l, b, it);
+    } else if (act === "etat" && it) {                // pastille : bascule TODO ↔ BACKLOG
+      const { backlog, detail } = lire(it);
+      this._action("update_item", { entity: l.entity, donnees: { item: uid, description: ecrire(!backlog, detail) } });
+    } else if (act === "ouvrir" && it) {
+      const avant = this._ouverte && this._listes.find((x) => x.entity === this._ouverte.entity);
+      this._ouverte = { entity: l.entity, uid, backlog: lire(it).backlog };
+      if (avant && avant !== l) this._colonne(avant, true);
+      this._colonne(l, true);
+      const t = l._col.querySelector(".carte.ouverte .ed-titre");
+      if (t) t.focus();
+    } else if (act === "choix") {
+      this._ouverte.backlog = b.dataset.v === "backlog";
+      carte.querySelectorAll(".choix .etat").forEach((x) => x.classList.toggle("on", x === b));
+    } else if (act === "fermer") {
+      this._ouverte = null; this._colonne(l, true);
+    } else if (act === "enregistrer" && it) {
+      this._enregistrer(l, carte, it);
     } else if (act === "faits") {
       if (this._ouvertes.has(l.entity)) this._ouvertes.delete(l.entity); else this._ouvertes.add(l.entity);
       try { localStorage.setItem("listes-board-faits", JSON.stringify([...this._ouvertes])); } catch (err) { /* rien */ }
@@ -213,22 +280,16 @@ class ListesBoardCard extends HTMLElement {
     }
   }
 
-  // modification du texte sur place : Entrée ou sortie du champ = enregistrer, Échap = annuler
-  _modifier(l, el, it) {
-    this._edition = { entity: l.entity, uid: it.uid };
-    const input = document.createElement("input");
-    input.className = "edit"; input.value = it.summary;
-    el.replaceWith(input); input.focus(); input.select();
-    let fini = false;
-    const fin = (garder) => {
-      if (fini) return; fini = true;
-      const texte = input.value.trim();
-      this._edition = null;
-      if (garder && texte && texte !== it.summary) this._action("update_item", { entity: l.entity, donnees: { item: it.uid, rename: texte } });
-      this._colonne(l);
-    };
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fin(true); } else if (e.key === "Escape") fin(false); });
-    input.addEventListener("blur", () => fin(true));
+  // carte ouverte : titre, détail et état enregistrés ensemble (seulement ce qui a changé)
+  _enregistrer(l, carte, it) {
+    const titre = carte.querySelector(".ed-titre").value.trim();
+    const desc = ecrire(l.etats && this._ouverte.backlog, carte.querySelector(".ed-detail").value);
+    const donnees = { item: it.uid };
+    if (titre && titre !== it.summary) donnees.rename = titre;
+    if (desc !== (it.description || "")) donnees.description = desc;
+    this._ouverte = null;
+    this._colonne(l, true);
+    if (Object.keys(donnees).length > 1) this._action("update_item", { entity: l.entity, donnees });
   }
 
   _peindreErreur() {

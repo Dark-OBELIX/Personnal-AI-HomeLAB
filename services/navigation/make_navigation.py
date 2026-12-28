@@ -54,11 +54,12 @@ VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards
     {"type": "energy-sources-table"},
     {"type": "energy-devices-graph"},
 ]}
-# Listes : tableau façon Notion, une colonne par liste (carte homeassistant/www/listes-board-card.js)
+# Listes : tableau façon Notion, une colonne par liste (carte homeassistant/www/listes-board-card.js) ;
+# etats : pastilles TODO / BACKLOG (TODO toujours au-dessus), pas pour les courses
 VUE_LISTES = {"title": "Listes", "path": "listes", "type": "panel", "cards": [{"type": "custom:listes-board-card", "listes": [
     {"entity": "todo.liste_de_courses", "nom": "Courses", "icone": "🛒", "couleur": "vert"},
-    {"entity": "todo.to_do_hugo", "nom": "To-do Hugo", "icone": "👨", "couleur": "bleu"},
-    {"entity": "todo.to_do_flo", "nom": "To-do Flo", "icone": "👩", "couleur": "rose"},
+    {"entity": "todo.to_do_hugo", "nom": "To-do Hugo", "icone": "👨", "couleur": "bleu", "etats": True},
+    {"entity": "todo.to_do_flo", "nom": "To-do Flo", "icone": "👩", "couleur": "rose", "etats": True},
 ]}]}
 # Bureau → Services : détail du capteur « Services » (services/etat/etat.py, packages/services.yaml)
 TABLE_SERVICES = """\
