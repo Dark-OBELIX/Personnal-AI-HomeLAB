@@ -14,6 +14,9 @@
  *   les TODO sont toujours au-dessus des BACKLOG. HA n'a pas d'état personnalisé : BACKLOG = 1re ligne
  *   « #backlog » du détail (description de la tâche), masquée ici ; sans marqueur (tâche ajoutée par Jarvis,
  *   Assist ou l'appli) = TODO.
+ * - « admin: true » : colonne montrée aux administrateurs seulement. « jarvis: true » : bouton « 🤖 Ouvrir avec
+ *   Jarvis » dans la carte ouverte → page Jarvis, nouvelle conversation, tâche écrite dans la saisie (pas envoyée ;
+ *   passage par sessionStorage « jarvis-demande », lu par jarvis-chat-card).
  * - Données en direct : WebSocket todo/item/subscribe ; actions todo.add_item / update_item / remove_item /
  *   remove_completed_items (droits de l'utilisateur connecté). Sur téléphone : colonnes en défilement horizontal.
  * Couleurs : vert, bleu, rose, orange, violet, gris (teintes claires, suivent le thème clair / sombre).
@@ -59,7 +62,10 @@ class ListesBoardCard extends HTMLElement {
   set hass(hass) {
     const premier = !this._hass;
     this._hass = hass;
-    if (premier) { this._construire(); this._abonner(); }
+    if (premier) {
+      if (!(hass.user && hass.user.is_admin)) this._listes = this._listes.filter((l) => !l.admin);
+      this._construire(); this._abonner();
+    }
     else for (const l of this._listes) this._titre(l);
   }
 
@@ -144,10 +150,12 @@ class ListesBoardCard extends HTMLElement {
         .choix { display: flex; gap: 6px; }
         .choix .etat { padding: 5px 12px; font-size: 12px; opacity: .55; }
         .choix .etat.on { opacity: 1; outline: 1.5px solid currentColor; }
-        .actions { display: flex; justify-content: flex-end; gap: 8px; }
+        .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
         .bouton { border: 1px solid var(--divider-color, #ccc); background: none; color: var(--primary-text-color); cursor: pointer;
                   font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; }
         .bouton.on { background: var(--c); border-color: var(--c); color: #fff; }
+        .bouton.jarvis { flex: 1 0 100%; border-color: color-mix(in srgb, var(--c) 60%, transparent);
+                         background: color-mix(in srgb, var(--c) 10%, transparent); }
         .edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 2px 4px; border-radius: 6px;
                 border: 1px solid var(--c); background: var(--card-background-color); color: var(--primary-text-color); }
         .vide { padding: 8px 6px 2px; font-size: 13px; color: var(--secondary-text-color); }
@@ -222,7 +230,7 @@ class ListesBoardCard extends HTMLElement {
         <textarea class="ed-detail" placeholder="Détail (facultatif)">${esc(detail)}</textarea>
         ${l.etats ? `<div class="choix"><button class="etat todo${etat ? "" : " on"}" data-act="choix" data-v="todo">TODO</button><button class="etat backlog${etat ? " on" : ""}" data-act="choix" data-v="backlog">BACKLOG</button></div>` : ""}
         ${e ? `<span class="badge ${e[1]}">📅 ${esc(e[0])}</span>` : ""}
-        <div class="actions"><button class="bouton" data-act="fermer">Fermer</button><button class="bouton on" data-act="enregistrer">Enregistrer</button></div>
+        <div class="actions">${l.jarvis ? `<button class="bouton jarvis" data-act="jarvis" title="Nouvelle conversation avec Jarvis sur cette tâche">🤖 Ouvrir avec Jarvis</button>` : ""}<button class="bouton" data-act="fermer">Fermer</button><button class="bouton on" data-act="enregistrer">Enregistrer</button></div>
       </div>
     </div>`;
   }
@@ -271,6 +279,14 @@ class ListesBoardCard extends HTMLElement {
       this._ouverte = null; this._colonne(l, true);
     } else if (act === "enregistrer" && it) {
       this._enregistrer(l, carte, it);
+    } else if (act === "jarvis" && it) {              // nouvelle conversation Jarvis, tâche écrite dans la saisie
+      const titre = carte.querySelector(".ed-titre").value.trim() || it.summary;
+      const detail = carte.querySelector(".ed-detail").value.trim();
+      const texte = `Friday, on s'occupe de cette tâche de ma to-do : « ${titre} ».${detail ? `\nDétail : ${detail}` : ""}`;
+      try { sessionStorage.setItem("jarvis-demande", texte); } catch (err) { /* rien */ }
+      this._ouverte = null;
+      history.pushState(null, "", "/jarvis/jarvis");
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     } else if (act === "faits") {
       if (this._ouvertes.has(l.entity)) this._ouvertes.delete(l.entity); else this._ouvertes.add(l.entity);
       try { localStorage.setItem("listes-board-faits", JSON.stringify([...this._ouvertes])); } catch (err) { /* rien */ }

@@ -60,6 +60,9 @@ VUE_LISTES = {"title": "Listes", "path": "listes", "type": "panel", "cards": [{"
     {"entity": "todo.liste_de_courses", "nom": "Courses", "icone": "🛒", "couleur": "vert"},
     {"entity": "todo.to_do_hugo", "nom": "To-do Hugo", "icone": "👨", "couleur": "bleu", "etats": True},
     {"entity": "todo.to_do_flo", "nom": "To-do Flo", "icone": "👩", "couleur": "rose", "etats": True},
+    # chantiers du homelab (repris de TODO.md le 28/12) : admins seulement, bouton « Ouvrir avec Jarvis »
+    {"entity": "todo.to_do_jarvis", "nom": "To-do Jarvis", "icone": "🤖", "couleur": "violet", "etats": True,
+     "admin": True, "jarvis": True},
 ]}]}
 # Bureau → Services : détail du capteur « Services » (services/etat/etat.py, packages/services.yaml)
 TABLE_SERVICES = """\

@@ -154,7 +154,7 @@ class JarvisChatCard extends HTMLElement {
   }
 
   disconnectedCallback() { clearTimeout(this._minuteProf); this._minuteProf = null; }
-  connectedCallback() { if (this._hass && !this._minuteProf) this._suivreProf(); }
+  connectedCallback() { if (this._hass && !this._minuteProf) this._suivreProf(); if (this._hass) this._prendreDemande(); }
 
   // Conversation à la voix : après la réponse lue, le micro se rouvre (rien de dit → la boucle s'arrête)
   _apresParole() {
@@ -356,10 +356,28 @@ class JarvisChatCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    this._prendreDemande();
     if (first) { this._refresh(); this._schemaRepos(); this._suivreProf(); }
   }
 
   getCardSize() { return 14; }
+
+  // Demande venue d'une autre page (bouton « Ouvrir avec Jarvis » des Listes : sessionStorage « jarvis-demande ») :
+  // nouvelle conversation, texte écrit dans la saisie, PAS envoyé (Hugo relit, choisit Jarvis / Friday, envoie).
+  _prendreDemande() {
+    let t = null;
+    try { t = sessionStorage.getItem("jarvis-demande"); if (t !== null) sessionStorage.removeItem("jarvis-demande"); } catch (e) { /* rien */ }
+    if (t !== null) { this._demande = t; this._restaure = true; this._conv = null; }
+    if (this._demande == null || !this._el || this._busy) return;
+    const texte = this._demande;
+    this._demande = null;
+    this._conv = null;
+    this._paint();
+    const z = this._el.saisie;
+    z.value = texte;
+    z.style.height = "auto"; z.style.height = Math.min(z.scrollHeight, 160) + "px";
+    z.focus();
+  }
 
   // ── API ──────────────────────────────────────────────────────────────────
 
@@ -831,6 +849,7 @@ class JarvisChatCard extends HTMLElement {
     this._el.saisie.placeholder = "Allume le salon · Jarvis, … · Friday, …";
     this._el.envoyer.disabled = this._busy;
     this._peindreMessages();
+    if (this._demande != null) setTimeout(() => this._prendreDemande(), 0);
   }
 
   _peindreMessages() {
