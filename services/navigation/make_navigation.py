@@ -54,11 +54,12 @@ VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards
     {"type": "energy-sources-table"},
     {"type": "energy-devices-graph"},
 ]}
-VUE_LISTES = {"title": "Listes", "path": "listes", "type": "sections", "max_columns": 3, "sections": [
-    {"type": "grid", "cards": [{"type": "todo-list", "entity": e, "title": titre, "grid_options": {"columns": "full"}}]}
-    for e, titre in (("todo.liste_de_courses", "🛒 Liste de courses"), ("todo.to_do_hugo", "👨 To-do Hugo"),
-                     ("todo.to_do_flo", "👩 To-do Flo"))
-]}
+# Listes : tableau façon Notion, une colonne par liste (carte homeassistant/www/listes-board-card.js)
+VUE_LISTES = {"title": "Listes", "path": "listes", "type": "panel", "cards": [{"type": "custom:listes-board-card", "listes": [
+    {"entity": "todo.liste_de_courses", "nom": "Courses", "icone": "🛒", "couleur": "vert"},
+    {"entity": "todo.to_do_hugo", "nom": "To-do Hugo", "icone": "👨", "couleur": "bleu"},
+    {"entity": "todo.to_do_flo", "nom": "To-do Flo", "icone": "👩", "couleur": "rose"},
+]}]}
 # Bureau → Services : détail du capteur « Services » (services/etat/etat.py, packages/services.yaml)
 TABLE_SERVICES = """\
 {% set l = state_attr('sensor.services', 'services') or [] %}
@@ -331,7 +332,7 @@ PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/syst
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
-                 "/local/jarvis-chat-card.js": 11, "/local/appart-3d-card.js": 3}   # cartes hors onglets : URL → version (cache des navigateurs)
+                 "/local/jarvis-chat-card.js": 11, "/local/appart-3d-card.js": 3, "/local/listes-board-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)

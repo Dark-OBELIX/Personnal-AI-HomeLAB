@@ -23,6 +23,7 @@ homeassistant/www/*
 !homeassistant/www/sentinelle-card.js
 !homeassistant/www/jarvis-chat-card.js
 !homeassistant/www/appart-3d-card.js
+!homeassistant/www/listes-board-card.js
 
 # AdGuard Home : configuration générée (contient le mot de passe administrateur)
 adguardhome/
