@@ -9,7 +9,8 @@ Une seule conversation, trois étages choisis par message (route()) :
               administrateurs) : lit le dépôt, écrit dans l'ATELIER (copie Git à part, une branche par
               conversation), lit et pilote la maison, cherche sur le web. Outil « mettre_en_service » : la
               branche est mise en service SANS validation de Hugo si elle ne touche que la config HA
-              (homeassistant/packages/*.yaml) et les docs (README.md, error.md) ; c'est le script de l'hôte
+              (homeassistant/packages/*.yaml), les cartes existantes (homeassistant/www/*-card.js) et les docs
+              (README.md, error.md) ; c'est le script de l'hôte
               mise_en_service.py (unité homelab-friday.path) qui revérifie tout, applique, recharge HA, pousse
               sur GitHub et prévient Hugo (retour arrière si la config est invalide). Le reste : Hugo fusionne.
   Interlocuteur gardé (réglage « garder », activé par défaut) : après « Jarvis » ou « Friday », les messages
@@ -322,10 +323,12 @@ OUTILS_JARVIS = [
      "input_schema": _schema({"message": {"type": "string"}}, ["message"])},
     {"name": "mettre_en_service", "eager_input_streaming": True,
      "description": "Met en service la branche de cette conversation, sans attendre Hugo : seulement si les commits ne "
-                    "touchent que homeassistant/packages/<fichier>.yaml (ajout ou modification), README.md et error.md. "
-                    "Appelle « enregistrer » avant. Le serveur recale la branche sur le dépôt, revérifie (périmètre, "
-                    "aucun secret), applique, valide la config HA, recharge le YAML, pousse sur GitHub et prévient "
-                    "Hugo ; config invalide → retour arrière. Prend jusqu'à 2 minutes. Renvoie le résultat.",
+                    "touchent que homeassistant/packages/<fichier>.yaml (ajout ou modification), les cartes existantes "
+                    "homeassistant/www/<nom>-card.js (modification), README.md et error.md. Appelle « enregistrer » "
+                    "avant. Le serveur recale la branche sur le dépôt, revérifie (périmètre, aucun secret), applique, "
+                    "valide la config HA, recharge le YAML ; si une carte change : vérifie sa syntaxe, régénère les "
+                    "pages et relance HA (1 à 3 min). Puis pousse sur GitHub et prévient Hugo ; un échec → retour "
+                    "arrière. Ne touche pas aux numéros de version des cartes : ils sont automatiques. Renvoie le résultat.",
      "input_schema": _schema({}, [])},
     {"name": "differences", "eager_input_streaming": True,
      "description": "Montre ce que cette conversation a changé dans l'atelier par rapport au dépôt du serveur (git diff).",
@@ -458,7 +461,7 @@ def outil(nom: str, args: dict, branche: str) -> str:
                 return "rien à enregistrer"
             git("-c", "user.name=Jarvis", "-c", "user.email=jarvis@serveurhome", "commit", "-qm",
                 texte("message")[:2000])
-            return git("show", "--stat", "--format=%h %s", "HEAD")
+            return f"branche {branche}\n" + git("show", "--stat", "--format=%h %s", "HEAD")
         if nom == "mettre_en_service":
             return mettre_en_service(branche)
         if nom == "differences":
@@ -468,6 +471,7 @@ def outil(nom: str, args: dict, branche: str) -> str:
 
 
 PERIMETRE = (re.compile(r"^homeassistant/packages/[A-Za-z0-9_.-]+\.yaml$"), re.compile(r"^(README|error)\.md$"))
+CARTE = re.compile(r"^homeassistant/www/[a-z0-9-]+-card\.js$")    # cartes existantes : modification seulement
 
 
 def mettre_en_service(branche: str) -> str:
@@ -489,10 +493,13 @@ def mettre_en_service(branche: str) -> str:
     for ligne in git("diff", "--name-status", "origin/HEAD", "HEAD").splitlines():
         etat, _, chemin = ligne.partition("\t")
         chemin = chemin.split("\t")[-1]
-        if not any(m.match(chemin) for m in PERIMETRE) or etat.startswith("D"):
+        if CARTE.match(chemin):
+            if not etat.startswith("M"):
+                hors.append(chemin + " (nouvelle carte)")
+        elif not any(m.match(chemin) for m in PERIMETRE) or etat.startswith("D"):
             hors.append(chemin)
     if hors:
-        raise ValueError("hors du périmètre de mise en service automatique (config HA et docs seulement) : "
+        raise ValueError("hors du périmètre de mise en service automatique (config HA, cartes existantes et docs) : "
                          + ", ".join(hors) + ". Laisse la branche à Hugo, qui la relira et la fusionnera.")
     dossier = DATA / "deploiement"
     dossier.mkdir(exist_ok=True)
@@ -500,7 +507,7 @@ def mettre_en_service(branche: str) -> str:
     (dossier / "demande.json").write_text(json.dumps({"id": ident, "branche": branche,
                                                       "quand": datetime.now().isoformat(timespec="seconds")}),
                                           encoding="utf-8")
-    fin = time.time() + 240
+    fin = time.time() + 720                                           # HA relancé si une carte change
     while time.time() < fin:
         time.sleep(2)
         res = lire_json(dossier / "resultat.json", {})
@@ -509,7 +516,7 @@ def mettre_en_service(branche: str) -> str:
                 git("fetch", "-q", "origin")
                 git("reset", "-q", "--hard", "origin/HEAD")              # tout est dans le dépôt : branche propre
             return json.dumps({k: res.get(k) for k in ("statut", "detail", "commits", "pousse")}, ensure_ascii=False)
-    raise RuntimeError("le serveur n'a pas répondu en 4 minutes (unité homelab-friday.path arrêtée ?)")
+    raise RuntimeError("le serveur n'a pas répondu en 12 minutes (unité homelab-friday.path arrêtée ?)")
 
 
 def resume_outil(nom: str, args) -> str:
@@ -544,10 +551,13 @@ Tu as des outils :
 - le dépôt Git du homelab, dans un ATELIER : une copie à part, sur une branche propre à cette conversation. Tu peux lire,
   chercher, écrire, puis « enregistrer » (commit).
   Mise en service : quand Hugo te demande de changer un comportement de la maison (automatisation, script, scène,
-  phrase Assist, capteur modèle…) et que ton changement ne touche QUE homeassistant/packages/<fichier>.yaml, README.md
+  phrase Assist, capteur modèle…) ou une carte existante de l'interface, et que ton changement ne touche QUE
+  homeassistant/packages/<fichier>.yaml, homeassistant/www/<nom>-card.js (cartes existantes, modification) , README.md
   et error.md, appelle « mettre_en_service » après « enregistrer » : c'est appliqué tout de suite, sans validation de
-  Hugo (le serveur revérifie, valide la config et annule si elle est invalide). Mets à jour le README dans le même
-  commit. Dis ensuite à Hugo ce qui est en service (et ce qui ne l'est pas si c'est refusé, avec la raison).
+  Hugo (le serveur revérifie et annule en cas d'échec). Une carte : relis ton JavaScript avec soin (aucun test
+  automatique ne vérifie qu'elle marche, seulement sa syntaxe) ; ne change pas les numéros de version des cartes
+  (automatiques). Mets à jour le README dans le même commit. Dis ensuite à Hugo ce qui est en service et ce qu'il
+  doit essayer (et ce qui ne l'est pas si c'est refusé, avec la raison). Le nom de ta branche est donné par « enregistrer ».
   Pour tout autre fichier (code des services, pages, sécurité…) : rien n'est déployé, Hugo relit la branche et la
   fusionne lui-même ; dis-lui le nom de la branche et ce qu'il doit relire ou lancer (dans un bloc de code).
 - Home Assistant : lire les états (modèle Jinja2) et appeler des actions sur la maison (domaines limités).

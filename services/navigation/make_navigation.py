@@ -22,11 +22,12 @@ La page Maison (créée dans l'interface) reçoit ses onglets d'ici : VUE_MAISON
     python3 services/navigation/make_navigation.py homeassistant/.storage
     docker compose start homeassistant
 
-Après une modification d'une carte : incrémenter CARD_VERSION dans le make_dashboard.py du service,
-puis relancer CE script (les make_dashboard.py de ces pages ne s'utilisent plus seuls).
+Après une modification d'une carte : relancer CE script (les make_dashboard.py de ces pages ne s'utilisent plus
+seuls). La version de chaque ressource (?v=…) est l'empreinte du fichier : plus de CARD_VERSION à incrémenter.
 """
 
 import copy
+import hashlib
 import importlib.util
 import json
 import sys
@@ -367,6 +368,13 @@ def write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def version_carte(storage: Path, card_url: str, defaut) -> str:
+    """Version d'une carte pour l'URL de la ressource (vide le cache des navigateurs) : empreinte du fichier
+    homeassistant/www/<carte>, donc changée automatiquement à chaque modification ; sinon le numéro donné."""
+    f = storage.parent / "www" / card_url.removeprefix("/local/")
+    return hashlib.sha1(f.read_bytes()).hexdigest()[:10] if f.is_file() else str(defaut)
+
+
 def main(storage: Path) -> None:
     res_path = storage / "lovelace_resources"
     res = read_json(res_path, {"version": 1, "minor_version": 1, "key": "lovelace_resources",
@@ -391,7 +399,7 @@ def main(storage: Path) -> None:
             card_url = getattr(mod, "CARD_URL", None)
             if card_url:   # ressource de la carte, avec son numéro de version (vide le cache des navigateurs)
                 items = [i for i in res["data"]["items"] if not i["url"].startswith(card_url)]
-                items.append({"id": uuid.uuid4().hex, "url": f"{card_url}?v={mod.CARD_VERSION}", "type": "module"})
+                items.append({"id": uuid.uuid4().hex, "url": f"{card_url}?v={version_carte(storage, card_url, mod.CARD_VERSION)}", "type": "module"})
                 res["data"]["items"] = items
         dashboards.append({"id": gid, "icon": icone, "title": titre, "url_path": gid, "mode": "storage",
                            "require_admin": admin, "show_in_sidebar": True})
@@ -404,7 +412,7 @@ def main(storage: Path) -> None:
 
     for card_url, version in AUTRES_CARTES.items():
         items = [i for i in res["data"]["items"] if not i["url"].startswith(card_url)]
-        items.append({"id": uuid.uuid4().hex, "url": f"{card_url}?v={version}", "type": "module"})
+        items.append({"id": uuid.uuid4().hex, "url": f"{card_url}?v={version_carte(storage, card_url, version)}", "type": "module"})
         res["data"]["items"] = items
     index["data"]["items"] = dashboards
     write_json(index_path, index)

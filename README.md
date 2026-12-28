@@ -144,7 +144,7 @@ docker compose start homeassistant
 ```
 
 Cartes maison : `homeassistant/www/*-card.js` (servies sur `/local/`, à ajouter à la liste blanche du
-`.gitignore`). Après une modification : incrémenter `CARD_VERSION` et relancer le script. Typographie commune :
+`.gitignore`). Après une modification : relancer le script (la version `?v=` est l'empreinte du fichier, automatique). Typographie commune :
 police de HA, texte 14 px, titres 16 px semi-gras.
 
 ### État des services
@@ -536,18 +536,22 @@ le dépôt dans l'**atelier** : `/opt/stacks/jarvis-atelier`, un clone Git du d�
 `data/`, `.git` lui sont refusés.
 
 **Mise en service automatique** (outil `mettre_en_service`, sans validation de Hugo) : seulement si ses commits ne
-touchent que `homeassistant/packages/<fichier>.yaml` (ajout ou modification), `README.md` et `error.md`. Friday recale
+touchent que `homeassistant/packages/<fichier>.yaml` (ajout ou modification), les **cartes existantes**
+`homeassistant/www/<nom>-card.js` (modification seulement ; élargi le 28/12), `README.md` et `error.md`. Friday recale
 sa branche sur le dépôt et dépose une demande (`data/jarvis/deploiement/demande.json`) ; sur l'**hôte**, l'unité
 `homelab-friday.path` lance [`services/jarvis/mise_en_service.py`](services/jarvis/mise_en_service.py) (root), qui
 ne fait pas confiance au conteneur et **revérifie** : dépôt propre et à jour (`git pull --ff-only`), périmètre,
 aucun secret ni les coordonnées de la maison dans les lignes ajoutées ; puis applique (cherry-pick, auteur
-« Jarvis »), valide la config (API `check_config`), recharge le YAML (`homeassistant.reload_all`) — sinon **retour
-à l'état d'avant** —, **pousse sur GitHub** (clé de déploiement du serveur `/root/.ssh/id_ed25519_github_homelab`,
+« Jarvis »), valide la config (API `check_config`), recharge le YAML (`homeassistant.reload_all`) ; si une carte a
+changé : syntaxe vérifiée (`node --check`, paquet Debian `nodejs`), `.storage` sauvegardé
+(`/root/sauvegardes-ha/storage-friday-<date>`), pages régénérées HA arrêté, HA relancé et attendu, carte servie
+vérifiée ; un échec à n'importe quelle étape → **retour à l'état d'avant** (dépôt, et pages restaurées) —, **pousse sur GitHub** (clé de déploiement du serveur `/root/.ssh/id_ed25519_github_homelab`,
 écriture sur ce seul dépôt ; `git remote` : lecture en HTTPS, envoi en SSH), notifie l'iPhone (« 🧠 Friday a mis
 en service un changement ») et laisse une ligne « 🧠 Friday » dans Activité. Résultat dans `resultat.json`.
 Conséquence : **toujours `git pull` sur le laptop avant de travailler** (Friday peut avoir poussé).
 
-Hors de ce périmètre (code des services, pages, sécurité…) **rien n'est déployé** : relire et récupérer son travail
+Limite : aucun test ne vérifie qu'une carte *marche* (seulement sa syntaxe et qu'elle est servie). Hors de ce
+périmètre (code des services, générateur de pages, nouvelle carte, sécurité…) **rien n'est déployé** : relire et récupérer son travail
 depuis le laptop :
 
 ```bash
@@ -680,6 +684,10 @@ Intégration **Google Calendar** avec le client OAuth du projet Google Cloud `ho
 rappel 30 min avant (Perso, Sport, Pro), résumé à 7 h avec la météo, capteurs `sensor.aujourd_hui` et
 `sensor.a_venir`. Carte Calendrier [`agenda-card.js`](homeassistant/www/agenda-card.js) (agendas affichés
 mémorisés par utilisateur : `frontend/set_user_data`, clé `homelab_agenda`).
+**Ajouter un événement** (Perso → Calendrier, bouton **« + Événement »**) : titre, agenda, début / fin ou journée
+entière, lieu et note facultatifs → action `calendar.create_event`, directement dans Google Agenda. Seuls les
+agendas qui acceptent l'ajout sont proposés (Perso, Sport, Pro, Anniversaires ; les agendas partagés de la famille
+sont en lecture seule) ; le dernier agenda choisi est retenu. La fin suit le début (même durée, 1 h par défaut).
 
 ### Trajets (TomTom)
 

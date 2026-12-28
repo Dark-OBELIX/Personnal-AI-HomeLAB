@@ -7,11 +7,14 @@ l'unité systemd homelab-friday.path lance alors ce script, qui ne fait AUCUNE c
 
   1. demande bien formée (branche jarvis/<id>) ; dépôt du serveur propre et à jour (git pull --ff-only) ;
   2. commits de Friday pas encore dans le dépôt (git cherry) ; fichiers touchés dans le PÉRIMÈTRE seulement :
-     homeassistant/packages/<fichier>.yaml (ajout ou modification, pas de suppression), README.md, error.md ;
+     homeassistant/packages/<fichier>.yaml (ajout ou modification, pas de suppression), README.md, error.md,
+     et les cartes existantes homeassistant/www/<nom>-card.js (modification seulement) ;
   3. aucun secret dans les lignes ajoutées (clés, jetons, mots de passe, clé privée) ni les coordonnées de la maison
      (RADAR_LATITUDE / RADAR_LONGITUDE du .env) : le dépôt est public ;
   4. applique (cherry-pick, auteur « Jarvis ») → config HA validée (API check_config) → rechargement du YAML
-     (homeassistant.reload_all) ; config invalide ou rechargement en échec → retour à l'état d'avant ;
+     (homeassistant.reload_all) ; si une carte a changé : syntaxe vérifiée (node --check), .storage sauvegardé,
+     pages régénérées HA arrêté (make_navigation.py : la version de la carte = empreinte du fichier), HA relancé,
+     carte servie vérifiée ; un échec à n'importe quelle étape → retour à l'état d'avant (dépôt et pages) ;
   5. pousse sur GitHub (clé de déploiement du serveur) ; notification iPhone + ligne dans Activité.
 
 Le résultat est écrit dans data/jarvis/deploiement/resultat.json (lu par l'outil de Friday).
@@ -37,6 +40,8 @@ HA = "http://127.0.0.1:8123"
 NOTIFIER = "notify/mobile_app_skywalker"
 
 PERIMETRE = [re.compile(r"^homeassistant/packages/[A-Za-z0-9_.-]+\.yaml$"), re.compile(r"^(README|error)\.md$")]
+CARTE = re.compile(r"^homeassistant/www/[a-z0-9-]+-card\.js$")         # cartes existantes : modification seulement
+SAUVEGARDES = Path("/root/sauvegardes-ha")
 SECRETS = [
     re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
@@ -83,8 +88,11 @@ def verifier(commits: list[str], coord: list[str]) -> list[str]:
         for ligne in git("diff-tree", "--no-commit-id", "--name-status", "-r", c).splitlines():
             etat, _, chemin = ligne.partition("\t")
             chemin = chemin.split("\t")[-1]
-            if not any(m.match(chemin) for m in PERIMETRE):
-                pb.append(f"{chemin} : hors du périmètre (config HA et docs seulement)")
+            if CARTE.match(chemin):
+                if not etat.startswith("M"):
+                    pb.append(f"{chemin} : seules les cartes existantes peuvent être modifiées")
+            elif not any(m.match(chemin) for m in PERIMETRE):
+                pb.append(f"{chemin} : hors du périmètre (config HA, cartes existantes et docs seulement)")
             elif etat.startswith("D"):
                 pb.append(f"{chemin} : suppression refusée")
         ajouts = [l[1:] for l in git("show", "--format=", "--unified=0", c).splitlines()
@@ -95,6 +103,37 @@ def verifier(commits: list[str], coord: list[str]) -> list[str]:
             if any(x and x in l for x in coord):
                 pb.append(f"coordonnées de la maison dans {c[:7]}")
     return sorted(set(pb))
+
+
+def sh(*cmd: str, delai=300) -> str:
+    r = subprocess.run(list(cmd), cwd=DEPOT, capture_output=True, text=True, timeout=delai)
+    if r.returncode:
+        raise RuntimeError(f"{' '.join(cmd[:3])} : {(r.stderr or r.stdout).strip()[-400:]}")
+    return r.stdout
+
+
+def attendre_ha(jeton: str, delai=300) -> bool:
+    """HA redémarré et prêt (état RUNNING) ?"""
+    fin = time.time() + delai
+    while time.time() < fin:
+        try:
+            if (ha(jeton, "GET", "/api/config", delai=10) or {}).get("state") == "RUNNING":
+                return True
+        except Exception:                                             # noqa: BLE001
+            pass
+        time.sleep(5)
+    return False
+
+
+def regenerer_pages(jeton: str) -> None:
+    """HA arrêté pendant l'écriture de .storage (il réécrit ses fichiers en mémoire), puis relancé."""
+    sh("docker", "compose", "stop", "homeassistant")
+    try:
+        sh("python3", "services/navigation/make_navigation.py", "homeassistant/.storage")
+    finally:
+        sh("docker", "compose", "start", "homeassistant")
+    if not attendre_ha(jeton):
+        raise RuntimeError("HA n'a pas redémarré en 5 minutes")
 
 
 def mettre_en_service(dem: dict) -> dict:
@@ -140,10 +179,39 @@ def mettre_en_service(dem: dict) -> dict:
         return annuler(f"vérification de la config impossible : {exc}")
     if not isinstance(res, dict) or res.get("result") != "valid":
         return annuler(f"config HA invalide : {str((res or {}).get('errors') if isinstance(res, dict) else res)[:400]}")
-    try:
-        ha(jeton, "POST", "/api/services/homeassistant/reload_all", {})
-    except Exception as exc:                                          # noqa: BLE001
-        return annuler(f"rechargement de HA en échec : {exc}")
+    cartes = [l for l in git("diff", "--name-only", avant, "HEAD").splitlines() if CARTE.match(l)]
+    if not cartes:
+        try:
+            ha(jeton, "POST", "/api/services/homeassistant/reload_all", {})
+        except Exception as exc:                                      # noqa: BLE001
+            return annuler(f"rechargement de HA en échec : {exc}")
+    else:
+        for c in cartes:                                              # JavaScript valide ?
+            try:
+                sh("node", "--check", c, delai=60)
+            except RuntimeError as exc:
+                return annuler(f"{c} : erreur de syntaxe JavaScript ({exc})")
+        sauvegarde = SAUVEGARDES / f"storage-friday-{time.strftime('%Y%m%d-%H%M%S')}"
+        sh("cp", "-a", "homeassistant/.storage", str(sauvegarde))
+        try:
+            regenerer_pages(jeton)
+            for c in cartes:                                          # carte servie par HA, nouvelle version déclarée
+                nom = c.removeprefix("homeassistant/www/")
+                with urllib.request.urlopen(f"{HA}/local/{nom}", timeout=20) as r:
+                    if r.status != 200:
+                        raise RuntimeError(f"{nom} non servie ({r.status})")
+                if f"/local/{nom}?v=" not in (DEPOT / "homeassistant/.storage/lovelace_resources").read_text(encoding="utf-8"):
+                    raise RuntimeError(f"{nom} absente des ressources de HA")
+        except Exception as exc:                                      # noqa: BLE001
+            git("reset", "-q", "--hard", avant)                       # retour : dépôt, puis pages d'avant
+            try:
+                sh("docker", "compose", "stop", "homeassistant")
+                sh("rm", "-rf", "homeassistant/.storage")
+                sh("cp", "-a", str(sauvegarde), "homeassistant/.storage")
+            finally:
+                sh("docker", "compose", "start", "homeassistant")
+            return {"ok": False, "statut": "annulé", "detail": f"mise en service des pages en échec : {exc} "
+                                                              f"(pages restaurées depuis {sauvegarde.name})"}
 
     resume = [l for l in git("log", "--format=%h %s", f"{avant}..HEAD").splitlines()]
     fichiers = git("diff", "--stat", avant, "HEAD").strip().splitlines()[-1:] or [""]
@@ -162,7 +230,8 @@ def mettre_en_service(dem: dict) -> dict:
     except Exception:                                                 # noqa: BLE001
         pass
     return {"ok": True, "statut": "en service", "commits": resume, "pousse": pousse,
-            "detail": f"config valide, YAML rechargé{'' if pousse else ', pas poussé sur GitHub'}"}
+            "detail": f"config valide, {'pages régénérées (' + ', '.join(c.split('/')[-1] for c in cartes) + '), HA relancé' if cartes else 'YAML rechargé'}"
+                      f"{'' if pousse else ', pas poussé sur GitHub'}"}
 
 
 def main() -> int:

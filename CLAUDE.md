@@ -76,8 +76,9 @@ Sauvegarder avant une modification risquée de `.storage` ou de `custom_componen
 
 ## Pièges connus (détail dans error.md)
 
-- Nouvelle carte `homeassistant/www/x-card.js` : l'ajouter à la liste blanche de `.gitignore`, et
-  **incrémenter `CARD_VERSION`** à chaque modification (sinon le navigateur garde l'ancienne).
+- Nouvelle carte `homeassistant/www/x-card.js` : l'ajouter à la liste blanche de `.gitignore`. La version de la
+  ressource (`?v=`) est l'**empreinte du fichier**, calculée par `make_navigation.py` : relancer le script après
+  chaque modification de carte (plus de `CARD_VERSION` à incrémenter).
 - Nouvelle intégration communautaire : `custom_components/<nom>` n'est **pas versionné** (sauf `bloqueur_pub`) ;
   documenter la commande d'installation (tar.gz, `unzip` n'est pas installé). Pas de HACS : intégré à HA
   2026.12 sous le nom Marketplace.
