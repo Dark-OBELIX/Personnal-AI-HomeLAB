@@ -375,8 +375,10 @@ class JarvisChatCard extends HTMLElement {
     this._paint();
     const z = this._el.saisie;
     z.value = texte;
-    z.style.height = "auto"; z.style.height = Math.min(z.scrollHeight, 160) + "px";
+    this._ajusterSaisie();
+    requestAnimationFrame(() => this._ajusterSaisie());   // une fois la page affichée (hauteur réelle du texte)
     z.focus();
+    z.setSelectionRange(z.value.length, z.value.length);
   }
 
   // ── API ──────────────────────────────────────────────────────────────────
@@ -456,6 +458,7 @@ class JarvisChatCard extends HTMLElement {
         this._conv = { ...c, affichage: [] };
       }
       this._el.saisie.value = "";
+      this._ajusterSaisie();
       this._schema("depart", texte);
       const rep = { role: "assistant", texte: "", pensee: "", outils: [], enCours: true, modele: "" };
       this._conv.affichage.push({ role: "user", texte }, rep);
@@ -742,7 +745,7 @@ class JarvisChatCard extends HTMLElement {
         @keyframes cl { 50% { opacity: 0; } }
         .vide { margin: auto; text-align: center; color: var(--secondary-text-color); max-width: 420px; }
         .bas { display: flex; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--divider-color); align-items: flex-end; }
-        textarea { flex: 1; resize: none; font: inherit; padding: 8px 10px; border-radius: 12px; min-height: 22px; max-height: 160px;
+        textarea { flex: 1; resize: none; font: inherit; padding: 8px 10px; border-radius: 12px; min-height: 22px; max-height: 40vh;
                    background: var(--secondary-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
         .rond { width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; font-size: 18px;
                 background: var(--primary-color); color: var(--text-primary-color, #fff); flex: none; }
@@ -817,11 +820,15 @@ class JarvisChatCard extends HTMLElement {
     this._el.saisie.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); this._envoyer(); }
     });
-    this._el.saisie.addEventListener("input", () => {
-      const t = this._el.saisie;
-      t.style.height = "auto";
-      t.style.height = Math.min(t.scrollHeight, 160) + "px";
-    });
+    this._el.saisie.addEventListener("input", () => this._ajusterSaisie());
+  }
+
+  // hauteur de la saisie selon le texte : une ligne au repos, jusqu'à 40 % de l'écran pour une longue demande
+  _ajusterSaisie() {
+    const t = this._el && this._el.saisie;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight + 2, Math.max(160, Math.round(window.innerHeight * 0.4))) + "px";
   }
 
   _paint() {
