@@ -277,3 +277,13 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
   (sans toucher à la config globale de root).
 - **Éviter** : pour lire depuis root un dépôt appartenant à un autre utilisateur, passer l'exception au processus qui
   lit vraiment ce dépôt (`--upload-pack`), pas seulement au git appelant.
+
+## Carte maison vide dans HA alors qu'elle marche en test (28/12/2026)
+
+- **Symptôme** : page Listes, le tableau s'affiche (couleurs des colonnes, « + Nouvelle tâche ») mais sans nom de
+  liste, sans compteur ni tâche ; en local avec un faux HA, tout marchait.
+- **Cause** : HA passe à `setConfig` une configuration **gelée** (`Object.freeze`). La carte rangeait une
+  référence dans la config (`l._col = colonne`) : en module JavaScript (mode strict), l'affectation lève une
+  erreur, la construction s'arrête après le HTML (ni titres, ni abonnement aux tâches).
+- **Correction** : travailler sur une copie (`this._listes = config.listes.map((l) => ({ ...l }))`).
+- **Éviter** : ne jamais écrire dans l'objet reçu par `setConfig` ; dans un banc de test, geler la config comme HA.

@@ -38,6 +38,7 @@ class ListesBoardCard extends HTMLElement {
   setConfig(config) {
     if (!config || !Array.isArray(config.listes) || !config.listes.length) throw new Error("listes : au moins une liste");
     this._config = config;
+    this._listes = config.listes.map((l) => ({ ...l }));   // copie : HA donne une config gelée (non modifiable)
     this._items = {};          // entité → éléments (todo/item/subscribe)
     this._unsubs = [];
     this._edition = null;      // { entity, uid } : texte en cours de modification (pas de rendu pendant ce temps)
@@ -50,14 +51,14 @@ class ListesBoardCard extends HTMLElement {
     const premier = !this._hass;
     this._hass = hass;
     if (premier) { this._construire(); this._abonner(); }
-    else for (const l of this._config.listes) this._titre(l);
+    else for (const l of this._listes) this._titre(l);
   }
 
   connectedCallback() { if (this._hass && !this._unsubs.length) this._abonner(); }
   disconnectedCallback() { this._unsubs.forEach((u) => { try { u(); } catch (e) { /* rien */ } }); this._unsubs = []; }
 
   _abonner() {
-    for (const l of this._config.listes) {
+    for (const l of this._listes) {
       this._hass.connection.subscribeMessage((msg) => { this._items[l.entity] = msg.items || []; this._colonne(l); },
         { type: "todo/item/subscribe", entity_id: l.entity })
         .then((u) => this._unsubs.push(u))
@@ -77,7 +78,7 @@ class ListesBoardCard extends HTMLElement {
     root.innerHTML = `
       <style>
         :host { display: block; }
-        .board { display: grid; grid-template-columns: repeat(${this._config.listes.length}, minmax(240px, 1fr)); gap: 14px;
+        .board { display: grid; grid-template-columns: repeat(${this._listes.length}, minmax(240px, 1fr)); gap: 14px;
                  padding: 16px; align-items: start; box-sizing: border-box; }
         @media (max-width: 760px) {
           .board { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding: 12px 16px 20px;
@@ -133,7 +134,7 @@ class ListesBoardCard extends HTMLElement {
         .erreur { margin: 0 16px; color: var(--error-color, #db4437); font-size: 13px; }
       </style>
       <div class="erreur" id="erreur"></div>
-      <div class="board">${this._config.listes.map((l, i) => `
+      <div class="board">${this._listes.map((l, i) => `
         <section class="col" data-i="${i}" style="--c:${COULEURS[l.couleur] || l.couleur || COULEURS.gris}">
           <header><span class="pill"><i></i><span class="nom"></span></span><span class="n"></span></header>
           <div class="cartes"></div>
@@ -141,7 +142,7 @@ class ListesBoardCard extends HTMLElement {
           <div class="faits"></div>
         </section>`).join("")}
       </div>`;
-    this._config.listes.forEach((l, i) => {
+    this._listes.forEach((l, i) => {
       const col = root.querySelector(`.col[data-i="${i}"]`);
       l._col = col;
       col.querySelector("form").addEventListener("submit", (e) => {
