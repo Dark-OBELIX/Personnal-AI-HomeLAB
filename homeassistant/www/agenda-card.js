@@ -8,6 +8,9 @@
  *     clé homelab_agenda) : même choix sur le téléphone et le PC. Repli sur le stockage du navigateur.
  *   - Les événements viennent de l'API calendrier de HA (/api/calendars/<entité>), avec la session de
  *     l'utilisateur : aucun service supplémentaire.
+ *   - « + Événement » : formulaire (titre, agenda, début / fin ou journée entière, lieu, note) qui appelle
+ *     l'action calendar.create_event. Seuls les agendas qui acceptent l'ajout sont proposés (attribut
+ *     supported_features, bit 1 = CREATE_EVENT) ; le dernier agenda choisi est mémorisé avec les préférences.
  *
  * Carte : type: custom:agenda-card   (options : default: [liste d'entités affichées par défaut])
  */
@@ -27,6 +30,13 @@ const sameDay = (a, b) => ymd(a) === ymd(b);
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function parseYmd(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+// « 2026-12-24 » + « 18:30 » + n minutes → [date, heure] (pour proposer une fin une heure après le début)
+function plusMinutes(day, time, n) {
+  const [h, mi] = time.split(":").map(Number);
+  const x = parseYmd(day); x.setHours(h, mi + n, 0, 0);
+  return [ymd(x), hm(x)];
+}
 
 class AgendaCard extends HTMLElement {
   constructor() {
@@ -42,6 +52,9 @@ class AgendaCard extends HTMLElement {
     this._cache = new Map();     // `${entité}|${début}|${fin}` → événements
     this._loading = false;
     this._msg = "";
+    this._ok = "";               // confirmation après un ajout
+    this._form = null;           // formulaire « + Événement » ouvert : valeurs saisies
+    this._lastCal = null;        // dernier agenda choisi pour un ajout
   }
 
   setConfig(config) { this._config = { default: null, ...config }; }
@@ -69,12 +82,13 @@ class AgendaCard extends HTMLElement {
     const def = this._config.default || this._cals.filter((c) => /perso|sport|pro\b/.test(c));
     this._visible = new Set((prefs && Array.isArray(prefs.visible) ? prefs.visible : def).filter((c) => this._cals.includes(c)));
     if (prefs && (prefs.mode === "mois" || prefs.mode === "liste")) this._mode = prefs.mode;
+    if (prefs && typeof prefs.cal === "string") this._lastCal = prefs.cal;
     this._render();
     this._load();
   }
 
   async _savePrefs() {
-    const value = { visible: [...this._visible], mode: this._mode };
+    const value = { visible: [...this._visible], mode: this._mode, cal: this._lastCal };
     try { await this._hass.callWS({ type: "frontend/set_user_data", key: PREF_KEY, value }); }
     catch (e) { try { localStorage.setItem(PREF_KEY, JSON.stringify(value)); } catch (_) { /* rien */ } }
   }
@@ -145,6 +159,7 @@ class AgendaCard extends HTMLElement {
         ? today : this._month;
     }
     this._slide = n > 0 ? "left" : "right";
+    this._ok = "";
     this._load();
   }
 
@@ -153,6 +168,120 @@ class AgendaCard extends HTMLElement {
     this._selected = t;
     this._month = new Date(t.getFullYear(), t.getMonth(), 1);
     this._load();
+  }
+
+  // ── Ajout d'un événement ───────────────────────────────────────────────────
+  // Agendas qui acceptent l'ajout (Google : ceux de Hugo ; les agendas partagés en lecture seule sont exclus)
+  _writable() {
+    return (this._cals || []).filter((c) => {
+      const s = this._hass && this._hass.states[c];
+      return s && ((Number(s.attributes.supported_features) || 0) & 1);
+    });
+  }
+
+  _openForm() {
+    const w = this._writable();
+    const cal = w.includes(this._lastCal) ? this._lastCal : w.includes("calendar.perso") ? "calendar.perso" : w[0];
+    // Début proposé : l'heure pleine suivante si le jour choisi est aujourd'hui, sinon 9 h ; durée 1 h
+    const day = ymd(this._selected);
+    let t1 = "09:00";
+    if (sameDay(this._selected, new Date())) {
+      const n = new Date();
+      t1 = n.getHours() >= 23 ? "23:00" : `${pad(n.getHours() + 1)}:00`;
+    }
+    const [d2, t2] = plusMinutes(day, t1, 60);
+    this._form = { summary: "", cal, allDay: false, d1: day, t1, d2, t2, location: "", description: "", busy: false, err: "" };
+    this._ok = "";
+    this._render();
+    const first = this.shadowRoot.querySelector('[data-f="summary"]');
+    if (first) first.focus();
+  }
+
+  // Garde une fin cohérente quand le début change (même durée qu'avant, 1 h par défaut)
+  _onFormInput(field, value) {
+    const f = this._form;
+    const old = { d1: f.d1, t1: f.t1 };
+    f[field] = value;
+    if (field === "allDay" || field === "cal") { this._render(); return; }   // heures masquées / couleur
+    if ((field !== "d1" && field !== "t1") || !f.d1 || (!f.allDay && !f.t1)) return;
+    if (f.allDay) {
+      if (!f.d2 || f.d2 < f.d1) f.d2 = f.d1;
+    } else if (old.d1 && old.t1 && f.d2 && f.t2) {
+      // Durée d'avant (début → fin), 1 h si elle n'avait pas de sens
+      const [h0, m0] = old.t1.split(":").map(Number), [h2, m2] = f.t2.split(":").map(Number);
+      const a = parseYmd(old.d1), b = parseYmd(f.d2);
+      a.setHours(h0, m0); b.setHours(h2, m2);
+      const dur = Math.round((b - a) / 60000);
+      [f.d2, f.t2] = plusMinutes(f.d1, f.t1, dur > 0 ? dur : 60);
+    } else {
+      [f.d2, f.t2] = plusMinutes(f.d1, f.t1, 60);
+    }
+    // Met à jour les champs de fin sans redessiner la carte (la saisie en cours reste intacte)
+    const set = (k) => { const el = this.shadowRoot.querySelector(`[data-f="${k}"]`); if (el) el.value = f[k]; };
+    set("d2"); set("t2");
+  }
+
+  async _saveEvent() {
+    const f = this._form;
+    if (!f || f.busy) return;
+    const summary = f.summary.trim();
+    f.err = "";
+    if (!summary) f.err = "Donne un titre à l'événement.";
+    else if (!f.cal) f.err = "Aucun agenda ne permet l'ajout.";
+    else if (!f.d1 || !f.d2 || (!f.allDay && (!f.t1 || !f.t2))) f.err = "Indique la date (et l'heure) de début et de fin.";
+    const data = { summary };
+    if (!f.err) {
+      if (f.allDay) {
+        if (f.d2 < f.d1) f.err = "Le dernier jour doit être après le premier.";
+        data.start_date = f.d1;
+        data.end_date = ymd(addDays(parseYmd(f.d2), 1));   // fin exclusive pour une journée entière
+      } else {
+        data.start_date_time = `${f.d1} ${f.t1}:00`;
+        data.end_date_time = `${f.d2} ${f.t2}:00`;
+        if (data.end_date_time <= data.start_date_time) f.err = "La fin doit être après le début.";
+      }
+    }
+    if (f.err) { this._render(); return; }
+    if (f.location.trim()) data.location = f.location.trim();
+    if (f.description.trim()) data.description = f.description.trim();
+    f.busy = true; this._render();
+    try {
+      await this._hass.callService("calendar", "create_event", data, { entity_id: f.cal });
+    } catch (e) {
+      f.busy = false;
+      f.err = `L'agenda a refusé l'ajout : ${(e && e.message) || e}`;
+      this._render();
+      return;
+    }
+    this._lastCal = f.cal;
+    this._savePrefs();
+    for (const k of [...this._cache.keys()]) if (k.startsWith(`${f.cal}|`)) this._cache.delete(k);
+    const hidden = !this._visible.has(f.cal);
+    this._ok = `« ${summary} » ajouté à ${this.calName(f.cal)}${hidden ? " (agenda masqué : coche-le dans « Agendas » pour le voir)" : ""}.`;
+    this._selected = parseYmd(f.d1);
+    this._month = new Date(this._selected.getFullYear(), this._selected.getMonth(), 1);
+    this._form = null;
+    this._load();
+  }
+
+  _renderForm() {
+    const f = this._form;
+    const opts = this._writable().map((c) => `<option value="${esc(c)}"${c === f.cal ? " selected" : ""}>${esc(this.calName(c))}</option>`).join("");
+    const time = (k) => f.allDay ? "" : `<input type="time" data-f="${k}" value="${esc(f[k])}" step="300">`;
+    return `<div class="form" style="--c:${this.color(f.cal)}">
+      <input class="in" data-f="summary" value="${esc(f.summary)}" placeholder="Titre" maxlength="200" autocomplete="off">
+      <label class="row"><span>Agenda</span><select data-f="cal">${opts}</select></label>
+      <label class="row chk"><input type="checkbox" data-f="allDay"${f.allDay ? " checked" : ""}><span>Journée entière</span></label>
+      <div class="row"><span>${f.allDay ? "Du" : "Début"}</span><input type="date" data-f="d1" value="${esc(f.d1)}">${time("t1")}</div>
+      <div class="row"><span>${f.allDay ? "Au" : "Fin"}</span><input type="date" data-f="d2" value="${esc(f.d2)}">${time("t2")}</div>
+      <input class="in" data-f="location" value="${esc(f.location)}" placeholder="Lieu (facultatif)" autocomplete="off">
+      <textarea class="in" data-f="description" rows="2" placeholder="Note (facultatif)">${esc(f.description)}</textarea>
+      ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ""}
+      <div class="actions">
+        <button class="pill" data-act="form-cancel">Annuler</button>
+        <button class="pill on" data-act="form-save"${f.busy ? " disabled" : ""}>${f.busy ? "Ajout…" : "Ajouter"}</button>
+      </div>
+    </div>`;
   }
 
   // ── Rendu ──────────────────────────────────────────────────────────────────
@@ -268,6 +397,23 @@ class AgendaCard extends HTMLElement {
         .cal { opacity: .85; }
         .empty { padding: 14px 4px; color: var(--secondary-text-color); }
         .msg { color: var(--error-color, #db4437); padding: 6px 2px; }
+        .ok { color: var(--success-color, #43a047); padding: 6px 2px; }
+        .pill.add { margin-left: auto; }
+        .pill[disabled] { opacity: .6; cursor: default; }
+        .form { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 8px; border-radius: 12px;
+                background: var(--secondary-background-color, #f3f3f3); border-left: 4px solid var(--c); }
+        .form .in, .form select, .form input[type=date], .form input[type=time] {
+          font: inherit; font-size: 16px; /* 16 px : Safari (iPhone) ne zoome pas sur le champ */
+          color: var(--primary-text-color); background: var(--card-background-color, #fff);
+          border: 1px solid var(--divider-color, #ccc); border-radius: 8px; padding: 7px 9px; box-sizing: border-box; min-width: 0; }
+        .form .in { width: 100%; }
+        .form textarea.in { resize: vertical; }
+        .form .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .form .row > span { min-width: 58px; color: var(--secondary-text-color); }
+        .form .row select { flex: 1; }
+        .form .chk { cursor: pointer; }
+        .form .chk input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); }
+        .form .actions { display: flex; justify-content: flex-end; gap: 8px; }
         .loading { height: 2px; background: linear-gradient(90deg, transparent, var(--primary-color), transparent); background-size: 200% 100%; animation: load 1s linear infinite; margin-bottom: 4px; }
         @keyframes load { from { background-position: 200% 0; } to { background-position: -200% 0; } }
       </style>
@@ -281,10 +427,13 @@ class AgendaCard extends HTMLElement {
           <button class="pill" data-act="today">Aujourd'hui</button>
           <span class="seg"><button class="pill${this._mode === "mois" ? " on" : ""}" data-act="mode" data-v="mois">Mois</button><button class="pill${this._mode === "liste" ? " on" : ""}" data-act="mode" data-v="liste">Liste</button></span>
           <button class="pill${this._showFilter ? " on" : ""}" data-act="filter">Agendas${this._visible ? ` (${this._visible.size})` : ""}</button>
+          ${this._writable().length ? `<button class="pill add${this._form ? " on" : ""}" data-act="form-open">+ Événement</button>` : ""}
         </div>
+        ${this._form ? this._renderForm() : ""}
         ${this._showFilter ? `<div class="filters">${chips}</div>` : ""}
         <div class="${this._loading ? "loading" : ""}"></div>
         ${this._msg ? `<div class="msg">${this._msg}</div>` : ""}
+        ${this._ok ? `<div class="ok">✓ ${esc(this._ok)}</div>` : ""}
         <div class="body">${body}</div>
       </ha-card>`;
     this._bind();
@@ -299,7 +448,17 @@ class AgendaCard extends HTMLElement {
       else if (a === "today") this._today();
       else if (a === "filter") { this._showFilter = !this._showFilter; this._render(); }
       else if (a === "mode") { this._mode = b.dataset.v; this._savePrefs(); this._load(); }
+      else if (a === "form-open") { if (this._form) { this._form = null; this._render(); } else this._openForm(); }
+      else if (a === "form-cancel") { this._form = null; this._render(); }
+      else if (a === "form-save") this._saveEvent();
     }));
+    // Champs du formulaire « + Événement » : valeurs gardées à chaque frappe (un nouveau rendu ne les perd pas)
+    root.querySelectorAll("[data-f]").forEach((el) => {
+      const ev = el.type === "checkbox" || el.tagName === "SELECT" || el.type === "date" || el.type === "time" ? "change" : "input";
+      el.addEventListener(ev, () => this._onFormInput(el.dataset.f, el.type === "checkbox" ? el.checked : el.value));
+    });
+    const titre = root.querySelector('[data-f="summary"]');
+    if (titre) titre.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); this._saveEvent(); } });
     root.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
       const c = b.dataset.cal;
       if (this._visible.has(c)) this._visible.delete(c); else this._visible.add(c);
@@ -326,4 +485,4 @@ class AgendaCard extends HTMLElement {
 
 customElements.define("agenda-card", AgendaCard);
 window.customCards = window.customCards || [];
-window.customCards.push({ type: "agenda-card", name: "Agenda (homelab)", description: "Mois et liste, agendas au choix mémorisés, glisser pour changer de mois." });
+window.customCards.push({ type: "agenda-card", name: "Agenda (homelab)", description: "Mois et liste, agendas au choix mémorisés, glisser pour changer de mois, ajout d'événements." });
