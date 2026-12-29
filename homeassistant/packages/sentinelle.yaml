@@ -2,7 +2,8 @@
 #
 # 1. Attaques sur le serveur : services/sentinelle/sentinelle.py, lancé chaque minute sur l'hôte
 #    (homelab-sentinelle.timer), écrit /config/sentinelle.json : balayage de ports pièges, Internet bloqué
-#    par le pare-feu, SSH refusé, identifiants HA refusés. → sensor.sentinelle + notification des
+#    par le pare-feu, SSH refusé, identifiants HA refusés, requêtes DNS suspectes (journal d'AdGuard :
+#    domaine malveillant, noms inexistants en masse, tunnel DNS). → sensor.sentinelle + notification des
 #    événements « alerte » et « attention ».
 # 2. Registre des appareils, par adresse MAC (attribut « registre » de sensor.sentinelle_appareils_inconnus,
 #    gardé par HA) : nom, IP du moment, IP fixe ou non (réservation Bbox), statut connu / inconnu / suspect.
@@ -32,6 +33,7 @@ command_line:
         - alertes_24h
         - attention_24h
         - evenements
+        - dns   # {etat, derniere_requete} : lecture du journal d'AdGuard
 
 template:
   # registre des appareils, par adresse MAC (macros : custom_templates/sentinelle.jinja)
@@ -75,7 +77,10 @@ template:
             {% if maj is none %}aucune donnée (homelab-sentinelle.timer tourne-t-il ?)
             {% elif (now() - maj).total_seconds() > 300 %}relevé arrêté depuis {{ maj | as_local | as_timestamp | timestamp_custom('%d/%m %H:%M') }}
             {% else %}en veille · {{ state_attr('sensor.sentinelle', 'evenements_24h') }} événement(s) en 24 h,
-            {{ states('sensor.sentinelle_appareils_inconnus') }} appareil(s) inconnu(s){% endif %}
+            {{ states('sensor.sentinelle_appareils_inconnus') }} appareil(s) inconnu(s)
+            {%- set d = state_attr('sensor.sentinelle', 'dns') -%}
+            {%- if d %} · DNS : {% if d.etat != 'ok' %}{{ d.etat }}{% elif d.derniere_requete %}journal lu jusqu'à
+            {{ as_timestamp(d.derniere_requete) | timestamp_custom('%d/%m %H:%M') }}{% else %}en attente du journal{% endif %}{% endif %}{% endif %}
 
 script:
   sentinelle_appareil:

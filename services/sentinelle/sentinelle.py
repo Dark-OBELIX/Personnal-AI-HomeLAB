@@ -13,6 +13,14 @@ Ce qui est surveillé :
   - SSH : connexions refusées (journal de sshd ; le serveur n'accepte que les clés) → attention, alerte
     si l'adresse n'est pas celle d'un PC connu ou s'il y en a beaucoup
   - Home Assistant : identifiants refusés (journal du conteneur) → attention, alerte à partir de 3
+  - DNS (journal des requêtes d'AdGuard Home, lu dans son volume, sans mot de passe) :
+      · domaine malveillant demandé (Navigation sécurisée d'AdGuard ou liste « menaces » comme HaGeZi
+        Threat Intelligence) → alerte, même si la requête a été bloquée : on sait quel appareil l'a faite
+      · beaucoup de noms inexistants (logiciel qui cherche son serveur, « DGA ») → attention
+      · beaucoup de sous-domaines longs et différents sous un même domaine (données sorties par le DNS,
+        « tunnel DNS ») → attention
+    AdGuard écrit son journal par paquets : un événement DNS peut arriver avec du retard ; il porte
+    l'heure de la requête. Les objets de La Bourgogne apparaissent tous sous l'adresse du Pi.
 
 Chaque événement porte l'adresse MAC de la source (table des voisins du serveur) ou son nom Tailscale :
 HA retrouve l'appareil dans son registre (par MAC, même si l'IP a changé) à l'affichage. Les nouveaux appareils sur
@@ -22,6 +30,7 @@ Données : /opt/stacks/homelab/data/sentinelle/etat.json (dernier passage, journ
 événements, numéro du dernier événement).
 """
 
+import base64
 import ipaddress
 import json
 import re
@@ -46,6 +55,20 @@ PORTS = {21: "FTP", 23: "Telnet", 25: "SMTP", 110: "POP3", 135: "RPC Windows", 1
          445: "SMB (partage Windows)", 1433: "SQL Server", 3306: "MySQL", 3389: "Bureau à distance",
          5900: "VNC", 6379: "Redis", 8080: "HTTP alternatif", 8888: "HTTP alternatif",
          9200: "Elasticsearch", 27017: "MongoDB"}
+
+# DNS : AdGuard Home (docker-compose.yml, service adguardhome)
+ADGUARD_CONF = STACK / "adguardhome" / "conf" / "AdGuardHome.yaml"   # lu pour les noms des listes seulement
+ADGUARD_VOLUME = "homelab_adguard_work"                               # journal : data/querylog.json
+LECTURE_MAX = 20_000_000      # octets du journal lus au plus par passage (rattrapage après une coupure)
+DEPART = 2_000_000            # premier passage : on part de la fin du journal
+LISTES_MENACES = re.compile(r"(?i)/tif[.\-]|threat|malware|phishing|scam|menace")
+PI_BOURGOGNE = {"192.168.1.10", "192.168.1.11"}
+NXDOMAIN_MIN, NXDOMAIN_PART = 40, 0.25          # noms inexistants différents, part des requêtes du client
+TUNNEL_MIN, TUNNEL_LABEL = 30, 30               # sous-domaines différents, longueur du 1er morceau
+DNS_RAPPEL = 6 * 3600         # même alerte DNS (appareil + domaine, ou appareil + type) pas répétée avant 6 h
+# noms qui ne sont pas des attaques : réseau local, recherches inverses, antivirus qui interrogent par le DNS
+DNS_IGNORES = (".arpa", ".lan", ".local", ".home", ".internal", ".ts.net", ".bbox", "sophosxl.net",
+               "avqs.mcafee.com", ".e5.sk", "spamhaus.org", "senderbase.org")
 
 
 def run(*cmd: str) -> str:
@@ -159,6 +182,173 @@ def home_assistant(depuis: float, jusqua: float) -> list[dict]:
     return ev
 
 
+def listes_menaces() -> dict[int, str]:
+    """Numéro → nom des listes de filtrage d'AdGuard consacrées aux menaces (d'après leur nom ou adresse)."""
+    try:
+        texte = ADGUARD_CONF.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    m = re.search(r"^filters:\n((?:[ \-].*\n?)*)", texte, re.M)
+    res = {}
+    for item in re.split(r"^\s*- ", m.group(1), flags=re.M) if m else []:
+        url = re.search(r"\burl:\s*(\S+)", item)
+        nom = re.search(r"\bname:\s*(.+)", item)
+        num = re.search(r"\bid:\s*(\d+)", item)
+        nom = nom.group(1).strip().strip("'\"") if nom else ""
+        if num and LISTES_MENACES.search(f"{url.group(1) if url else ''} {nom}"):
+            res[int(num.group(1))] = nom or f"liste {num.group(1)}"
+    return res
+
+
+def lire_lignes(f: Path, pos: int) -> tuple[list[dict], int]:
+    """Lignes complètes du journal (JSON, une requête par ligne) à partir de pos ; nouvelle position."""
+    try:
+        with f.open("rb") as h:
+            h.seek(pos)
+            data = h.read(LECTURE_MAX)
+    except OSError:
+        return [], pos
+    coupe = data.rfind(b"\n")
+    if coupe < 0:
+        return [], pos
+    res = []
+    for ligne in data[:coupe].split(b"\n"):
+        try:
+            d = json.loads(ligne)
+        except ValueError:
+            continue          # ligne coupée (premier passage) ou abîmée
+        if isinstance(d, dict):
+            res.append(d)
+    return res, pos + coupe + 1
+
+
+def journal_dns(suivi: dict, depuis: float) -> tuple[list[dict], dict]:
+    """Nouvelles requêtes du journal d'AdGuard depuis le passage précédent (suivi : inode et position)."""
+    racine = run("docker", "volume", "inspect", ADGUARD_VOLUME, "--format", "{{ .Mountpoint }}").strip()
+    f = Path(racine or "/nonexistent") / "data" / "querylog.json"
+    try:
+        st = f.stat()
+    except OSError:   # on garde la position : rien n'est perdu si le journal revient
+        return [], {**suivi, "etat": "journal d'AdGuard introuvable (journal des requêtes coupé ?)"}
+    entrees = []
+    if suivi.get("inode") is None:                   # premier passage : la fin seulement, la dernière heure
+        pos = max(0, st.st_size - DEPART)
+    elif suivi["inode"] != st.st_ino:                # AdGuard a tourné le journal (ancien → querylog.json.1)
+        ancien = f.with_name("querylog.json.1")
+        try:
+            if ancien.stat().st_ino == suivi["inode"]:
+                entrees, _ = lire_lignes(ancien, suivi.get("position", 0))
+        except OSError:
+            pass
+        pos = 0
+    else:
+        pos = suivi.get("position", 0)
+        if pos > st.st_size:                         # journal vidé (Effacer le journal) : on reprend au début
+            pos = 0
+    nouvelles, pos = lire_lignes(f, pos)
+    entrees += nouvelles
+    if suivi.get("inode") is None:
+        entrees = [e for e in entrees if (date_dns(e) or 0) >= depuis]
+    etat = {"etat": "ok", "inode": st.st_ino, "position": pos,
+            "derniere_requete": suivi.get("derniere_requete")}
+    dates = [d for d in map(date_dns, entrees) if d]
+    if dates:
+        etat["derniere_requete"] = heure(max(dates))
+    return entrees, etat
+
+
+def date_dns(e: dict) -> float | None:
+    """Heure d'une requête (« T » : RFC 3339 à la nanoseconde, ramenée à la microseconde)."""
+    t = re.sub(r"(\.\d{6})\d+", r"\1", str(e.get("T", ""))).replace("Z", "+00:00")
+    try:
+        return datetime.fromisoformat(t).timestamp()
+    except ValueError:
+        return None
+
+
+def rcode(e: dict) -> int | None:
+    """Code de la réponse DNS (3 = NXDOMAIN, nom inexistant), lu dans l'en-tête de la réponse gardée."""
+    try:
+        r = base64.b64decode(e.get("Answer") or "")
+    except (ValueError, TypeError):
+        return None
+    return r[3] & 0x0F if len(r) >= 4 else None
+
+
+def domaine_parent(nom: str) -> str:
+    morceaux = nom.split(".")
+    n = 3 if len(morceaux) >= 3 and len(morceaux[-2]) <= 3 and len(morceaux[-1]) == 2 else 2   # co.uk, com.fr…
+    return ".".join(morceaux[-n:])
+
+
+def dns(entrees: list[dict], vus: dict[str, float]) -> list[dict]:
+    """Requêtes DNS : domaines malveillants, noms inexistants en masse, tunnel DNS. Regroupées par appareil.
+    vus : clé → heure de la dernière alerte (mis à jour ici), pour ne pas répéter la même toutes les minutes."""
+    maintenant = time.time()
+    for k in [k for k, t in vus.items() if maintenant - t > DNS_RAPPEL]:
+        del vus[k]
+
+    def nouveau(cle: str) -> bool:
+        if cle in vus:
+            return False
+        vus[cle] = maintenant
+        return True
+
+    menaces = listes_menaces()
+    malveillants, listes = defaultdict(set), defaultdict(set)
+    total, nx = defaultdict(int), defaultdict(set)
+    longs = defaultdict(lambda: defaultdict(set))
+    premiere = {}
+    for e in entrees:
+        ip, nom = str(e.get("IP") or ""), str(e.get("QH") or "").rstrip(".").lower()
+        if not ip or not nom:
+            continue
+        r = e.get("Result") or {}
+        raison = r.get("Reason")
+        regles = r.get("Rules") or []
+        par_liste = [menaces[x.get("FilterListID")] for x in regles
+                     if isinstance(x, dict) and x.get("FilterListID") in menaces]
+        if raison in (4, "FilteredSafeBrowsing") or (raison in (3, "FilteredBlackList", "FilteredBlockList") and par_liste):
+            malveillants[ip].add(nom)
+            listes[ip].update(par_liste or ["Navigation sécurisée"])
+            premiere.setdefault(ip, date_dns(e))
+            continue
+        if nom.endswith(DNS_IGNORES) or "." not in nom:
+            continue          # réseau local, antivirus ; nom sans point : sondes aléatoires de Chrome
+        total[ip] += 1
+        if not r.get("IsFiltered") and rcode(e) == 3:
+            nx[ip].add(nom)
+        tete = nom.split(".")[0]
+        if len(tete) >= TUNNEL_LABEL and re.search(r"\d", tete) and re.search(r"[a-z]", tete):
+            longs[ip][domaine_parent(nom)].add(tete)
+
+    ev = []
+    for ip, noms in malveillants.items():
+        liste = sorted(n for n in noms if nouveau(f"{ip} {n}"))
+        if not liste:
+            continue
+        ev.append({"type": "Domaine malveillant", "gravite": "alerte", "source": ip, "date_requete": premiere.get(ip),
+                   "detail": f"a demandé {len(liste)} domaine(s) dangereux, bloqué(s) par AdGuard "
+                             f"({', '.join(sorted(listes[ip]))}) : {', '.join(liste[:5])}"
+                             + (" …" if len(liste) > 5 else "")})
+    for ip, noms in nx.items():
+        if len(noms) >= NXDOMAIN_MIN and len(noms) >= NXDOMAIN_PART * total[ip] and nouveau(f"{ip} nxdomain"):
+            exemples = ", ".join(sorted(noms)[:3])
+            ev.append({"type": "DNS : noms inexistants", "gravite": "attention", "source": ip,
+                       "detail": f"{len(noms)} noms inexistants sur {total[ip]} requêtes (logiciel qui "
+                                 f"cherche son serveur ?) : {exemples} …"})
+    for ip, parents in longs.items():
+        for parent, tetes in parents.items():
+            if len(tetes) >= TUNNEL_MIN and nouveau(f"{ip} tunnel {parent}"):
+                ev.append({"type": "DNS : tunnel possible", "gravite": "attention", "source": ip,
+                           "detail": f"{len(tetes)} sous-domaines longs et différents sous {parent} "
+                                     "(données envoyées par le DNS ?)"})
+    for e in ev:
+        if e["source"] in PI_BOURGOGNE:
+            e["detail"] += " — un objet de La Bourgogne (derrière le Pi)"
+    return ev
+
+
 def prefixes_ipv6() -> list:
     """Réseaux IPv6 publics (/64) du serveur : ceux de la maison, donnés par la Bbox."""
     res = []
@@ -202,9 +392,12 @@ def main() -> None:
     depuis = max(etat.get("dernier_passage", maintenant - 3600), maintenant - 86400)
     jusqua = maintenant - 2   # laisse aux journaux le temps d'écrire les dernières lignes
 
-    nouveaux = pare_feu(depuis, jusqua) + ssh(depuis, jusqua) + home_assistant(depuis, jusqua)
+    requetes, suivi_dns = journal_dns(etat.get("dns", {}), depuis)
+    suivi_dns["vus"] = etat.get("dns", {}).get("vus", {})
+    nouveaux = (pare_feu(depuis, jusqua) + ssh(depuis, jusqua) + home_assistant(depuis, jusqua)
+                + dns(requetes, suivi_dns["vus"]))
     # identité de la source : adresse MAC (réseau local, même si l'IP change) ou nom Tailscale
-    ts = noms_tailscale() if any(e["source"].startswith("100.") for e in nouveaux) else {}
+    ts = noms_tailscale() if any(e["source"].startswith(("100.", "fd7a:")) for e in nouveaux) else {}
     voisins = macs_voisins() if nouveaux else {}
     for e in nouveaux:
         if e["source"] in ts:
@@ -216,10 +409,11 @@ def main() -> None:
     dernier_id = etat.get("dernier_id", 0)
     for e in nouveaux:
         dernier_id += 1
-        journal.insert(0, {"id": dernier_id, "date": heure(jusqua), **e})
+        quand = e.pop("date_requete", None) or jusqua   # DNS : heure de la requête (journal écrit en retard)
+        journal.insert(0, {"id": dernier_id, "date": heure(quand), **e})
     journal = journal[:GARDES]
 
-    ecrire(ETAT, {"dernier_passage": jusqua, "dernier_id": dernier_id, "journal": journal})
+    ecrire(ETAT, {"dernier_passage": jusqua, "dernier_id": dernier_id, "journal": journal, "dns": suivi_dns})
 
     limite = datetime.now().astimezone() - timedelta(hours=24)
     jour = [e for e in journal if datetime.fromisoformat(e["date"]) >= limite]
@@ -230,6 +424,7 @@ def main() -> None:
         "alertes_24h": sum(e["gravite"] == "alerte" for e in jour),
         "attention_24h": sum(e["gravite"] == "attention" for e in jour),
         "evenements": journal[:AFFICHES],
+        "dns": {"etat": suivi_dns["etat"], "derniere_requete": suivi_dns.get("derniere_requete")},
     })
 
 

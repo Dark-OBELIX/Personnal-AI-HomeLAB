@@ -767,7 +767,16 @@ Onglet Bureau → Sécurité, carte [`sentinelle-card.js`](homeassistant/www/sen
 - **Registre des appareils par MAC** (d'après Info Wi-Fi) : IP, 🔒 IP fixe / 🔓 dynamique, statut ✅ connu /
   ❔ à confirmer / 🚫 suspect ; nouvel appareil → notification « C'est OK » / « Je ne connais pas ».
   `script.sentinelle_appareil` (mac, action : valider, suspect, oublier).
-- Tester : `echo > /dev/tcp/192.168.1.112/23` depuis un PC → alerte dans la minute.
+- **DNS** (journal des requêtes d'AdGuard, lu dans le volume `homelab_adguard_work`, sans mot de passe) :
+  domaine **malveillant** demandé (Navigation sécurisée d'AdGuard, ou liste dont le nom ou l'adresse contient
+  *threat*, *malware*, *phishing*, `/tif.` comme HaGeZi Threat Intelligence) → **alerte**, même bloqué ;
+  **noms inexistants** en masse (≥ 40 et ≥ 25 % des requêtes de l'appareil) ou **tunnel DNS** (≥ 30
+  sous-domaines longs sous un même domaine) → attention. Même alerte pas répétée avant 6 h. AdGuard écrit
+  son journal par paquets (`querylog.size_memory`) : l'événement porte l'heure de la requête ; « journal lu
+  jusqu'à … » dans la ligne Sentinelle de la carte Services. Ne voit que les appareils qui utilisent AdGuard
+  (Tailscale, La Bourgogne sous l'adresse du Pi) tant qu'AdGuard n'est pas le DNS de toute la maison.
+- Tester : `echo > /dev/tcp/192.168.1.112/23` depuis un PC → alerte dans la minute ; DNS :
+  `dig @192.168.1.112 <domaine de test de la liste>` puis attendre l'écriture du journal.
 
 ```bash
 cp services/sentinelle/homelab-sentinelle.{service,timer} /etc/systemd/system/
@@ -881,7 +890,8 @@ Rangement : `.10 – .49` électroménager, `.50 – .99` objets divers, `.100 �
 
 DNS sur `192.168.1.112` et `100.115.184.5`, administration `127.0.0.1:3003` (HTTPS `:8450`, compte `Hugo`).
 Amont en DNS chiffré : Quad9 et Cloudflare en parallèle, cache optimiste, DNSSEC ; listes AdGuard DNS filter
-+ HaGeZi Multi PRO ; `ratelimit: 0` ; `mabbox.bytel.fr` et `.lan` résolus par la Bbox. Configuration
++ HaGeZi Multi PRO ; Navigation sécurisée (sites de malware et d'hameçonnage, depuis le 29/12/2026 : envoie
+un début d'empreinte des noms aux serveurs d'AdGuard, pas les noms) ; `ratelimit: 0` ; `mabbox.bytel.fr` et `.lan` résolus par la Bbox. Configuration
 `adguardhome/conf/AdGuardHome.yaml` (hors Git, sauvegardée).
 
 - **Utilisé par les appareils Tailscale** (console Tailscale → DNS → *Global nameservers* `100.115.184.5`,
