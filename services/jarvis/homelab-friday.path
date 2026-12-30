@@ -1,11 +1,14 @@
-# Mise en service des changements de Friday : une demande écrite par le conteneur jarvis lance le script de l'hôte.
-# Installer : install -d -o 1000 -g 1000 data/jarvis/deploiement ; cp services/jarvis/homelab-friday.{path,service} /etc/systemd/system/
+# Mise en service des changements de Friday : une demande écrite par le conteneur jarvis, ou une réponse de Hugo
+# (bouton d'une notification, fichier créé par HA dans homeassistant/.friday/), lance le script de l'hôte.
+# Installer : install -d -o 1000 -g 1000 data/jarvis/deploiement ; mkdir -p homeassistant/.friday
+#            cp services/jarvis/homelab-friday.{path,service} /etc/systemd/system/
 #            systemctl daemon-reload && systemctl enable --now homelab-friday.path
 [Unit]
-Description=Homelab : demande de mise en service de Friday
+Description=Homelab : demande de mise en service de Friday, ou réponse de Hugo
 
 [Path]
 PathModified=/opt/stacks/homelab/data/jarvis/deploiement/demande.json
+DirectoryNotEmpty=/opt/stacks/homelab/homeassistant/.friday
 
 [Install]
 WantedBy=multi-user.target

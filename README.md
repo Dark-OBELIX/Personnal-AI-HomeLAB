@@ -550,9 +550,23 @@ vérifiée ; un échec à n'importe quelle étape → **retour à l'état d'avan
 en service un changement ») et laisse une ligne « 🧠 Friday » dans Activité. Résultat dans `resultat.json`.
 Conséquence : **toujours `git pull` sur le laptop avant de travailler** (Friday peut avoir poussé).
 
-Limite : aucun test ne vérifie qu'une carte *marche* (seulement sa syntaxe et qu'elle est servie). Hors de ce
-périmètre (code des services, générateur de pages, nouvelle carte, sécurité…) **rien n'est déployé** : relire et récupérer son travail
-depuis le laptop :
+Limite : aucun test ne vérifie qu'une carte *marche* (seulement sa syntaxe et qu'elle est servie).
+
+**Hors de ce périmètre : validation par Hugo depuis l'iPhone** (30/12/2026). Code d'un service, générateur de pages,
+nouvelle carte, unités systemd… : le serveur applique les commits sur une **copie à part** du dépôt (`git worktree`),
+vérifie la syntaxe (Python `py_compile`, JavaScript `node --check`) et l'absence de secret, met la demande **en
+attente** (`data/jarvis/deploiement/attente/<id>.json`, réf. `refs/friday/attente/<id>`, 7 jours) et envoie une
+**notification à boutons** : « ✅ Mettre en service » (Face ID) / « Refuser ». Le bouton → automatisation
+[`packages/friday.yaml`](homeassistant/packages/friday.yaml) → fichier vide `homeassistant/.friday/ok_<id>` (ou
+`non_<id>`, hors Git) → `homelab-friday.path` (dossier non vide) → le script revérifie, applique, et selon les
+fichiers : conteneur reconstruit (`docker compose up -d --build`), unités systemd installées, script de l'hôte
+relancé une fois (`homelab-<nom>.service`), pages régénérées, HA redémarré ou YAML rechargé ; échec → retour à
+l'état d'avant ; puis push et notification du résultat.
+**Zones manuelles** (jamais par ce circuit) : `securite/`, `docker-compose.yml`, `.gitignore`, `services/jarvis/`
+(le code de Friday et de ses garde-fous), `packages/friday.yaml`, et dans la config HA les lignes `shell_command`,
+`command_line`, `python_script`, `FRIDAY_…` ou l'événement des notifications (sinon une automatisation pourrait
+lancer des commandes ou valider à la place de Hugo). Pour celles-là, relire et récupérer son travail depuis le
+laptop :
 
 ```bash
 git fetch root@192.168.1.112:/opt/stacks/jarvis-atelier jarvis/<id> && git diff HEAD...FETCH_HEAD
@@ -592,6 +606,7 @@ printf "\nHost github.com\n  IdentityFile /root/.ssh/id_ed25519_github_homelab\n
 git remote set-url --push origin git@github.com:Dark-OBELIX/Personnal-AI-HomeLAB.git
 cat /root/.ssh/id_ed25519_github_homelab.pub   # → GitHub : dépôt → Settings → Deploy keys → Allow write access
 install -d -o 1000 -g 1000 data/jarvis/deploiement
+mkdir -p homeassistant/.friday            # réponses aux notifications (créées par HA)
 cp services/jarvis/homelab-friday.{path,service} /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now homelab-friday.path
 ```

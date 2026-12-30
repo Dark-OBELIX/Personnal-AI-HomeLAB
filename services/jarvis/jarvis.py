@@ -12,7 +12,9 @@ Une seule conversation, trois étages choisis par message (route()) :
               (homeassistant/packages/*.yaml), les cartes existantes (homeassistant/www/*-card.js) et les docs
               (README.md, error.md) ; c'est le script de l'hôte
               mise_en_service.py (unité homelab-friday.path) qui revérifie tout, applique, recharge HA, pousse
-              sur GitHub et prévient Hugo (retour arrière si la config est invalide). Le reste : Hugo fusionne.
+              sur GitHub et prévient Hugo (retour arrière en cas d'échec). Hors de ce périmètre : vérifié sur
+              une copie à part, puis notification iPhone « Mettre en service » / « Refuser » (packages/friday.yaml) ;
+              zones manuelles (securite/, docker-compose.yml, services/jarvis/…) : Hugo fusionne.
   Interlocuteur gardé (réglage « garder », activé par défaut) : après « Jarvis » ou « Friday », les messages
   suivants sans mot-clé vont au même modèle (la maison est toujours essayée d'abord) ; « oublier » le lâche.
   Sans mot-clé ni interlocuteur, pas compris par Assist : « pas compris » (la phrase reste pour l'apprenti).
@@ -322,14 +324,18 @@ OUTILS_JARVIS = [
                     "(style du dépôt : « Zone : changement », en français). Renvoie le résumé des fichiers.",
      "input_schema": _schema({"message": {"type": "string"}}, ["message"])},
     {"name": "mettre_en_service", "eager_input_streaming": True,
-     "description": "Met en service la branche de cette conversation, sans attendre Hugo : seulement si les commits ne "
-                    "touchent que homeassistant/packages/<fichier>.yaml (ajout ou modification), les cartes existantes "
-                    "homeassistant/www/<nom>-card.js (modification), README.md et error.md. Appelle « enregistrer » "
-                    "avant. Le serveur recale la branche sur le dépôt, revérifie (périmètre, aucun secret), applique, "
-                    "valide la config HA, recharge le YAML ; si une carte change : vérifie sa syntaxe, régénère les "
-                    "pages et relance HA (1 à 3 min). Puis pousse sur GitHub et prévient Hugo ; un échec → retour "
-                    "arrière. Ne touche pas aux numéros de version des cartes : ils sont automatiques. Renvoie le résultat.",
-     "input_schema": _schema({}, [])},
+     "description": "Met en service la branche de cette conversation. Appelle « enregistrer » avant. Le serveur recale "
+                    "la branche sur le dépôt et revérifie tout (aucun secret, syntaxe). PÉRIMÈTRE AUTOMATIQUE (config HA "
+                    "homeassistant/packages/<fichier>.yaml, cartes existantes homeassistant/www/<nom>-card.js, README.md, "
+                    "error.md) : appliqué tout de suite (1 à 3 min si une carte change). HORS PÉRIMÈTRE (code d'un service, "
+                    "générateur de pages, nouvelle carte, unités systemd…) : vérifié sur une copie à part, puis Hugo reçoit "
+                    "une notification avec « Mettre en service » / « Refuser » ; le résultat renvoyé est « en attente de "
+                    "Hugo » et c'est lui qui déclenche la suite (le serveur applique alors, reconstruit les conteneurs, "
+                    "relance ce qu'il faut, revient en arrière en cas d'échec). JAMAIS par cet outil : securite/, "
+                    "docker-compose.yml, .gitignore, services/jarvis/ (ton propre code), packages/friday.yaml, et dans la "
+                    "config HA les lignes shell_command / command_line : Hugo fusionne lui-même. Ne touche pas aux numéros "
+                    "de version des cartes (automatiques). « resume » : une ou deux phrases pour Hugo (notification).",
+     "input_schema": _schema({"resume": {"type": "string"}}, [])},
     {"name": "differences", "eager_input_streaming": True,
      "description": "Montre ce que cette conversation a changé dans l'atelier par rapport au dépôt du serveur (git diff).",
      "input_schema": _schema({}, [])},
@@ -463,7 +469,7 @@ def outil(nom: str, args: dict, branche: str) -> str:
                 texte("message")[:2000])
             return f"branche {branche}\n" + git("show", "--stat", "--format=%h %s", "HEAD")
         if nom == "mettre_en_service":
-            return mettre_en_service(branche)
+            return mettre_en_service(branche, str(args.get("resume") or ""))
         if nom == "differences":
             git("add", "-A")
             return tronquer(git("diff", "--stat", "origin/HEAD") + "\n" + git("diff", "origin/HEAD")) or "aucune différence"
@@ -474,7 +480,10 @@ PERIMETRE = (re.compile(r"^homeassistant/packages/[A-Za-z0-9_.-]+\.yaml$"), re.c
 CARTE = re.compile(r"^homeassistant/www/[a-z0-9-]+-card\.js$")    # cartes existantes : modification seulement
 
 
-def mettre_en_service(branche: str) -> str:
+MANUEL = re.compile(r"^(securite/|services/jarvis/|docker-compose\.yml$|\.gitignore$|homeassistant/packages/friday\.yaml$)")
+
+
+def mettre_en_service(branche: str, resume: str = "") -> str:
     """Recale la branche sur le dépôt, prévérifie le périmètre, dépose la demande pour l'hôte et attend le résultat.
     (À appeler dans « with atelier(branche) ». Le vrai contrôle est fait par l'hôte : services/jarvis/mise_en_service.py.)"""
     git("add", "-A")
@@ -489,22 +498,15 @@ def mettre_en_service(branche: str) -> str:
         git("rebase", "--abort", ok_codes=(0, 128))
         raise ValueError("ta branche entre en conflit avec le dépôt à jour : refais le changement sur les fichiers "
                          f"actuels (relis-les) puis enregistre ({r.stderr.strip()[:200]})")
-    hors = []
-    for ligne in git("diff", "--name-status", "origin/HEAD", "HEAD").splitlines():
-        etat, _, chemin = ligne.partition("\t")
-        chemin = chemin.split("\t")[-1]
-        if CARTE.match(chemin):
-            if not etat.startswith("M"):
-                hors.append(chemin + " (nouvelle carte)")
-        elif not any(m.match(chemin) for m in PERIMETRE) or etat.startswith("D"):
-            hors.append(chemin)
-    if hors:
-        raise ValueError("hors du périmètre de mise en service automatique (config HA, cartes existantes et docs) : "
-                         + ", ".join(hors) + ". Laisse la branche à Hugo, qui la relira et la fusionnera.")
+    manuels = [l.partition("\t")[2].split("\t")[-1] for l in git("diff", "--name-status", "origin/HEAD", "HEAD").splitlines()]
+    manuels = [c for c in manuels if MANUEL.match(c)]
+    if manuels:
+        raise ValueError("zone en relecture manuelle (jamais mise en service par cet outil) : " + ", ".join(manuels)
+                         + f". Laisse la branche {branche} à Hugo, qui la relira et la fusionnera lui-même.")
     dossier = DATA / "deploiement"
     dossier.mkdir(exist_ok=True)
     ident = uuid.uuid4().hex
-    (dossier / "demande.json").write_text(json.dumps({"id": ident, "branche": branche,
+    (dossier / "demande.json").write_text(json.dumps({"id": ident, "branche": branche, "resume": resume[:600],
                                                       "quand": datetime.now().isoformat(timespec="seconds")}),
                                           encoding="utf-8")
     fin = time.time() + 720                                           # HA relancé si une carte change
@@ -550,16 +552,20 @@ Le texte s'affiche dans une page de Home Assistant (Markdown simple : titres, li
 Tu as des outils :
 - le dépôt Git du homelab, dans un ATELIER : une copie à part, sur une branche propre à cette conversation. Tu peux lire,
   chercher, écrire, puis « enregistrer » (commit).
-  Mise en service : quand Hugo te demande de changer un comportement de la maison (automatisation, script, scène,
-  phrase Assist, capteur modèle…) ou une carte existante de l'interface, et que ton changement ne touche QUE
-  homeassistant/packages/<fichier>.yaml, homeassistant/www/<nom>-card.js (cartes existantes, modification) , README.md
-  et error.md, appelle « mettre_en_service » après « enregistrer » : c'est appliqué tout de suite, sans validation de
-  Hugo (le serveur revérifie et annule en cas d'échec). Une carte : relis ton JavaScript avec soin (aucun test
+  Mise en service : après « enregistrer », appelle TOUJOURS « mettre_en_service » (avec « resume » : une ou deux
+  phrases pour Hugo). Si ton changement ne touche QUE homeassistant/packages/<fichier>.yaml,
+  homeassistant/www/<nom>-card.js (cartes existantes, modification), README.md et error.md, c'est appliqué tout de
+  suite, sans validation de Hugo (le serveur revérifie et annule en cas d'échec). Sinon (code d'un service,
+  générateur de pages, nouvelle carte…), le serveur le vérifie sur une copie à part et Hugo reçoit une notification
+  « Mettre en service » / « Refuser » : dis-lui que c'est en attente de son appui sur la notification.
+  Zones jamais mises en service par l'outil (securite/, docker-compose.yml, .gitignore, services/jarvis/,
+  packages/friday.yaml, lignes shell_command / command_line) : laisse la branche à Hugo. Une carte : relis ton JavaScript avec soin (aucun test
   automatique ne vérifie qu'elle marche, seulement sa syntaxe) ; ne change pas les numéros de version des cartes
   (automatiques). Mets à jour le README dans le même commit. Dis ensuite à Hugo ce qui est en service et ce qu'il
   doit essayer (et ce qui ne l'est pas si c'est refusé, avec la raison). Le nom de ta branche est donné par « enregistrer ».
-  Pour tout autre fichier (code des services, pages, sécurité…) : rien n'est déployé, Hugo relit la branche et la
-  fusionne lui-même ; dis-lui le nom de la branche et ce qu'il doit relire ou lancer (dans un bloc de code).
+  Pour une zone manuelle : rien n'est déployé, Hugo relit la branche et la fusionne lui-même ; dis-lui le nom de la
+  branche et ce qu'il doit relire ou lancer (dans un bloc de code). Le code d'un service peut aussi tourner en root
+  sur le serveur : écris-le avec le même soin qu'une carte, Hugo ne le relira peut-être que par le résumé.
 - Home Assistant : lire les états (modèle Jinja2) et appeler des actions sur la maison (domaines limités).
 - la recherche web, pour la documentation ou des faits récents.
 - Routines (routines_lire, routines_noter) : le suivi quotidien de la personne qui parle (aujourd'hui ou les jours d'avant).
