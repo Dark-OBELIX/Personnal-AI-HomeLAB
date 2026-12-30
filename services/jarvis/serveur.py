@@ -213,6 +213,17 @@ REGLAGES_ADGUARD = {
 }
 
 
+def repondre_dns() -> None:
+    """AdGuard répond-il ? Il écoute sur l'adresse du serveur (pas sur 127.0.0.1) : 10 essais sur 30 s."""
+    for _ in range(10):
+        r = subprocess.run(["dig", "+short", "+time=2", "+tries=1", "@192.168.1.112", "example.com"],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode == 0 and r.stdout.strip():
+            return
+        time.sleep(3)
+    raise RuntimeError("AdGuard ne répond pas aux requêtes DNS après le redémarrage")
+
+
 def a_reglage_adguard(p):
     cle, valeur = p.get("cible", ""), str(p.get("valeur", "")).strip()
     if cle not in REGLAGES_ADGUARD:
@@ -235,7 +246,7 @@ def a_reglage_adguard(p):
     try:
         lancer("docker", "compose", "restart", "adguardhome", delai=180)
         attendre_conteneur("adguardhome")
-        lancer("dig", "+short", "+time=3", "@127.0.0.1", "example.com", delai=20)
+        repondre_dns()
     except Exception:
         shutil.copy2(sauvegarde, ADGUARD_CONF)                         # retour arrière
         lancer("docker", "compose", "restart", "adguardhome", delai=180, ok=(0, 1))
