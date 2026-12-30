@@ -5,6 +5,8 @@
 # Le bouton touché déclenche cette automatisation, qui crée le fichier vide /config/.friday/ok_<id> ou non_<id>
 # (homeassistant/.friday/ sur le serveur, hors Git) ; l'unité homelab-friday.path lance alors le script de l'hôte,
 # qui revérifie tout, applique (ou abandonne), puis prévient Hugo du résultat.
+# Les mêmes boutons sont dans la page Jarvis (encadré « Friday attend ta validation ») : la carte envoie l'événement
+# « friday_reponse » (même champ « action »), que seul un administrateur peut déclencher.
 
 shell_command:
   # pas de shell (commande avec variables) : arguments séparés, valeurs déjà contrôlées par l'automatisation
@@ -18,6 +20,9 @@ automation:
     triggers:
       - trigger: event
         event_type: mobile_app_notification_action
+      # boutons de la page Jarvis : événement envoyé par la carte (fire_event, réservé aux administrateurs)
+      - trigger: event
+        event_type: friday_reponse
     conditions:
       - condition: template
         value_template: "{{ trigger.event.data.action is match('^FRIDAY_(OK|NON)_[0-9a-f]{32}$') }}"

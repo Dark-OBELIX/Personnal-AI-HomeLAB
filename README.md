@@ -556,7 +556,10 @@ Limite : aucun test ne vérifie qu'une carte *marche* (seulement sa syntaxe et q
 nouvelle carte, unités systemd… : le serveur applique les commits sur une **copie à part** du dépôt (`git worktree`),
 vérifie la syntaxe (Python `py_compile`, JavaScript `node --check`) et l'absence de secret, met la demande **en
 attente** (`data/jarvis/deploiement/attente/<id>.json`, réf. `refs/friday/attente/<id>`, 7 jours) et envoie une
-**notification à boutons** : « ✅ Mettre en service » (Face ID) / « Refuser ». Le bouton → automatisation
+**notification à boutons** : « ✅ Mettre en service » (Face ID) / « Refuser ». Les mêmes boutons sont dans l'**onglet
+Jarvis** (encadré « 🧠 Friday attend ta validation », admins ; `GET /api/friday/attente`, avec le dernier résultat de
+`data/jarvis/deploiement/journal.json`) : la carte envoie l'événement HA `friday_reponse` (`fire_event`, réservé aux
+administrateurs), qui suit le même chemin. Le bouton → automatisation
 [`packages/friday.yaml`](homeassistant/packages/friday.yaml) → fichier vide `homeassistant/.friday/ok_<id>` (ou
 `non_<id>`, hors Git) → `homelab-friday.path` (dossier non vide) → le script revérifie, applique, et selon les
 fichiers : conteneur reconstruit (`docker compose up -d --build`), unités systemd installées, script de l'hôte

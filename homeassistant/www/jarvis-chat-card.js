@@ -234,7 +234,57 @@ class JarvisChatCard extends HTMLElement {
     clearTimeout(this._minuteProf);
     try { this._prof = await this._api("GET", "/prof"); } catch (e) { this._prof = null; }
     this._peindreProf();
+    if (this._hass?.user?.is_admin) {
+      try { this._validation = await this._api("GET", "/friday/attente"); } catch (e) { this._validation = null; }
+      this._peindreValidation();
+    }
     if (this.isConnected) this._minuteProf = setTimeout(() => this._suivreProf(), this._prof?.en_cours ? 4000 : 15000);
+  }
+
+  // ── Validation des mises en service de Friday (hors périmètre automatique) ──────────────────────────
+  // Même chose que les boutons de la notification iPhone : la carte envoie l'événement HA « friday_reponse »
+  // (fire_event, réservé aux administrateurs) → automatisation packages/friday.yaml → script de l'hôte.
+  _peindreValidation() {
+    const el = this._el && this._el.validation;
+    if (!el) return;
+    const v = this._validation || {}, att = v.attente || [];
+    if (this._envoiValid && !att.some((a) => a.id === this._envoiValid)) this._envoiValid = null;   // traitée
+    const recent = (v.journal || []).filter((j) => Date.now() - new Date(j.quand).getTime() < 30 * 60 * 1000
+      && /en service|annulé|refusé|impossible|expirée|erreur/.test(j.statut || "")
+      && !/rien à faire|en attente/.test(j.statut || ""))[0];
+    const heure = (t) => new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    let h = att.map((a) => `
+      <div class="valid" data-id="${esc(a.id)}">
+        <div class="valid-t">🧠 Friday attend ta validation <small>· ${esc(heure(a.quand))}</small></div>
+        ${a.resume ? `<div class="valid-r">${esc(a.resume)}</div>` : ""}
+        <div class="valid-s">${(a.sujets || []).map((x) => `• ${esc(x)}`).join("<br>")}</div>
+        <div class="valid-f">Hors périmètre : ${(a.fichiers || []).map((f) => esc(f)).join(", ")}</div>
+        <div class="valid-n">Vérifié : s'applique au dépôt, syntaxe, aucun secret. Pas relu par un humain.</div>
+        <div class="valid-b">${this._envoiValid === a.id ? `<span>⏳ envoyé au serveur…</span>`
+          : `<button class="v-non" data-v="NON">Refuser</button><button class="v-ok" data-v="OK">✅ Mettre en service</button>`}</div>
+      </div>`).join("");
+    if (recent && !att.length) {
+      const ok = recent.ok && recent.statut === "en service";
+      h += `<div class="valid ${ok ? "fait" : "echec"}"><div class="valid-t">${ok ? "✅ Mis en service" : "⚠️ " + esc(recent.statut)}
+        <small>· ${esc(heure(recent.quand))}</small></div>
+        <div class="valid-s">${(recent.sujets || []).map((x) => `• ${esc(x)}`).join("<br>")}</div>
+        <div class="valid-n">${esc(recent.detail || "")}</div></div>`;
+    }
+    el.innerHTML = h;
+    el.style.display = h ? "" : "none";
+  }
+
+  async _repondreValidation(id, choix) {
+    if (choix === "OK" && !confirm("Mettre ce changement de Friday en service ?")) return;
+    if (choix === "NON" && !confirm("Refuser ce changement ? La branche reste dans l'atelier.")) return;
+    this._envoiValid = id; this._peindreValidation();
+    try {
+      await this._hass.callWS({ type: "fire_event", event_type: "friday_reponse", event_data: { action: `FRIDAY_${choix}_${id}` } });
+    } catch (e) {
+      this._envoiValid = null; this._msg = `Validation impossible : ${e.message || e}`; this._paint(); return;
+    }
+    clearTimeout(this._minuteProf);
+    this._minuteProf = setTimeout(() => this._suivreProf(), 3000);   // suivre le résultat de près
   }
 
   _peindreProf() {
@@ -723,6 +773,18 @@ class JarvisChatCard extends HTMLElement {
         .nouveau { font-size: .75em; padding: 0 6px; border-radius: 8px; background: var(--primary-color);
                    color: var(--text-primary-color, #fff); margin-left: 4px; }
         .messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+        .validation { padding: 10px 12px 0; display: flex; flex-direction: column; gap: 8px; max-height: 45%; overflow-y: auto; }
+        .valid { border: 1px solid rgba(255, 181, 71, .55); background: rgba(255, 181, 71, .09); border-radius: 12px;
+                 padding: 10px 12px; font-size: .92em; line-height: 1.4; }
+        .valid.fait { border-color: rgba(74, 222, 128, .5); background: rgba(74, 222, 128, .08); }
+        .valid.echec { border-color: rgba(219, 68, 55, .5); background: rgba(219, 68, 55, .08); }
+        .valid-t { font-weight: 600; } .valid-t small { font-weight: 400; color: var(--secondary-text-color); }
+        .valid-r { margin-top: 4px; }
+        .valid-s, .valid-f, .valid-n { margin-top: 4px; color: var(--secondary-text-color); font-size: .92em; word-break: break-word; }
+        .valid-b { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; color: var(--secondary-text-color); }
+        .valid-b button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+                          border: 1px solid var(--divider-color, #555); background: none; color: var(--primary-text-color); }
+        .valid-b .v-ok { background: #2e9d5a; border-color: #2e9d5a; color: #fff; font-weight: 600; }
         .user { align-self: flex-end; max-width: 85%; background: var(--primary-color); color: var(--text-primary-color, #fff);
                 padding: 8px 12px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; word-break: break-word; }
         .assistant { align-self: flex-start; max-width: 95%; line-height: 1.45; word-break: break-word; }
@@ -766,6 +828,7 @@ class JarvisChatCard extends HTMLElement {
           <button class="petit" id="voix" title="Lire les réponses à voix haute">🔇</button>
           <button class="petit" id="garder" title="Garder l'interlocuteur">🔗</button>
         </div>
+        <div class="validation" id="validation" style="display:none"></div>
         <div class="messages" id="messages"></div>
         <div class="pastille" id="pastille"></div>
         <div class="bas">
@@ -775,10 +838,15 @@ class JarvisChatCard extends HTMLElement {
         </div>
       </ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
-    this._el = { convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
+    this._el = { validation: $("validation"), convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
                  micro: $("micro"), suppr: $("suppr"),
                  voix: $("voix"), garder: $("garder"), pastille: $("pastille") };
     this._el.voix.addEventListener("click", () => this._basculerVoix());
+    this._peindreValidation();
+    this._el.validation.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-v]"), carte = b && b.closest(".valid");
+      if (carte) this._repondreValidation(carte.dataset.id, b.dataset.v);
+    });
     this._el.garder.addEventListener("click", () => this._basculerGarder());
     this._el.pastille.addEventListener("click", (e) => {
       if (!e.target.closest(".lacher")) return;

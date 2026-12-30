@@ -46,6 +46,7 @@ DEPOT = Path("/opt/stacks/homelab")
 ATELIER = Path("/opt/stacks/jarvis-atelier")
 DOSSIER = DEPOT / "data/jarvis/deploiement"
 DEMANDE, RESULTAT = DOSSIER / "demande.json", DOSSIER / "resultat.json"
+JOURNAL = DOSSIER / "journal.json"                             # 20 derniers résultats (affichés page Jarvis)
 ATTENTE = DOSSIER / "attente"                                  # demandes qui attendent Hugo
 REPONSES = DEPOT / "homeassistant/.friday"                   # fichiers ok_<id> / non_<id> créés par HA (boutons)
 HA = "http://127.0.0.1:8123"
@@ -60,7 +61,7 @@ MANUEL = re.compile(r"^(securite/|services/jarvis/|docker-compose\.yml$|\.gitign
 # Dans la config de HA, lignes ajoutées refusées : commandes lancées par HA (shell_command, command_line…), et tout
 # ce qui pourrait valider une demande à la place de Hugo (boutons FRIDAY_…, événement des notifications).
 DANGEREUX = re.compile(r"(?i)shell_command|command_line|python_script|pyscript|FRIDAY_(OK|NON)|\.friday\b|"
-                       r"mobile_app_notification_action")
+                       r"friday_reponse|mobile_app_notification_action")
 PAGES = re.compile(r"^(services/navigation/|services/[^/]+/make_dashboard\.py$|homeassistant/www/)")
 HA_REDEMARRE = re.compile(r"^homeassistant/(configuration\.yaml|custom_templates/|custom_components/)")
 SECRETS = [
@@ -435,7 +436,22 @@ def reponse_hugo(texte: str) -> dict | None:
         return {**stop, "id": ident}
     res = appliquer(commits, ctx["jeton"], titre)
     fin()
-    return {**res, "id": ident}
+    return {**res, "id": ident, "commits": res.get("commits") or att.get("sujets", [])}
+
+
+def noter(res: dict, sujets: list[str] | None = None) -> None:
+    """Ajoute un résultat au journal lu par la page Jarvis (le plus récent d'abord)."""
+    try:
+        j = json.loads(JOURNAL.read_text(encoding="utf-8")) if JOURNAL.exists() else []
+    except ValueError:
+        j = []
+    j.insert(0, {"quand": time.strftime("%Y-%m-%dT%H:%M:%S"), "statut": res.get("statut"), "ok": res.get("ok"),
+                 "detail": str(res.get("detail") or "")[:300],
+                 "sujets": (sujets or [c for c in (res.get("commits") or []) if isinstance(c, str)])[:3]})
+    tmp = JOURNAL.with_suffix(".tmp")
+    tmp.write_text(json.dumps(j[:20], ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.chmod(0o644)
+    tmp.replace(JOURNAL)
 
 
 def ecrire_resultat(res: dict) -> None:
@@ -461,6 +477,7 @@ def main() -> int:
             except Exception as exc:                                  # noqa: BLE001
                 res = {"ok": False, "statut": "erreur", "detail": str(exc)[:400]}
             if res:
+                noter(res)
                 print(f"Réponse de Hugo : {res.get('statut')} — {res.get('detail', '')}")
         # 2. nouvelle demande de Friday
         if DEMANDE.exists():
@@ -479,6 +496,7 @@ def main() -> int:
                 res = {"ok": False, "statut": "erreur", "detail": str(exc)[:400]}
             res["id"] = dem.get("id")
             ecrire_resultat(res)
+            noter(res)
     return 0
 
 

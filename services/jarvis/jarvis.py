@@ -43,6 +43,7 @@ API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authoriza
   GET    /api/prof[?detail=1]                   état du prof (schéma, Bureau → Prof) ; detail : phrases en attente
   POST   /api/apprenti/vu                       rapports du prof marqués comme lus
   POST   /api/prof/retirer {uid}                retire une phrase en attente (pas à apprendre ; administrateurs)
+  GET    /api/friday/attente                    mises en service qui attendent Hugo + derniers résultats (admins)
   GET    /api/depenses                          + jours (dépense, jetons, appels par jour et par usage), mois passés
 Rapports du prof : chaque phrase traitée est un rapport (apprenti.json, « vu » : false tant que Hugo ne l'a pas lu) ;
 Jarvis et Friday les lisent avec l'outil « travaux » (avec les branches de l'atelier de Friday) et les marquent lus.
@@ -1242,7 +1243,8 @@ ROUTES = [(m, re.compile(p + "$"), n) for m, p, n in (
     ("POST", r"/api/conversations/([0-9a-f]{12})/messages", "message"),
     ("GET", r"/api/depenses", "depenses"), ("GET", r"/api/apprenti", "apprenti"),
     ("POST", r"/api/apprenti/lancer", "apprenti_lancer"), ("GET", r"/api/prof", "prof"),
-    ("POST", r"/api/apprenti/vu", "apprenti_vu"), ("POST", r"/api/prof/retirer", "prof_retirer"))]
+    ("POST", r"/api/apprenti/vu", "apprenti_vu"), ("POST", r"/api/prof/retirer", "prof_retirer"),
+    ("GET", r"/api/friday/attente", "friday_attente"))]
 
 
 def make_handler(sessions: Sessions):
@@ -1339,6 +1341,19 @@ def make_handler(sessions: Sessions):
             self._json(200, {"usd": d.get("usd", 0.0), "detail": d.get("detail", {}), "jours": d.get("jours", {}),
                              "plafond": PLAFOND_USD, "mois": mois(), "mois_passes": passes,
                              "jour": datetime.now().strftime("%Y-%m-%d")})
+
+        def r_friday_attente(self, u, m, corps):
+            """Demandes de mise en service qui attendent Hugo (page Jarvis) + derniers résultats (lecture seule ;
+            la réponse passe par HA : événement « friday_reponse », réservé aux administrateurs)."""
+            if not u.admin:
+                raise PermissionError("réservé aux administrateurs")
+            att = []
+            for f in sorted((DATA / "deploiement" / "attente").glob("*.json")):
+                d = lire_json(f, {})
+                if re.fullmatch(r"[0-9a-f]{32}", str(d.get("id", ""))):
+                    att.append({k: d.get(k) for k in ("id", "quand", "sujets", "fichiers", "resume", "branche")})
+            self._json(200, {"attente": sorted(att, key=lambda x: x.get("quand") or 0),
+                             "journal": lire_json(DATA / "deploiement" / "journal.json", [])[:5]})
 
         def r_apprenti(self, u, m, corps):
             if not u.admin:
