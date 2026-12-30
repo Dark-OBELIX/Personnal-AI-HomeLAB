@@ -16,6 +16,8 @@ l'unité systemd homelab-friday.path lance alors ce script, qui ne fait AUCUNE c
      Le bouton déclenche dans HA l'automatisation « Friday : réponse » (packages/friday.yaml), qui crée le fichier
      vide homeassistant/.friday/ok_<id> ou non_<id> ; l'unité homelab-friday.path (dossier non vide) relance ce
      script, qui traite puis efface ces fichiers.
+  Les ACTIONS sur le serveur demandées par Friday (serveur.py : redémarrer un conteneur, régler AdGuard…) passent
+     par la même attente et les mêmes boutons (type « action ») ; après l'appui, serveur.executer_action() les fait.
   3. ZONES MANUELLES — jamais par ce circuit, même validé : securite/, docker-compose.yml, .gitignore, le code de
      Friday lui-même (services/jarvis/) : Hugo relit et fusionne la branche à la main.
 
@@ -428,6 +430,10 @@ def reponse_hugo(texte: str) -> dict | None:
         fin()
         notifier(jeton, "🧠 Friday : demande expirée", f"{titre}\nPlus de 7 jours : redemande à Friday.")
         return {"ok": False, "statut": "expirée", "detail": titre, "id": ident}
+    if att.get("type") == "action":                                   # action sur le serveur (serveur.py), pas de code
+        import serveur                                                # noqa: PLC0415  (même dossier)
+        fin()
+        return {**serveur.executer_action(att), "id": ident}
     stop, commits, ctx = preparer({"ref": f"refs/friday/attente/{ident}"})
     if stop:
         fin()

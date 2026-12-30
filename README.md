@@ -565,6 +565,20 @@ administrateurs), qui suit le même chemin. Le bouton → automatisation
 fichiers : conteneur reconstruit (`docker compose up -d --build`), unités systemd installées, script de l'hôte
 relancé une fois (`homelab-<nom>.service`), pages régénérées, HA redémarré ou YAML rechargé ; échec → retour à
 l'état d'avant ; puis push et notification du résultat.
+**Le serveur pour Friday : diagnostics et actions** (30/12/2026). Friday n'a ni SSH ni Docker : ses outils
+`serveur_diagnostic` et `serveur_action` déposent une demande dans `data/jarvis/serveur/demandes/` ; l'unité
+`homelab-friday-serveur.path` lance [`services/jarvis/serveur.py`](services/jarvis/serveur.py) (root), qui ne connaît
+qu'un **catalogue fixe** et vérifie les paramètres (conteneur parmi ceux de `docker compose`, unités `homelab-…`) :
+- **diagnostics, en lecture seule et tout de suite** : `conteneurs`, `journal_conteneur`, `journal_service`,
+  `etat_service`, `timers`, `config_adguard`, `espace`, `memoire`, `reseau`, `pare_feu`, `depot`, `sauvegardes` ;
+  sortie **nettoyée** (toute valeur du `.env`, jetons, clés, mots de passe → `***`), 15 000 caractères au plus ;
+- **actions, après l'appui de Hugo** (même attente, mêmes boutons que les mises en service : notification et onglet
+  Jarvis) : `redemarrer_conteneur`, `reconstruire_conteneur`, `redemarrer_unite`, `lancer_unite`, `redemarrer_ha`,
+  `reglage_adguard` (`querylog.size_memory`, `querylog.interval`, `statistics.interval` : config sauvegardée,
+  AdGuard relancé et testé avec `dig`, sinon retour à l'ancienne config). Résultat vérifié (conteneur qui tourne,
+  unité pas en échec), notification et Activité.
+`serveur.py` est en zone manuelle : Friday ne peut pas élargir son propre catalogue.
+
 **Zones manuelles** (jamais par ce circuit) : `securite/`, `docker-compose.yml`, `.gitignore`, `services/jarvis/`
 (le code de Friday et de ses garde-fous), `packages/friday.yaml`, et dans la config HA les lignes `shell_command`,
 `command_line`, `python_script`, `FRIDAY_…` ou l'événement des notifications (sinon une automatisation pourrait
@@ -610,8 +624,9 @@ git remote set-url --push origin git@github.com:Dark-OBELIX/Personnal-AI-HomeLAB
 cat /root/.ssh/id_ed25519_github_homelab.pub   # → GitHub : dépôt → Settings → Deploy keys → Allow write access
 install -d -o 1000 -g 1000 data/jarvis/deploiement
 mkdir -p homeassistant/.friday            # réponses aux notifications (créées par HA)
-cp services/jarvis/homelab-friday.{path,service} /etc/systemd/system/
-systemctl daemon-reload && systemctl enable --now homelab-friday.path
+install -d -o 1000 -g 1000 data/jarvis/serveur data/jarvis/serveur/demandes   # diagnostics et actions de Friday
+cp services/jarvis/homelab-friday{,-serveur}.{path,service} /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now homelab-friday.path homelab-friday-serveur.path
 ```
 
 ### Siri et HomeKit

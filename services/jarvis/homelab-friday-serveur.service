@@ -1,0 +1,9 @@
+# Lancé par homelab-friday-serveur.path : diagnostic (lecture seule) ou mise en attente d'une action (serveur.py).
+[Unit]
+Description=Homelab : diagnostics et actions de Friday sur le serveur (catalogue fixe)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/stacks/homelab/services/jarvis/serveur.py
+TimeoutStartSec=300

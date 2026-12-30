@@ -1,0 +1,13 @@
+# Diagnostics et actions de Friday sur le serveur : une demande du conteneur jarvis (fichier dans
+# data/jarvis/serveur/demandes/) lance services/jarvis/serveur.py (catalogue fixe, exécuté en root sur l'hôte).
+# Installer : install -d -o 1000 -g 1000 data/jarvis/serveur data/jarvis/serveur/demandes
+#            cp services/jarvis/homelab-friday-serveur.{path,service} /etc/systemd/system/
+#            systemctl daemon-reload && systemctl enable --now homelab-friday-serveur.path
+[Unit]
+Description=Homelab : demande de diagnostic ou d'action de Friday sur le serveur
+
+[Path]
+DirectoryNotEmpty=/opt/stacks/homelab/data/jarvis/serveur/demandes
+
+[Install]
+WantedBy=multi-user.target
