@@ -87,21 +87,26 @@ const SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+A
 const ETAGES = {
   local: { badge: "🏠 Maison", cls: "b-local" },
   haiku: { badge: "⚡ Jarvis · Haiku", cls: "b-haiku" },
+  sonnet: { badge: "💬 Edith · Sonnet", cls: "b-sonnet" },
   opus: { badge: "🧠 Friday · Opus", cls: "b-opus" },
 };
 
 // ── Schéma ───────────────────────────────────────────────────────────────────
 // Liens tracés du nœud le plus proche de Jarvis vers l'autre : « aller » = vers le nuage / la maison.
 const NUAGE = "M -62,26 A 22,22 0 0 1 -58,-12 A 30,30 0 0 1 -8,-34 A 28,28 0 0 1 44,-14 A 22,22 0 0 1 62,26 Z";
+// Jarvis (Haiku) au centre, chef d'orchestre : Friday (Opus) à gauche, Edith (Sonnet) à droite, son nuage au-dessus.
 const LIENS = {
   jm: { d: "M 350,251 L 479,255", t: [415, 243, "middle"] },          // Jarvis → Maison
-  jh: { d: "M 334,213 L 450,90", t: [404, 160, "start"] },            // Jarvis → Haiku
+  jh: { d: "M 300,200 L 300,90", t: [308, 150, "start"] },            // Jarvis → Haiku (son propre modèle)
   jf: { d: "M 257,224 L 198,187", t: [232, 194, "start"] },             // Jarvis → Friday
+  je: { d: "M 343,224 L 402,187", t: [368, 194, "end"] },             // Jarvis → Edith
+  es: { d: "M 442,142 L 465,90", t: [462, 122, "start"] },            // Edith → Sonnet
   fo: { d: "M 158,142 L 135,90", t: [138, 122, "end"] },              // Friday → Opus
   pj: { d: "M 251,252 L 127,262", t: [190, 249, "middle"] },          // Jarvis → Prof
   po: { d: "M 92,233 L 92,90", t: [100, 150, "start"] },              // Prof → Opus
 };
-const REPOS = { jarvis: "Prêt", friday: "développement", opus: "API Claude", haiku: "API Claude", maison: "Assist local",
+const REPOS = { jarvis: "Prêt", friday: "développement", edith: "discussion", opus: "API Claude", haiku: "API Claude",
+                sonnet: "API Claude", maison: "Assist local",
                 prof: "phrases à apprendre" };
 
 function schemaSVG() {
@@ -116,12 +121,13 @@ function schemaSVG() {
     ${desc ? `<text class="desc" x="${x}" y="${y + r + 18}">${desc}</text>` : ""}</g>`;
   return `<svg viewBox="40 2 540 330" role="img" aria-label="Schéma de Jarvis">
     ${Object.entries(LIENS).map(([k, l]) => lien(k, l)).join("")}
-    ${nuage("opus", 120, "Opus 5.5")}${nuage("haiku", 480, "Haiku 5.5")}
+    ${nuage("opus", 120, "Opus 5.5")}${nuage("haiku", 300, "Haiku 5.5")}${nuage("sonnet", 480, "Sonnet 5.5")}
     ${rond("friday", 170, 170, 32, "Friday")}
+    ${rond("edith", 430, 170, 32, "Edith")}
     ${rond("maison", 505, 255, 26, "🏠")}
 
     ${rond("prof", 95, 263, 30, "Prof")}
-    ${rond("jarvis", 300, 250, 50, "Jarvis", "tri des demandes · maison · voix")}
+    ${rond("jarvis", 300, 250, 50, "Jarvis", "chef d'orchestre · maison · voix")}
   </svg>`;
 }
 
@@ -223,7 +229,7 @@ class JarvisChatCard extends HTMLElement {
     Object.keys(LIENS).forEach((k) => this._lien(k));
     Object.keys(REPOS).forEach((k) => this._noeud(k));
     const qui = this._interlocuteur();
-    if (qui) this._noeud("jarvis", "", qui === "friday" ? "suite : Friday" : "suite : Haiku");
+    if (qui) this._noeud("jarvis", "", `suite : ${({ friday: "Friday", edith: "Edith" })[qui] || "Jarvis"}`);
     const admin = !!this._hass?.user?.is_admin;
     ["n_friday", "n_opus", "l_jf", "l_fo"].forEach((id) => this.shadowRoot.getElementById(id)?.classList.toggle("off", !admin));
     this._peindreProf();
@@ -314,13 +320,16 @@ class JarvisChatCard extends HTMLElement {
   _schema(type, d) {
     if (type === "route") this._route = d.modele;
     const r = this._route;
-    const nuage = r === "opus" ? "opus" : "haiku";
+    // chemin de chaque modèle : lien Jarvis → agent, lien agent → nuage, agent (Haiku = Jarvis lui-même)
+    const CH = { opus: ["jf", "fo", "friday"], sonnet: ["je", "es", "edith"] };
+    const ch = CH[r];
+    const nuage = r === "opus" ? "opus" : r === "sonnet" ? "sonnet" : "haiku";
     const montee = (texte) => {                           // demande / résultat d'outil qui remonte au modèle
-      if (r === "opus") { this._lien("jf", "aller"); this._lien("fo", "aller", texte); this._noeud("friday", "actif", "transmet"); }
+      if (ch) { this._lien(ch[0], "aller"); this._lien(ch[1], "aller", texte); this._noeud(ch[2], "actif", "transmet"); }
       else this._lien("jh", "aller", texte);
     };
     const descente = (texte) => {                         // ce qui redescend du modèle vers Jarvis
-      if (r === "opus") { this._lien("fo", "retour"); this._lien("jf", "retour", texte); }
+      if (ch) { this._lien(ch[1], "retour"); this._lien(ch[0], "retour", texte); }
       else this._lien("jh", "retour", texte);
     };
     if (type === "depart") {
@@ -328,6 +337,7 @@ class JarvisChatCard extends HTMLElement {
       this._route = "";
       this._noeud("jarvis", "actif pense", "j'analyse…");
       if (/\bfra[iï]?d(ay|é|e)\b/i.test(d)) { this._lien("jf", "aller", "tâche"); this._noeud("friday", "actif", "prépare"); }
+      else if (/\b[eé]d+ith\b/i.test(d)) { this._lien("je", "aller", "demande"); this._noeud("edith", "actif", "prépare"); }
       else { this._lien("jm", "aller", "phrase connue ?"); this._noeud("maison", "actif", "cherche"); }
     } else if (type === "route") {
       this._lien("jm");
@@ -337,37 +347,44 @@ class JarvisChatCard extends HTMLElement {
         this._noeud("maison", "actif", "fait");
         this._noeud("jarvis", "actif", "maison");
       } else {
-        this._noeud("jarvis", "actif", d.modele === "opus" ? "→ Friday" : "→ Haiku");
-        montee("demande");
+        this._noeud("jarvis", "actif pense", d.modele === "opus" ? "→ Friday" : d.modele === "sonnet" ? "→ Edith" : "je trie…");
+        montee(d.par ? "confié" : "demande");
         this._noeud(nuage, "actif", "attend…");
       }
+    } else if (type === "confie") {                       // Jarvis passe la main : son nuage se calme, l'agent s'allume
+      this._lien("jh");
+      this._noeud("haiku");
+      const ag = d.vers === "opus" ? "friday" : "edith";
+      this._noeud("jarvis", "actif", `→ ${ag === "friday" ? "Friday" : "Edith"}`);
+      this._lien(ag === "friday" ? "jf" : "je", "aller", String(d.raison || "").slice(0, 18));
+      this._noeud(ag, "actif", "reçoit");
     } else if (type === "pensee" && r !== "local") {
       this._noeud(nuage, "actif pense", "réfléchit…");
       montee("");
     } else if (type === "outil_debut") {
       const nom = d.nom || "";
-      if (nom === "web_search") { this._noeud(nuage, "actif pense", "🌐 cherche"); montee(""); }
+      if (nom === "web_search" || nom === "web_fetch") { this._noeud(nuage, "actif pense", nom === "web_fetch" ? "🌐 lit" : "🌐 cherche"); montee(""); }
       else if (nom.startsWith("ha_")) {
         descente("outil");
         this._lien("jm", "aller", "outil");
         this._noeud("maison", "actif", nom === "ha_action" ? "agit" : "lit");
         this._noeud(nuage, "actif", "attend l'outil");
-      } else if (r === "opus") {
-        this._lien("fo", "retour", "outil");
-        this._lien("jf");
-        this._noeud("friday", "actif pense", "outil…");
-        this._noeud("opus", "actif", "attend l'outil");
+      } else if (ch) {
+        this._lien(ch[1], "retour", "outil");
+        this._lien(ch[0]);
+        this._noeud(ch[2], "actif pense", "outil…");
+        this._noeud(nuage, "actif", "attend l'outil");
       }
     } else if (type === "outil") {
       const ligne = String(d).replace(/^\S+\s/, "").slice(0, 28);
       if (String(d).startsWith("🏠")) this._noeud("maison", "actif", "ok");
       else if (String(d).startsWith("🌐")) this._noeud(nuage, "actif pense", "🌐 " + ligne.replace(/^cherche sur le web : /, "").slice(0, 16));
-      else if (r === "opus") this._noeud("friday", "actif pense", ligne.slice(0, 26));
+      else if (ch) this._noeud(ch[2], "actif pense", ligne.slice(0, 26));
       setTimeout(() => { if (this._busy && this._route === r) { this._lien("jm"); montee("résultat"); } }, 600);
     } else if (type === "texte" && r !== "local") {
       this._lien("jm");
       this._noeud("maison");
-      if (r === "opus") this._noeud("friday", "actif", "transmet");
+      if (ch) this._noeud(ch[2], "actif", "transmet");
       this._noeud(nuage, "actif", "écrit…");
       descente("réponse");
       this._noeud("jarvis", "actif", "je réponds");
@@ -556,6 +573,7 @@ class JarvisChatCard extends HTMLElement {
         const d = JSON.parse(brut);
         this._schema(type, d);
         if (type === "route") { rep.modele = d.modele; rep.suite = !!d.suite; }
+        else if (type === "confie") { Object.assign(rep, { texte: "", pensee: "", outils: [], par: "haiku", raison: d.raison || "" }); }
         else if (type === "texte") rep.texte += d;
         else if (type === "pensee") rep.pensee += d;
         else if (type === "outil") rep.outils.push(d);
@@ -798,6 +816,11 @@ class JarvisChatCard extends HTMLElement {
         .badge { display: inline-block; font-size: .72em; padding: 1px 8px; border-radius: 10px; margin-bottom: 3px;
                  background: var(--secondary-background-color); color: var(--secondary-text-color); }
         .b-haiku { color: var(--warning-color, #ffa000); } .b-opus { color: var(--primary-color); }
+        .b-sonnet { color: #26a69a; }
+        .passe { font-size: .8em; color: var(--secondary-text-color); margin-bottom: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .redir { border: 1px solid var(--divider-color, #555); background: none; color: var(--secondary-text-color); cursor: pointer;
+                 font: inherit; font-size: .95em; padding: 1px 8px; border-radius: 10px; }
+        .redir:hover { color: var(--primary-text-color); }
         .relire { border: 0; background: none; cursor: pointer; padding: 2px 0; font-size: .9em; opacity: .55; }
         .relire:hover { opacity: 1; }
         details { font-size: .85em; color: var(--secondary-text-color); }
@@ -857,12 +880,14 @@ class JarvisChatCard extends HTMLElement {
     // Toucher un nœud : préremplit le mot-clé (Haiku → « Jarvis, », Friday / Opus → « Friday, »), Jarvis → dictée
     const prefixe = (mot) => {
       const t = this._el.saisie;
-      if (!new RegExp(`^${mot}\\b`, "i").test(t.value)) t.value = `${mot}, ` + t.value.replace(/^(jarvis|friday),?\s*/i, "");
+      if (!new RegExp(`^${mot}\\b`, "i").test(t.value)) t.value = `${mot}, ` + t.value.replace(/^(jarvis|edith|friday),?\s*/i, "");
       t.focus();
     };
     $("n_haiku").addEventListener("click", () => prefixe("Jarvis"));
     $("n_friday").addEventListener("click", () => prefixe("Friday"));
     $("n_opus").addEventListener("click", () => prefixe("Friday"));
+    $("n_edith").addEventListener("click", () => prefixe("Edith"));
+    $("n_sonnet").addEventListener("click", () => prefixe("Edith"));
     $("n_maison").addEventListener("click", () => this._el.saisie.focus());
     $("n_jarvis").addEventListener("click", () => this._dicter());
     // Prof : ouvre Bureau → Prof (administrateurs ; la page Bureau leur est réservée)
@@ -874,6 +899,13 @@ class JarvisChatCard extends HTMLElement {
     this._schemaRepos();
     // 🔊 sous une réponse : la relire
     this._el.messages.addEventListener("click", (e) => {
+      const r = e.target.closest("button.redir");            // « plutôt Edith / Friday » : même question, autre agent
+      if (r && !this._busy) {
+        const aff = this._conv?.affichage || [];
+        const q = aff.slice(0, +r.dataset.i).reverse().find((m) => m.role === "user");
+        if (q) { this._el.saisie.value = `${r.dataset.mot}, ${q.texte.replace(/^\s*(ok\s+)?(jarvis|edith|friday)\s*,?\s*/i, "")}`; this._envoyer(); }
+        return;
+      }
       const b = e.target.closest("button.relire");
       if (!b) return;
       this._debloquerAudio();
@@ -911,17 +943,17 @@ class JarvisChatCard extends HTMLElement {
     this._el.voix.textContent = this._voix ? "🔊" : "🔇";
     this._el.garder.classList.toggle("on", this._garder);
     this._el.garder.title = this._garder
-      ? "Interlocuteur gardé : la suite va à Jarvis ou Friday sans redire le mot (toucher pour désactiver)"
-      : "Interlocuteur non gardé : redire « Jarvis » ou « Friday » à chaque message (toucher pour activer)";
+      ? "Interlocuteur gardé : la suite va au même agent (Edith, Friday…) sans repasser par Jarvis (toucher pour désactiver)"
+      : "Interlocuteur non gardé : chaque message repasse par Jarvis, qui choisit l'agent (toucher pour activer)";
     const qui = this._interlocuteur();
     this._el.pastille.innerHTML = qui
-      ? `<span class="${qui === "friday" ? "b-opus" : "b-haiku"}">→ ${qui === "friday" ? "🧠 Friday" : "⚡ Jarvis"}</span>
+      ? `<span class="${({ friday: "b-opus", edith: "b-sonnet" })[qui] || "b-haiku"}">→ ${({ friday: "🧠 Friday", edith: "💬 Edith" })[qui] || "⚡ Jarvis"}</span>
          <span class="aide-p">la suite lui est adressée</span><button class="lacher" title="Lâcher : la suite ira à la maison">✕</button>`
       : "";
     this._el.voix.title = this._voix ? "Réponses lues à voix haute (toucher pour couper)" : "Lire les réponses à voix haute";
     this._peindreCouts();
     this._el.convs.title = (this._conv?.affichage || []).some((m) => m.modele === "opus") ? `atelier : ${this._conv.branche}` : "";
-    this._el.saisie.placeholder = "Allume le salon · Jarvis, … · Friday, …";
+    this._el.saisie.placeholder = "Écris à Jarvis… (« Edith, … » ou « Friday, … » pour choisir)";
     this._el.envoyer.disabled = this._busy;
     this._peindreMessages();
     if (this._demande != null) setTimeout(() => this._prendreDemande(), 0);
@@ -931,19 +963,24 @@ class JarvisChatCard extends HTMLElement {
     const aff = this._conv?.affichage || [];
     if (!aff.length) {
       this._el.messages.innerHTML = `<div class="vide">${this._msg ? esc(this._msg) :
-        `<b>🏠 Maison</b> : les phrases connues se font en local, sans Claude. Ex. « allume le plafonnier du salon »<br><br>
-         <b>⚡ Jarvis</b> (Haiku) : dis « Jarvis » pour une demande courte ou une recherche.
-         Ex. « Jarvis, il fait un peu sombre ici » · « Jarvis, quelle est la hauteur de l'Everest ? »` +
-        (this._hass?.user?.is_admin ? `<br><br><b>🧠 Friday</b> (Opus) : dis « Friday » pour une tâche complexe. Il lit le dépôt,
-         la maison et le web, et écrit son code dans l'<b>atelier</b> (une branche Git à part) : rien n'est déployé sans toi.
-         Ex. « Friday, développe-moi une carte pour suivre le frigo »` : "")}</div>`;
+        `Écris ou dicte ce que tu veux : <b>⚡ Jarvis</b> (Haiku) choisit qui répond.<br><br>
+         <b>🏠 Maison</b> : les phrases connues se font en local, sans Claude. Ex. « allume le plafonnier du salon »<br>
+         <b>⚡ Jarvis</b> répond lui-même aux demandes courtes. Ex. « il fait un peu sombre ici »<br>
+         <b>💬 Edith</b> (Sonnet) : discussion, rédaction, explication, lien à lire. Ex. « explique-moi le DNS simplement »` +
+        (this._hass?.user?.is_admin ? `<br><b>🧠 Friday</b> (Opus) : code du homelab, serveur, tâches longues ; rien n'est déployé sans toi.
+         Ex. « développe-moi une carte pour suivre le frigo »` : "") +
+        `<br><br>Dire « Edith » ou « Friday » force l'agent ; « Jarvis » revient au chef d'orchestre.`}</div>`;
       return;
     }
     this._el.messages.innerHTML = aff.map((m, i) => {
       if (m.role === "user") return `<div class="user">${esc(m.texte)}</div>`;
       if (m.role === "erreur") return `<div class="erreur">⚠️ ${esc(m.texte)}</div>`;
       const e = ETAGES[m.modele];
+      const autre = m.modele === "opus" ? "Edith" : "Friday";
+      const redir = m.par && !m.enCours && (autre === "Edith" || this._hass?.user?.is_admin)
+        ? `<button class="redir" data-i="${i}" data-mot="${autre}" title="Reposer la question à ${autre}">↪ plutôt ${autre}</button>` : "";
       return `<div class="assistant">
+        ${m.par ? `<div class="passe">⚡ Jarvis → ${e ? e.badge.split(" · ")[0] : ""}${m.raison ? ` : ${esc(m.raison)}` : ""} ${redir}</div>` : ""}
         ${e ? `<span class="badge ${e.cls}">${e.badge}${m.suite ? " · suite" : ""}</span>` : ""}
         ${m.pensee ? `<details><summary>Réflexion</summary><div>${esc(m.pensee)}</div></details>` : ""}
         ${(m.outils || []).map((o) => `<div class="outil">${esc(o)}</div>`).join("")}
@@ -977,6 +1014,7 @@ window.customCards.push({ type: "jarvis-chat-card", name: "Jarvis (dialogue)", d
  */
 const USAGES = {
   rapide: { nom: "⚡ Jarvis · Haiku", couleur: "var(--warning-color, #ffa000)" },
+  edith: { nom: "💬 Edith · Sonnet", couleur: "#26a69a" },
   jarvis: { nom: "🧠 Friday · Opus", couleur: "var(--primary-color, #03a9f4)" },
   apprenti: { nom: "🎓 Prof · Opus", couleur: "#9c6ade" },
 };
