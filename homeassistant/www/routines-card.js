@@ -4,6 +4,8 @@
  *   case      ✓ oui / ✗ non / vide           (Lecture, Méditation…)
  *   quantite  nombre avec unité et objectif   (Hydratation : 1,5 L, objectif 2 L)
  *   seances   une ou plusieurs séances par jour, choisies dans des presets (Sport : CrossFit, Rugby…)
+ *             Le preset « Tapis » demande durée (min), vitesse (km/h) et inclinaison (%) :
+ *             la séance est notée « Tapis · 30 min · 10 km/h · 2 % ».
  *
  * Utilisation :
  *   - vue lecture par défaut (claire, sans champs) ;
@@ -27,6 +29,13 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const plain = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+// Presets à réglages : le nom du preset → les champs demandés (libellé final « Tapis · 30 min · 10 km/h · 2 % »)
+const PARAMS = {
+  tapis: [{ k: "min", label: "Durée", unite: "min", step: "1", max: 600, def: 30 },
+          { k: "kmh", label: "Vitesse", unite: "km/h", step: "0.1", max: 30, def: 10 },
+          { k: "pct", label: "Inclinaison", unite: "%", step: "0.5", max: 40, def: 0 }],
+};
 const num = (v, n = 2) => (v == null ? "" : String(Math.round(v * 10 ** n) / 10 ** n).replace(".", ","));
 
 class RoutinesCard extends HTMLElement {
@@ -246,6 +255,11 @@ class RoutinesCard extends HTMLElement {
         .seg button.on-non { background: #e53935; color: #fff; }
         .presets { display: flex; gap: 6px; flex-wrap: wrap; }
         .presets button { border: 1px dashed #5e35b1; color: #5e35b1; background: transparent; }
+        .params { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px; border: 1px dashed #5e35b1; border-radius: 10px; }
+        .params label { display: grid; gap: 4px; font-size: 13px; color: var(--secondary-text-color); }
+        .params label span { display: flex; align-items: center; gap: 4px; }
+        .params input { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 8px; }
+        .params .btns { grid-column: 1 / -1; display: flex; gap: 8px; }
         .sheet footer { padding: 12px 16px; display: flex; justify-content: flex-end; }
         .sheet .grip { display: none; }
         .sheet header .short { display: none; }
@@ -413,6 +427,15 @@ class RoutinesCard extends HTMLElement {
     </form>`;
   }
 
+  // Petit formulaire d'un preset à réglages (Tapis : durée, vitesse, inclinaison)
+  _paramsHtml(r, j) {
+    const p = this._params, champs = PARAMS[plain(p.preset)];
+    return `<div class="params">${champs.map((c) => `<label>${c.label}<span><input type="number" inputmode="decimal" name="${c.k}"
+        min="0" max="${c.max}" step="${c.step}" value="${c.def}"><small>${c.unite}</small></span></label>`).join("")}
+      <div class="btns"><button class="primary" data-act="addparams" data-rid="${r.id}" data-day="${j}">Ajouter ${esc(p.preset)}</button>
+        <button data-act="cancelparams">Annuler</button></div></div>`;
+  }
+
   _dayTitle(j) {
     const d = this._detail;
     const wd = new Date(d.annee, d.mois - 1, j).getDay();
@@ -439,7 +462,8 @@ class RoutinesCard extends HTMLElement {
         const list = Array.isArray(v) ? v : [];
         ctrl = `<div class="chips" style="justify-content:flex-start">${list.length ? list.map((s, i) => `<button class="chip" data-act="rmsess" data-rid="${r.id}" data-day="${j}" data-i="${i}">${esc(s)}</button>`).join("")
             : `<span class="hint">Aucune séance</span>`}</div>
-          <div class="presets">${r.presets.map((p) => `<button data-act="addpreset" data-p="${esc(p)}" data-rid="${r.id}" data-day="${j}">＋ ${esc(p)}</button>`).join("")}</div>`;
+          <div class="presets">${r.presets.map((p) => `<button data-act="addpreset" data-p="${esc(p)}" data-rid="${r.id}" data-day="${j}">＋ ${esc(p)}</button>`).join("")}</div>
+          ${this._params && this._params.rid === r.id ? this._paramsHtml(r, j) : ""}`;
       }
       const goal = r.type === "quantite" && r.objectif ? `objectif ${num(r.objectif)} ${esc(r.unite || "")}` : "";
       return `<div class="item"><div class="name">${esc(r.nom)}<small>${goal}</small></div>${ctrl}</div>`;
@@ -548,6 +572,9 @@ class RoutinesCard extends HTMLElement {
       const v = raw === "" ? null : Number(raw);
       if (v != null && (Number.isNaN(v) || v < 0)) { this._msg = "Quantité invalide (ex. 1,5)"; this._paint(); return; }
       await this._save(r, day, { valeur: v }, v || null);
+    } else if (t.matches("select[data-act=addsess]") && t.value && PARAMS[plain(t.value)]) {
+      this._params = { rid: r.id, preset: t.value };      // preset à réglages : la fenêtre du jour demande les valeurs
+      this._day = day; this._paint();
     } else if (t.matches("select[data-act=addsess]") && t.value) {
       const list = [...(r.jours[day] || []), t.value];
       await this._save(r, day, { seances: list }, list);
@@ -584,9 +611,9 @@ class RoutinesCard extends HTMLElement {
         break;
       }
       case "openday": this._day = day; this._paint(); break;
-      case "closeday": this._day = null; this._paint(); break;
-      case "dayprev": this._day = Math.max(1, this._day - 1); this._paint(); break;
-      case "daynext": this._day = Math.min(this._detail.jours, this._day + 1); this._paint(); break;
+      case "closeday": this._day = null; this._params = null; this._paint(); break;
+      case "dayprev": this._day = Math.max(1, this._day - 1); this._params = null; this._paint(); break;
+      case "daynext": this._day = Math.min(this._detail.jours, this._day + 1); this._params = null; this._paint(); break;
       case "cycle": {                                  // ✓ → ✗ → vide
         const next = NEXT_STATE[r.jours[day]];
         await this._save(r, day, { etat: next }, next);
@@ -604,7 +631,23 @@ class RoutinesCard extends HTMLElement {
       }
       case "clearqty": await this._save(r, day, { valeur: null }, null); break;
       case "addpreset": {
+        if (PARAMS[plain(el.dataset.p)]) { this._params = { rid: r.id, preset: el.dataset.p }; this._paint(); break; }
         const list = [...(r.jours[day] || []), el.dataset.p];
+        await this._save(r, day, { seances: list }, list);
+        break;
+      }
+      case "cancelparams": this._params = null; this._paint(); break;
+      case "addparams": {
+        const box = el.closest(".params"), champs = PARAMS[plain(this._params.preset)];
+        const v = {};
+        for (const c of champs) {
+          const x = Number(String(box.querySelector(`input[name=${c.k}]`).value).replace(",", "."));
+          if (!Number.isFinite(x) || x < 0 || x > c.max) { this._msg = `${c.label} invalide (0 à ${c.max} ${c.unite})`; this._paint(); return; }
+          v[c.k] = x;
+        }
+        const label = [this._params.preset, ...champs.map((c) => `${num(v[c.k], 1)} ${c.unite}`)].join(" · ");
+        this._params = null;
+        const list = [...(r.jours[day] || []), label];
         await this._save(r, day, { seances: list }, list);
         break;
       }

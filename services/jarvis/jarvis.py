@@ -400,7 +400,8 @@ OUTILS_ROUTINES = [
      "description": "Note une routine pour un jour (aujourd'hui par défaut, ou jusqu'à 7 jours en arrière : « hier » = "
                     "la veille). Selon le type : quantite → « ajouter » (ajouté au total du jour, ex. 0.5 pour 50 cl) ou "
                     "« valeur » (remplace le total) ; case → « etat » oui / non ; seances → « seance » (ex. CrossFit, "
-                    "ajoutée aux séances du jour). Lire d'abord avec routines_lire si le nom exact ou le type est inconnu.",
+                    "ajoutée aux séances du jour ; Tapis avec ses réglages : « Tapis · 30 min · 10 km/h · 2 % », "
+                    "décimales avec une virgule). Lire d'abord avec routines_lire si le nom exact ou le type est inconnu.",
      "input_schema": _schema({
          "routine": {"type": "string", "description": "Nom de la routine (ex. Hydratation, Créatine, Sport)"},
          "date": {"type": "string", "description": "AAAA-MM-JJ ; vide = aujourd'hui"},
