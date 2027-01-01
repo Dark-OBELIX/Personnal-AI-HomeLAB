@@ -231,7 +231,7 @@ VUE_MAISON = {"title": "Résumé", "path": "maison", "type": "panel", "cards": [
          "frigo": {"porte": _FRIGO["porte"], "frigo": _FRIGO["frigo"], "congel": _FRIGO["congel"]}},
         {"nom": "Salle de bain", "icone": "mdi:washing-machine", "couleur": "sdb", "chemin": "/dashboard-maison/salle-de-bain",
          "linge": {"etat": _LINGE["etat"], "fin": _LINGE["fin"]}},
-        {"nom": "Bureau", "icone": "mdi:monitor", "couleur": "bureau", "chemin": "/bureau/lumiere",
+        {"nom": "Bureau", "icone": "mdi:monitor", "couleur": "bureau", "chemin": "/dashboard-maison/bureau",
          "lumieres": ["light.bureau_barre", "light.lumiere_etabli"]},
     ],
 }]}
@@ -240,17 +240,17 @@ VUE_MAISON = {"title": "Résumé", "path": "maison", "type": "panel", "cards": [
 VUE_3D = {"title": "3D", "path": "3d", "icon": "mdi:home-floor-3", "type": "panel",
           "cards": [{"type": "custom:appart-3d-card"}]}
 
-# Bureau → IA : dépenses de l'API Claude (carte jarvis-ia-card, dans jarvis-chat-card.js ; service jarvis)
-VUE_IA_BUREAU = {"title": "IA", "path": "ia", "icon": "mdi:brain", "type": "panel",
+# Jarvis → IA (administrateurs) : dépenses de l'API Claude (carte jarvis-ia-card, dans jarvis-chat-card.js ; service jarvis)
+VUE_IA_BUREAU = {"title": "IA", "path": "ia", "icon": "mdi:chart-bar", "type": "panel", "_admins": True,
                  "cards": [{"type": "custom:jarvis-ia-card"}]}
 
-# Bureau → Prof : le prof de Jarvis (carte jarvis-prof-card) : phrases en attente, rapports nouveaux / lus
-VUE_PROF_BUREAU = {"title": "Prof", "path": "prof", "icon": "mdi:school", "type": "panel",
+# Jarvis → Prof (administrateurs) : le prof de Jarvis (carte jarvis-prof-card) : phrases en attente, rapports nouveaux / lus
+VUE_PROF_BUREAU = {"title": "Prof", "path": "prof", "icon": "mdi:school-outline", "type": "panel", "_admins": True,
                    "cards": [{"type": "custom:jarvis-prof-card"}]}
 
-# Bureau → Lumière : barre Yeelight de l'écran (services/barre-bureau) ; état supposé, luminosité sans garantie ;
+# Maison → Bureau (pièce) : barre Yeelight de l'écran (services/barre-bureau) ; état supposé, luminosité sans garantie ;
 # lumière de l'établi (prise LSC, packages/bureau.yaml)
-VUE_LUMIERE_BUREAU = {"title": "Lumière", "path": "lumiere", "icon": "mdi:wall-sconce-flat", "type": "sections",
+VUE_LUMIERE_BUREAU = {"title": "Bureau", "path": "bureau", "icon": "mdi:desk-lamp", "type": "sections",
                       "max_columns": 2, "sections": [{"type": "grid", "cards": [
     {"type": "heading", "heading": "Barre de l'écran", "icon": "mdi:wall-sconce-flat"},
     {"type": "tile", "entity": "light.bureau_barre", "name": "Barre de l'écran", "icon": "mdi:wall-sconce-flat",
@@ -362,9 +362,9 @@ GROUPES = [
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
-     [("imprimante", "imprimante"), VUE_LUMIERE_BUREAU, ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE, VUE_IA_BUREAU, VUE_PROF_BUREAU]),
+     [("imprimante", "imprimante"), ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
-    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS, VUE_CERVEAU]),
+    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS, VUE_CERVEAU, VUE_IA_BUREAU, VUE_PROF_BUREAU]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
 
@@ -450,7 +450,7 @@ def main(storage: Path) -> None:
     maison_path = storage / f"lovelace.{MAISON}"
     if maison_path.exists():
         maison = read_json(maison_path, {})
-        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_3D, VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_SDB, VUE_ENERGIE)]
+        maison["data"]["config"]["views"] = [copy.deepcopy(v) for v in (VUE_3D, VUE_MAISON, VUE_SALON, VUE_CHAMBRE, VUE_CUISINE, VUE_SDB, VUE_LUMIERE_BUREAU, VUE_ENERGIE)]
         write_json(maison_path, maison)
         print("Maison : onglets " + ", ".join(v["title"] for v in maison["data"]["config"]["views"]))
 

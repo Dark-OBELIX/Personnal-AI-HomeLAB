@@ -8,7 +8,7 @@
  *   To-do Jarvis la liste HA todo.to_do_jarvis (carte listes-board-card, même tableau que la page Listes).
  *   IA              ce qui touche l'IA (liens marqués « ia »).
  *   Outils       outils de chaque agent (maison, Jarvis, Edith, Friday) et MCP branchés.
- *   Jetons       dépenses de l'API Claude (carte jarvis-ia-card, comme Bureau → IA).
+ *   Jetons       dépenses de l'API Claude (carte jarvis-ia-card, comme Jarvis → IA).
  * Service jarvis : GET /api/cerveau, POST /api/cerveau/liens, POST|DELETE /api/cerveau/liens/<id>, …/relire.
  *
  *   type: custom:jarvis-cerveau-card

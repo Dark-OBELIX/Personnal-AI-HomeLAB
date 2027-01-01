@@ -142,11 +142,11 @@ qui se touche, les informations en lignes. Clair et sombre suivent l'appareil.
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
-| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **3D** (onglet ouvert au lancement : maquette 3D de l'appart, voir « Vue 3D »), **Résumé** (chemin `/dashboard-maison/maison`, carte [`maison-card.js`](homeassistant/www/maison-card.js) : en lignes, dehors, lumières allumées avec « Tout éteindre », qui est là ; ambiances du salon ; une tuile par lumière, toucher = on/off, appui long = fiche ; pièces avec leur état réel : frigo, lave-linge et fin prévue, lumières ; une ligne « Intérieur » apparaîtra avec les capteurs de température, `interieur` dans `VUE_MAISON`), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | onglet **Cerveau** (admins, 01/01/2027, voir « Cerveau de Jarvis ») ; onglet Jarvis (16/12, refait le 01/01/2027) : **orbe** en haut (sphère de points animée : au repos, à l'écoute, réfléchit, répond, erreur ; teinte de l'agent qui parle : Jarvis ambre, Edith vert d'eau, Friday bleu ; la toucher = dicter ; l'agent actif dessous), bouton **Schéma** pour l'ancien **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **3D** (onglet ouvert au lancement : maquette 3D de l'appart, voir « Vue 3D »), **Résumé** (chemin `/dashboard-maison/maison`, carte [`maison-card.js`](homeassistant/www/maison-card.js) : en lignes, dehors, lumières allumées avec « Tout éteindre », qui est là ; ambiances du salon ; une tuile par lumière, toucher = on/off, appui long = fiche ; pièces avec leur état réel : frigo, lave-linge et fin prévue, lumières ; une ligne « Intérieur » apparaîtra avec les capteurs de température, `interieur` dans `VUE_MAISON`), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Bureau** (barre de l'écran et lumière de l'établi, ex-Maison → Bureau), **Énergie** |
+| 🤖 Jarvis | `/jarvis` | tous | onglets **Cerveau**, **IA** (dépenses de l'API Claude) et **Prof** (rapports du prof de Jarvis), pour les admins (01/01/2027) ; onglet Jarvis (16/12, refait le 01/01/2027) : **orbe** en haut (sphère de points animée : au repos, à l'écoute, réfléchit, répond, erreur ; teinte de l'agent qui parle : Jarvis ambre, Edith vert d'eau, Friday bleu ; la toucher = dicter ; l'agent actif dessous), bouton **Schéma** pour l'ancien **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Jarvis → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
-| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA (dépenses de l'API Claude), Prof (rapports du prof de Jarvis) |
+| 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Info Wi-Fi, Services, Sécurité (Lumière est passée dans Maison → Bureau, IA et Prof dans Jarvis, le 01/01/2027) |
 | 📋 Activité | `/logbook` | tous | panneau natif |
 | 📋 Listes | `/listes` | tous | **tableau façon Notion** ([`listes-board-card.js`](homeassistant/www/listes-board-card.js)) : une colonne par liste, avec une icône au trait et sa teinte (courses, To-do Hugo, To-do Flo ; **To-do Jarvis**, admins seulement : chantiers du homelab repris de TODO.md le 28/12, liste locale `todo.to_do_jarvis`, bouton **« Ouvrir avec Jarvis »** dans la carte ouverte → nouvelle conversation sur la page Jarvis, tâche écrite dans la saisie, pas envoyée), tâches en cartes (case à cocher, titre, échéance colorée : en retard / aujourd'hui ; icône de texte = a un détail), « + Nouvelle tâche » (le texte = le titre), **toucher une carte l'ouvre** (titre, détail, état), ✕ pour supprimer ; **états TODO / BACKLOG** (Hugo et Flo, pas les courses) en pastille, la toucher bascule, TODO toujours au-dessus — rangé dans le détail de la tâche : 1re ligne `#backlog` (sans marqueur = TODO, comme une tâche ajoutée par Jarvis) ; terminées repliées (« Vider ») ; sur téléphone, colonnes en défilement horizontal ; éléments terminés supprimés le dimanche à 1 h 55, avant la sauvegarde ([`listes.yaml`](homeassistant/packages/listes.yaml)) |
 
@@ -303,7 +303,7 @@ prise ──► maison : bloqué (règle de La Bourgogne) ; prise ──► Inte
   port 6668, il faut donc une adresse du Pi par prise). `light.lumiere_etabli` (alias « établi », « lumière de
   l'établi »), puissance `sensor.bureau_lumiere_etabli_*`, compteur `sensor.lumiere_etabli_energie`
   ([`packages/bureau.yaml`](homeassistant/packages/bureau.yaml)), tableau Énergie ; bouton « Établi » de
-  l'onglet Maison et section « Établi » de **Bureau → Lumière**.
+  l'onglet Maison et section « Établi » de **Maison → Bureau**.
 
 ## Domotique et appareils
 
@@ -387,10 +387,10 @@ commande dans le fichier ; taper des nombres : `+5`, pas `+N`).
   supposé serait faux ; sinon « Corriger l'état on/off »).
 - **Assist** : « allume / éteins la barre du bureau » (alias : barre, barre lumineuse, barrette) ; preset « ok au
   boulot » (section Jarvis).
-- **Page Bureau → Lumière** : barre (on/off, curseur de luminosité), « Corriger l'état », délai de veille.
+- **Page Maison → Bureau** : barre (on/off, curseur de luminosité), « Corriger l'état », délai de veille.
 - **Branchement** (15/12/2026) : Uno sur le serveur, `BARRE_PORT=/dev/serial/by-id/usb-Arduino_Srl_Arduino_Uno_…`
   dans `.env` (**pas `ttyACM0`** : c'est la clé Z-Wave ; sans `BARRE_PORT`, le conteneur refuse de démarrer), puis
-  `docker compose --profile bureau up -d --build barre-bureau`. Bouton **« Barre bureau »** dans Maison → Lumières
+  `docker compose --profile bureau up -d --build barre-bureau`. Bouton **« Barre bureau »** dans Maison → Résumé
   (appui = on/off, appui long = luminosité). Test sans toucher à la barre : « Commande brute » `h`
   → l'aide de l'Uno revient dans le champ.
 - **Réglages** (entités « configuration » de l'appareil « Barre du bureau ») : mise en veille (s), crans par
@@ -517,7 +517,7 @@ tour) et l'agent choisi reçoit la même question, la conversation et la note de
 conteneurs… »). Jarvis n'obtient aucun outil des autres agents : il ne fait que choisir. Friday choisi pour un
 non-admin → Edith. Dans la page : ligne « ⚡ Jarvis → 💬 Edith : raison » avec un bouton **« ↪ plutôt Friday »** (ou
 « plutôt Edith ») qui repose la question à l'autre agent ; schéma à trois nuages (Opus, Haiku, Sonnet), Friday à
-gauche, Edith à droite ; dépenses d'Edith à part dans Bureau → IA (usage `edith`).
+gauche, Edith à droite ; dépenses d'Edith à part dans Jarvis → IA (usage `edith`).
 **Interlocuteur gardé** (réglage 🔗, activé par défaut, retenu par appareil) : après une réponse d'Edith ou de Friday,
 la suite va au même agent sans repasser par Jarvis (la maison est toujours essayée d'abord) ; pastille « → 💬 Edith ✕ »
 au-dessus de la saisie, ✕ la lâche ; « Jarvis » revient au chef d'orchestre, « Edith » / « Friday » changent d'agent.
@@ -560,7 +560,7 @@ cerveau » de Hugo, cinq onglets :
 - **🤖 To-do Jarvis** : la liste HA `todo.to_do_jarvis`, même tableau que la page Listes (`listes-board-card`).
 - **🧠 IA** : ce qui touche l'IA, et « Demander à Edith une synthèse de mes idées IA ».
 - **🧰 Outils** : outils de chaque agent (maison, Jarvis, Edith, Friday), ☁️ = chez Anthropic, 🐙 = MCP (GitHub).
-- **📊 Jetons** : la carte des dépenses (`jarvis-ia-card`, comme Bureau → IA).
+- **📊 Jetons** : la carte des dépenses (`jarvis-ia-card`, comme Jarvis → IA).
 Données : `data/jarvis/cerveau.json`. API (session HA, admins) : `GET /api/cerveau`, `POST /api/cerveau/liens`
 (`{url, note}` ou `{note}`), `POST|DELETE /api/cerveau/liens/<id>` (état, note), `POST …/<id>/relire`. Les agents ont
 `cerveau_ajouter` et `cerveau_lire` (compte admin) : « Jarvis, garde ce lien : https://x.com/… », « Edith, qu'est-ce
@@ -580,7 +580,7 @@ jour), créatine / alcool (fait, pas fait), séances (CrossFit, renfo…), **auj
 (« Jarvis, hier j'ai aussi pris ma créatine »). La date du jour est ajoutée à chaque message envoyé au modèle.
 
 **Rapports du prof et travaux en cours** : chaque phrase traitée par le prof est un rapport (`data/jarvis/apprenti.json`,
-`vu: false` tant qu'il n'est pas lu), listé dans **Bureau → Prof** (carte `jarvis-prof-card` : état du prof, phrases en attente, rapports non lus
+`vu: false` tant qu'il n'est pas lu), listé dans **Jarvis → Prof** (carte `jarvis-prof-card` : état du prof, phrases en attente, rapports non lus
 puis lus, phrases apprises dépliables, « Lancer le prof », « Tout marquer lu ») et compté dans la bulle du Prof.
 Suivi **en direct** d'un passage : barre de progression, phrase en cours et son étape (lit → étudie avec Opus →
 vérifie → enseigne à Jarvis → terminé, détail « Opus réfléchit (tour 2) »), liste du passage, journal horodaté,
@@ -591,7 +591,7 @@ rapports non lus d'abord, phrases en attente, cours en cours, branches de l'atel
 « Jarvis, quoi de neuf ? » / « Jarvis, quels sont les travaux en cours ? » ; les rapports lus par Jarvis deviennent
 lus (compte admin seulement).
 
-**Bureau → IA** (carte `jarvis-ia-card`, même fichier JS) : dépense du jour (appels, jetons), du mois (jauge du
+**Jarvis → IA** (carte `jarvis-ia-card`, même fichier JS) : dépense du jour (appels, jetons), du mois (jauge du
 plafond), projection de fin de mois, mois dernier, barres des 30 derniers jours par usage (Jarvis · Haiku, Friday ·
 Opus, Prof · Opus), répartition du mois, détail du jour. Données : `GET /api/depenses` (`jours` : dépense, jetons et
 appels par jour et par usage, comptés depuis le 16/12/2026).
@@ -674,7 +674,7 @@ git merge FETCH_HEAD     # si c'est bon, puis le circuit habituel (push, pull su
 la liste « 🤖 Jarvis : pas compris » (5 au plus par passage), demande à Opus une automatisation à déclencheur
 `conversation` (entités vérifiées dans HA), la **contrôle** (déclencheur `conversation` seulement, actions de la
 liste blanche, id `appris_…`), l'écrit dans `homeassistant/packages/appris/jarvis_appris.yaml` (**hors Git**),
-valide la config de HA (sinon il annule), recharge les automatisations, coche la phrase dans la liste, écrit un rapport (Bureau → Prof),
+valide la config de HA (sinon il annule), recharge les automatisations, coche la phrase dans la liste, écrit un rapport (Jarvis → Prof),
 une ligne « 🎓 Prof de Jarvis » dans Activité et notifie l'iPhone de Hugo. Une phrase hors domotique (« quelle
 heure à Tokyo ») est marquée « pas pour moi » et cochée dans la liste avec la raison ; une erreur technique ou
 une phrase apprise qui revient dans la liste est réessayée (3 fois au plus). Oublier une phrase : supprimer son entrée dans le fichier, puis

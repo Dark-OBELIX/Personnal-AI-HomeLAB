@@ -23,7 +23,7 @@
  * Une réponse longue : on lit le début, la suite reste à l'écran.
  * 🎓 Prof (« apprenti » dans le service) : transforme les phrases « pas comprises » en phrases maison avec Opus ;
  * sa bulle dans le schéma montre s'il étudie (lien vers Opus) ou enseigne une phrase à Jarvis ; la toucher ouvre
- * Bureau → Prof (carte jarvis-prof-card, plus bas : rapports, phrases en attente).
+ * Jarvis → Prof (carte jarvis-prof-card, plus bas : rapports, phrases en attente).
  *
  *   type: custom:jarvis-chat-card
  *   api: …/api     # par défaut : https://<hôte>:8451/api en HTTPS, http://<hôte>:8100/api en HTTP
@@ -1093,10 +1093,10 @@ class JarvisChatCard extends HTMLElement {
     $("n_sonnet").addEventListener("click", () => prefixe("Edith"));
     $("n_maison").addEventListener("click", () => this._el.saisie.focus());
     $("n_jarvis").addEventListener("click", () => this._dicter());
-    // Prof : ouvre Bureau → Prof (administrateurs ; la page Bureau leur est réservée)
+    // Prof : ouvre Jarvis → Prof (administrateurs ; onglet réservé)
     $("n_prof").addEventListener("click", () => {
       if (!this._hass?.user?.is_admin) return;
-      history.pushState(null, "", "/bureau/prof");
+      history.pushState(null, "", "/jarvis/prof");
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     });
     this._schemaRepos();
@@ -1275,7 +1275,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({ type: "jarvis-chat-card", name: "Jarvis (dialogue)", description: "Maison en local, Jarvis (Haiku), Friday (Opus)" });
 
 /*
- * jarvis-ia-card — Bureau → IA : dépenses de l'API Claude (service jarvis, GET /api/depenses).
+ * jarvis-ia-card — Jarvis → IA : dépenses de l'API Claude (service jarvis, GET /api/depenses).
  * Aujourd'hui, ce mois (plafond), projection de fin de mois, mois dernier ; barres des 30 derniers jours par usage ;
  * répartition du mois ; détail du jour (appels, jetons). Rafraîchi toutes les minutes.
  *   type: custom:jarvis-ia-card
@@ -1430,7 +1430,7 @@ customElements.define("jarvis-ia-card", JarvisIaCard);
 window.customCards.push({ type: "jarvis-ia-card", name: "Jarvis (dépenses IA)", description: "Dépenses de l'API Claude par jour et par usage" });
 
 /*
- * jarvis-prof-card — Bureau → Prof : le prof de Jarvis (« apprenti » dans le service jarvis).
+ * jarvis-prof-card — Jarvis → Prof : le prof de Jarvis (« apprenti » dans le service jarvis).
  * État (au repos / cours en cours, prochain passage), phrases « pas comprises » en attente, rapports (nouveaux
  * d'abord, phrases apprises dépliables), boutons Lancer le prof, ↻, Tout marquer lu. Rafraîchi toutes les 20 s.
  *   type: custom:jarvis-prof-card

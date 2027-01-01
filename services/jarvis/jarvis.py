@@ -44,7 +44,7 @@ API (port 8100 ; HTTPS via tailscale serve, port 8451) — en-tête « Authoriza
   POST   /api/apprenti/lancer
   Routines : outils routines_lire / routines_noter (Jarvis et Friday), avec la session HA de la personne qui
   parle : aujourd'hui ou jusqu'à 7 jours en arrière (« hier j'ai pris ma créatine »).
-  GET    /api/prof[?detail=1]                   état du prof (schéma, Bureau → Prof) ; detail : phrases en attente
+  GET    /api/prof[?detail=1]                   état du prof (schéma, Jarvis → Prof) ; detail : phrases en attente
   POST   /api/apprenti/vu                       rapports du prof marqués comme lus
   POST   /api/prof/retirer {uid}                retire une phrase en attente (pas à apprendre ; administrateurs)
   GET    /api/friday/attente                    mises en service qui attendent Hugo + derniers résultats (admins)
@@ -1471,7 +1471,7 @@ PROF = {"en_cours": False, "phrase": "", "etape": "", "detail": "", "prochain": 
 
 
 def prof_etape(etape: str, detail: str = "") -> None:
-    """Étape du cours en cours (suivie en direct dans Bureau → Prof)."""
+    """Étape du cours en cours (suivie en direct dans Jarvis → Prof)."""
     PROF.update(etape=etape, detail=detail)
     PROF["journal"] = (PROF["journal"] + [{"heure": datetime.now().strftime("%H:%M:%S"), "phrase": PROF["phrase"],
                                             "etape": etape, "detail": detail}])[-40:]
@@ -1978,7 +1978,7 @@ def make_handler(sessions: Sessions):
         def r_prof(self, u, m, corps):
             non_lus = sum(1 for j in lire_json(DATA / "apprenti.json", []) if j.get("vu") is False)
             res = {**PROF, "en_attente": phrases_en_attente(), "non_lus": non_lus, "intervalle_min": APPRENTI_MIN}
-            if "detail=1" in (urlparse(self.path).query or ""):           # Bureau → Prof : la liste elle-même
+            if "detail=1" in (urlparse(self.path).query or ""):           # Jarvis → Prof : la liste elle-même
                 res["attente"] = [{"uid": i.get("uid"), "phrase": i.get("summary"), "date": i.get("description")}
                                   for i in liste_pas_compris()]
             self._json(200, res)
