@@ -287,3 +287,15 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
   erreur, la construction s'arrête après le HTML (ni titres, ni abonnement aux tâches).
 - **Correction** : travailler sur une copie (`this._listes = config.listes.map((l) => ({ ...l }))`).
 - **Éviter** : ne jamais écrire dans l'objet reçu par `setConfig` ; dans un banc de test, geler la config comme HA.
+
+## MCP GitHub : « Error while communicating with MCP server » (01/01/2027)
+
+- **Symptôme** : Edith (compte admin) → API Claude 400 `mcp_servers[0] 'github': Error while communicating with MCP
+  server.` ; en direct, `curl` vers `https://api.githubcopilot.com/mcp/readonly` répond 400 « Authorization header is
+  badly formatted » et `api.github.com/user` 401.
+- **Cause** : ce qui avait été collé dans `JARVIS_GITHUB_TOKEN` n'était pas le jeton (le presse-papier contenait une
+  commande `ssh`).
+- **Correction** : ressaisir le jeton (saisie masquée qui refuse ce qui ne commence pas par `github_pat_` / `ghp_`),
+  puis `docker compose up -d --force-recreate jarvis` pour recharger le `.env`.
+- **Éviter** : vérifier la forme du jeton sans l'afficher (préfixe et longueur) ; l'erreur de l'API Claude ne dit pas
+  pourquoi le serveur MCP refuse : tester l'adresse MCP avec `curl` (requête `initialize`) pour voir sa vraie réponse.
