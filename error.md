@@ -313,7 +313,7 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
   Isolement → Configurer la navigation web → Home Assistant. Dans la maquette (`plans/appart-3d.html`, hors Git) :
   mouchard qui affiche l'erreur en bas de l'écran et l'écrit dans le journal de HA (logger `frontend.appart3d`,
   action `system_log.write` appelée par la carte), avec un diagnostic (webgl2 / webgl acceptés ou non) ; contexte
-  WebGL rendu à la fermeture de la vue (`pagehide` → `renderer.forceContextLoss()`) ; rendu plus léger sur
-  téléphone (résolution 1,25, pas d'anticrénelage du rendu intermédiaire, ombres 1024) ; 2e essai en `low-power` ;
+  WebGL rendu à la fermeture de la vue (`pagehide` → `renderer.forceContextLoss()`) ; 2e essai en `low-power` ;
+  (un rendu allégé sur téléphone, essayé un moment, rendait la 3D très pixelisée : retiré, la cause était ailleurs) ;
   sinon un message qui explique quoi faire, avec « Réessayer ».
 - **Pour l'éviter** : après avoir activé le mode Isolement, exclure tout de suite l'appli HA.
