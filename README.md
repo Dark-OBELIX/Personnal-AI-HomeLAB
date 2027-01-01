@@ -180,6 +180,22 @@ cp services/etat/homelab-etat.{service,timer} /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now homelab-etat.timer
 ```
 
+### Widget iPhone « Maison Jarvis »
+
+Widget de l'app Claude (iOS 26.4 ou plus), code dans [`widget-iphone/`](widget-iphone/) (`widget.js`, `widget.json` ;
+le reste est produit par la vérification et n'est pas versionné). Publié comme artefact privé sur le compte Claude de Hugo.
+
+- **Orbe ambre** : ouvre la page Jarvis (`/jarvis/jarvis`) dans Safari. Un lien de widget doit être en `https://` :
+  l'app HA ne peut pas être ouverte directement.
+- **Touches Salon et Bureau** : éteignent toutes les lumières de la pièce. Chaque touche appelle un webhook de HA
+  ([`packages/widget.yaml`](homeassistant/packages/widget.yaml)) : `POST /api/webhook/homelab_widget_eteindre_salon`
+  (ou `_bureau`). Après le toucher, la touche montre une coche et l'heure (« Éteint · 16:42 »). Le grand format
+  liste les derniers « éteint » faits depuis le widget.
+- **Sécurité** : les identifiants des webhooks ne sont pas secrets. La protection vient du réseau : HA n'est
+  joignable que par Tailscale ou le Wi-Fi de la maison, et `local_only` refuse les appels venus d'Internet.
+  Un webhook ne sait qu'éteindre. L'iPhone doit avoir Tailscale actif (VPN On Demand) hors de la maison.
+- Tailles : petit, moyen, grand, très grand ; iPad : format large en 2 colonnes.
+
 ## Utilisateurs et accès à distance
 
 | Compte HA | Rôle | Pages |

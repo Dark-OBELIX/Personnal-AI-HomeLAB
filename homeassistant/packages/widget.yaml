@@ -1,0 +1,36 @@
+# Widget iPhone « Maison Jarvis » (widget Claude, code dans widget-iphone/) : 2 touches qui éteignent une pièce.
+#
+# Le widget appelle un webhook de HA (POST https://serveurhome.tail935d3b.ts.net/api/webhook/<id>).
+# Les identifiants ne sont PAS secrets (repo public) : la protection vient du réseau. HA n'est joignable que par
+# Tailscale ou le Wi-Fi de la maison, et `local_only` (par défaut) refuse tout appel venu d'Internet
+# (tailscale serve en mode TCP : HA voit l'appel comme local). Un webhook ne fait qu'éteindre : rien à voler, rien à allumer.
+# light.turn_off par pièce : toutes les lumières de la pièce, même celles ajoutées plus tard.
+
+automation:
+  - id: widget_eteindre_salon
+    alias: "Widget : éteindre le salon"
+    description: "Touche « Salon » du widget iPhone (widget-iphone/)."
+    mode: single
+    triggers:
+      - trigger: webhook
+        webhook_id: homelab_widget_eteindre_salon
+        allowed_methods: [POST]
+        local_only: true
+    actions:
+      - action: light.turn_off
+        target:
+          area_id: salon
+
+  - id: widget_eteindre_bureau
+    alias: "Widget : éteindre le bureau"
+    description: "Touche « Bureau » du widget iPhone (widget-iphone/)."
+    mode: single
+    triggers:
+      - trigger: webhook
+        webhook_id: homelab_widget_eteindre_bureau
+        allowed_methods: [POST]
+        local_only: true
+    actions:
+      - action: light.turn_off
+        target:
+          area_id: bureau

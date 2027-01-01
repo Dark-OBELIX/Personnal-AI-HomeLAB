@@ -1,0 +1,6 @@
+# Fichiers produits par la vérification du widget (check.mjs) : seuls widget.js, widget.json et look.json sont versionnés
+*
+!.gitignore
+!widget.js
+!widget.json
+!look.json

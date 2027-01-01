@@ -1,0 +1,11 @@
+{"level": 3, "use": "personal",
+ "core": "3 buttons: open Jarvis (home assistant), turn off all living-room lights, turn off all office lights; last action feedback",
+ "asked": "like the sent screenshot: dark panel of tall rounded capsule tiles, glowing orange bar with a dot, value then unit then a gray icon at the bottom; stay in the project's design (dark neutrals, amber accent #f0a23b, line icons, no emoji)",
+ "theme": false, "build": "bike",
+ "things": ["wall light switch", "capsule slider", "orb of the assistant", "ceiling lamp", "desk lamp", "room tag"],
+ "ideas": [
+  {"name": "Capsule switches", "body": "dark panel #15171c, 3 tall capsules #1d2026, each with a vertical track: amber orb for Jarvis, lamp track for rooms", "holds": "capsule 1 Jarvis orb, capsule 2 Salon off, capsule 3 Bureau off; label and room under the track, icon at the bottom", "detail": "no light states (webhook returns nothing)", "own": false, "ground": "#0c0d10 #15171c #1d2026 #f0a23b #8e95a1", "type": "default", "rows": "none, 3 columns", "fit": 5},
+  {"name": "Wall plate", "body": "a light switch plate with 3 rockers, amber pilot light", "holds": "each rocker is an action, pilot shows last used", "detail": "no text beyond room names", "own": false, "ground": "#0c0d10 #1d2026 #f0a23b", "type": "default", "rows": "none", "fit": 4},
+  {"name": "Orb and two keys", "body": "large amber orb left for Jarvis, two stacked keys right for rooms", "holds": "orb opens Jarvis, keys turn rooms off", "detail": "no icons at the bottom", "own": false, "ground": "#0c0d10 #15171c #f0a23b", "type": "rounded", "rows": "2 stacked keys", "fit": 4},
+  {"name": "Calm card", "body": "plain dark card, 3 rows with icon, name and verb", "holds": "rows are the 3 actions", "detail": "no glow, no tracks", "own": false, "ground": "#15171c #eceef2 #8e95a1", "type": "default", "rows": "icon, name, verb", "fit": 3, "calm": true}
+ ]}
