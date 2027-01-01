@@ -1141,6 +1141,7 @@ const USAGES = {
   edith: { nom: "💬 Edith · Sonnet", couleur: "#26a69a" },
   jarvis: { nom: "🧠 Friday · Opus", couleur: "var(--primary-color, #03a9f4)" },
   apprenti: { nom: "🎓 Prof · Opus", couleur: "#9c6ade" },
+  cerveau: { nom: "🧠 Cerveau · Haiku", couleur: "#ec407a" },
 };
 const dollars = (v, n = 2) => `${(v || 0).toFixed(n).replace(".", ",")} $`;
 const milliers = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1) + " M" : v >= 1000 ? (v / 1000).toFixed(1) + " k" : String(v || 0)).replace(".", ",");

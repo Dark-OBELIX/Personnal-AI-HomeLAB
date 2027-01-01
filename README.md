@@ -123,7 +123,7 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
 | 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **3D** (onglet ouvert au lancement : maquette 3D de l'appart, voir « Vue 3D »), **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | une seule page (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🤖 Jarvis | `/jarvis` | tous | onglet **Cerveau** (admins, 01/01/2027, voir « Cerveau de Jarvis ») ; onglet Jarvis (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA (dépenses de l'API Claude), Prof (rapports du prof de Jarvis) |
@@ -523,6 +523,30 @@ jamais dans Git) ; sans jeton, rien n'est branché. Les outils GitHub pèsent lo
 5,8 centimes au lieu de ~2) : Edith ne les reçoit que si le message parle de GitHub (`MOT_GITHUB` : github, dépôt,
 repo, commit, issue, PR, branche) ou si la conversation s'en est déjà servie (`github` dans la conversation : son
 historique contient des appels MCP) ; Friday les a toujours. Dans la page : « 🐙 GitHub : list commits … ».
+**🧠 Cerveau de Jarvis** (01/01/2027, onglet Jarvis → Cerveau, **admins** : `visible` = comptes admin de HA, écrit
+par `make_navigation.py` ; carte [`jarvis-cerveau-card.js`](homeassistant/www/jarvis-cerveau-card.js)). Le « deuxième
+cerveau » de Hugo, cinq onglets :
+- **🔗 Liens** : liens envoyés à Jarvis (posts X, articles, vidéos) ou idées seules. Le **serveur lit lui-même** le
+  lien : post X par l'**oEmbed public de X** (`publish.twitter.com/oembed`, sans compte ni clé : texte du post seul, pas
+  le fil ni les images), autre page en HTML (2 Mo, 15 s ; **adresses publiques seulement** : réseau local, Tailscale,
+  localhost et redirections vers eux refusés). Puis **Haiku** (outil forcé `ranger`) en tire un titre, l'idée et
+  pourquoi elle peut servir, 1 à 4 mots-clés et « ia » oui/non (~0,1 centime, usage `cerveau` dans les dépenses).
+  États nouveau / ⭐ gardé / ✓ fait, recherche, ↻ relire un lien en erreur, 🤖 = nouvelle conversation avec Edith sur
+  l'idée (même passage que les Listes : `sessionStorage` « jarvis-demande »), 🗑. Doublons refusés.
+- **🤖 To-do Jarvis** : la liste HA `todo.to_do_jarvis`, même tableau que la page Listes (`listes-board-card`).
+- **🧠 IA** : ce qui touche l'IA, et « Demander à Edith une synthèse de mes idées IA ».
+- **🧰 Outils** : outils de chaque agent (maison, Jarvis, Edith, Friday), ☁️ = chez Anthropic, 🐙 = MCP (GitHub).
+- **📊 Jetons** : la carte des dépenses (`jarvis-ia-card`, comme Bureau → IA).
+Données : `data/jarvis/cerveau.json`. API (session HA, admins) : `GET /api/cerveau`, `POST /api/cerveau/liens`
+(`{url, note}` ou `{note}`), `POST|DELETE /api/cerveau/liens/<id>` (état, note), `POST …/<id>/relire`. Les agents ont
+`cerveau_ajouter` et `cerveau_lire` (compte admin) : « Jarvis, garde ce lien : https://x.com/… », « Edith, qu'est-ce
+que j'avais gardé sur les agents ? ».
+**Raccourci iPhone « Envoyer à Jarvis »** (menu Partager de X, Safari…) : app Raccourcis → nouveau raccourci, « Afficher
+dans la feuille de partage » (types : URL, texte), action **Obtenir le contenu de l'URL** :
+`https://serveurhome.tail935d3b.ts.net:8451/api/cerveau/liens`, méthode POST, en-tête `Authorization` =
+`Bearer <jeton HA longue durée>` (profil HA → Sécurité → Jetons d'accès longue durée, créé et collé par Hugo, jamais
+dans Git), corps JSON `url` = Entrée du raccourci ; puis « Afficher une notification » « 🧠 Rangé ». Tailscale doit
+être actif sur l'iPhone.
 **Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
 La conversation ouverte est retenue (par appareil) : en revenant sur la page Jarvis, on la retrouve.
 

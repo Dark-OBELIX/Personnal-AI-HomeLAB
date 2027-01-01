@@ -21,6 +21,7 @@ homeassistant/www/*
 !homeassistant/www/yuca-card.js
 !homeassistant/www/agenda-card.js
 !homeassistant/www/sentinelle-card.js
+!homeassistant/www/jarvis-cerveau-card.js
 !homeassistant/www/jarvis-chat-card.js
 !homeassistant/www/appart-3d-card.js
 !homeassistant/www/listes-board-card.js

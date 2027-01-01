@@ -5,7 +5,7 @@
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA, Prof
     📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
-    🤖 Jarvis  (/jarvis, tous)                    : une page, schéma animé + conversation (maison, Haiku, Opus)
+    🤖 Jarvis  (/jarvis, tous)                    : Jarvis (schéma animé + conversation), Cerveau (administrateurs)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
       tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
     + par utilisateur (MASQUES_PAR_UTILISATEUR) : autres panneaux masqués, ex. pour Flo Énergie, Activité,
@@ -161,6 +161,10 @@ VUE_TICKETS = {"title": "Tickets resto", "path": "tickets-resto", "type": "secti
 # « Friday » → Opus, apprenti des phrases). Panneau plein écran, pas d'onglets.
 VUE_JARVIS = {"title": "Jarvis", "path": "jarvis", "icon": "mdi:robot", "type": "panel",
               "cards": [{"type": "custom:jarvis-chat-card"}]}
+# Jarvis → Cerveau (administrateurs : « _admins » devient « visible » avec les comptes admin de HA) : liens et idées
+# envoyés à Jarvis, To-do Jarvis, veille IA, outils des agents, jetons (carte jarvis-cerveau-card)
+VUE_CERVEAU = {"title": "Cerveau", "path": "cerveau", "icon": "mdi:brain", "type": "panel", "_admins": True,
+               "cards": [{"type": "custom:jarvis-cerveau-card"}]}
 
 MAISON = "dashboard_maison"
 # Page Maison : onglet Maison simple (boutons), puis un onglet détaillé par pièce, puis Énergie.
@@ -336,7 +340,8 @@ PAGE_PAR_DEFAUT = "dashboard-maison"   # page Maison au lancement (frontend/syst
 FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "lock.bloqueur_de_pub", "sensor.tickets_resto"]
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
-                 "/local/jarvis-chat-card.js": 11, "/local/appart-3d-card.js": 3, "/local/listes-board-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
+                 "/local/jarvis-chat-card.js": 11, "/local/appart-3d-card.js": 3, "/local/listes-board-card.js": 1,
+                 "/local/jarvis-cerveau-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
@@ -352,7 +357,7 @@ GROUPES = [
     ("bureau", "Bureau", "mdi:desk", True,
      [("imprimante", "imprimante"), VUE_LUMIERE_BUREAU, ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE, VUE_IA_BUREAU, VUE_PROF_BUREAU]),
     ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
-    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS]),
+    ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS, VUE_CERVEAU]),
 ]
 ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
 
@@ -390,11 +395,17 @@ def main(storage: Path) -> None:
     dashboards = [d for d in index["data"]["items"]
                   if d["id"] not in ANCIENNES_PAGES and d["id"] not in {g[0] for g in GROUPES}]
 
+    # comptes administrateurs de HA (onglets « _admins » : visibles d'eux seuls)
+    admins = [u["id"] for u in read_json(storage / "auth", {"data": {"users": []}})["data"]["users"]
+              if not u.get("system_generated") and "system-admin" in (u.get("group_ids") or [])]
     for gid, titre, icone, admin, onglets in GROUPES:
         vues = []
         for onglet in onglets:
             if isinstance(onglet, dict):
-                vues.append(copy.deepcopy(onglet))
+                vue = copy.deepcopy(onglet)
+                if vue.pop("_admins", False):
+                    vue["visible"] = [{"user": a} for a in admins]
+                vues.append(vue)
                 continue
             service, chemin = onglet
             mod = charger(service)
