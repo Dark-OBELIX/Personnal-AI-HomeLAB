@@ -796,7 +796,7 @@ Intégration **Google Calendar** avec le client OAuth du projet Google Cloud `ho
 rappel 30 min avant (Perso, Sport, Pro), résumé à 7 h avec la météo, capteurs `sensor.aujourd_hui` et
 `sensor.a_venir`. Carte Calendrier [`agenda-card.js`](homeassistant/www/agenda-card.js) (agendas affichés
 mémorisés par utilisateur : `frontend/set_user_data`, clé `homelab_agenda`).
-**Ajouter un événement** (Perso → Calendrier, bouton **« + Événement »**) : titre, agenda, début / fin ou journée
+**Ajouter un événement** (Perso → Calendrier, bouton rond **« + »** au bout de la ligne Aujourd'hui / Mois / Liste / Agendas) : titre, agenda, début / fin ou journée
 entière, lieu et note facultatifs → action `calendar.create_event`, directement dans Google Agenda. Seuls les
 agendas qui acceptent l'ajout sont proposés (Perso, Sport, Pro, Anniversaires ; les agendas partagés de la famille
 sont en lecture seule) ; le dernier agenda choisi est retenu. La fin suit le début (même durée, 1 h par défaut).

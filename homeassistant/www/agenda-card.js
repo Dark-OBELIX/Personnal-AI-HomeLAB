@@ -8,7 +8,7 @@
  *     clé homelab_agenda) : même choix sur le téléphone et le PC. Repli sur le stockage du navigateur.
  *   - Les événements viennent de l'API calendrier de HA (/api/calendars/<entité>), avec la session de
  *     l'utilisateur : aucun service supplémentaire.
- *   - « + Événement » : formulaire (titre, agenda, début / fin ou journée entière, lieu, note) qui appelle
+ *   - bouton « + » (nouvel événement) : formulaire (titre, agenda, début / fin ou journée entière, lieu, note) qui appelle
  *     l'action calendar.create_event. Seuls les agendas qui acceptent l'ajout sont proposés (attribut
  *     supported_features, bit 1 = CREATE_EVENT) ; le dernier agenda choisi est mémorisé avec les préférences.
  *
@@ -398,7 +398,7 @@ class AgendaCard extends HTMLElement {
         .empty { padding: 14px 4px; color: var(--secondary-text-color); }
         .msg { color: var(--error-color, #db4437); padding: 6px 2px; }
         .ok { color: var(--success-color, #43a047); padding: 6px 2px; }
-        .pill.add { margin-left: auto; }
+        .pill.add { margin-left: auto; width: 30px; padding: 6px 0; text-align: center; font-size: 18px; line-height: 16px; }   /* « + » rond, sur la ligne des boutons */
         .pill[disabled] { opacity: .6; cursor: default; }
         .form { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 8px; border-radius: 12px;
                 background: var(--secondary-background-color, #f3f3f3); border-left: 4px solid var(--c); }
@@ -427,7 +427,7 @@ class AgendaCard extends HTMLElement {
           <button class="pill" data-act="today">Aujourd'hui</button>
           <span class="seg"><button class="pill${this._mode === "mois" ? " on" : ""}" data-act="mode" data-v="mois">Mois</button><button class="pill${this._mode === "liste" ? " on" : ""}" data-act="mode" data-v="liste">Liste</button></span>
           <button class="pill${this._showFilter ? " on" : ""}" data-act="filter">Agendas${this._visible ? ` (${this._visible.size})` : ""}</button>
-          ${this._writable().length ? `<button class="pill add${this._form ? " on" : ""}" data-act="form-open">+ Événement</button>` : ""}
+          ${this._writable().length ? `<button class="pill add${this._form ? " on" : ""}" data-act="form-open" aria-label="Nouvel événement" title="Nouvel événement">+</button>` : ""}
         </div>
         ${this._form ? this._renderForm() : ""}
         ${this._showFilter ? `<div class="filters">${chips}</div>` : ""}
