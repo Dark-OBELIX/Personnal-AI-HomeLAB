@@ -514,6 +514,15 @@ matplotlib…) pour les calculs exacts, tableaux et graphiques ; le même bac à
 (PNG, tableur…) sont téléchargés dans `data/jarvis/fichiers/<conversation>/` et affichés sous la réponse (images dans
 la page, autres fichiers à télécharger ; `GET /api/conversations/<id>/fichiers/<file_id>`, session HA vérifiée).
 Essai du 01/01 : « de quelle couleur est cette image ? » + graphique de y = x² → 0,7 à 2,5 centimes.
+**🐙 GitHub (MCP, lecture seule)** (01/01/2027) : connecteur MCP de l'API Claude (`mcp_servers` + `mcp_toolset`,
+bêta `mcp-client-2025-11-20`) vers le serveur MCP hébergé par GitHub, adresse **`https://api.githubcopilot.com/mcp/readonly`**
+(outils de lecture seulement : dépôts, fichiers, commits, issues, pull requests, utilisateur). Pour **Edith et Friday,
+compte admin seulement** (Hugo) ; Jarvis, Prof et Flo ne l'ont pas. Jeton d'accès *fine-grained* de Hugo, droits en
+lecture (Contents, Issues, Pull requests, Metadata), dans `.env` : `JARVIS_GITHUB_TOKEN` (saisi masqué côté serveur,
+jamais dans Git) ; sans jeton, rien n'est branché. Les outils GitHub pèsent lourd (essai « 3 derniers commits » :
+5,8 centimes au lieu de ~2) : Edith ne les reçoit que si le message parle de GitHub (`MOT_GITHUB` : github, dépôt,
+repo, commit, issue, PR, branche) ou si la conversation s'en est déjà servie (`github` dans la conversation : son
+historique contient des appels MCP) ; Friday les a toujours. Dans la page : « 🐙 GitHub : list commits … ».
 **Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
 La conversation ouverte est retenue (par appareil) : en revenant sur la page Jarvis, on la retrouve.
 

@@ -101,6 +101,9 @@ NOTIFY = os.getenv("JARVIS_NOTIFY", "notify.mobile_app_skywalker")
 GITHUB_MCP_URL = os.getenv("JARVIS_GITHUB_MCP_URL", "https://api.githubcopilot.com/mcp/readonly")
 GITHUB_MCP_TOKEN = os.getenv("JARVIS_GITHUB_TOKEN", "").strip()
 MCP_BETA = "mcp-client-2025-11-20"
+# Les outils GitHub pèsent lourd (~2 à 3 centimes de plus par message) : pour Edith, seulement si le message en parle
+# (ou si la conversation s'en est déjà servie) ; Friday les a toujours.
+MOT_GITHUB = re.compile(r"git(?:hub)?\b|d[ée]p[ôo]ts?\b|\brepos?\b|commits?\b|issues?\b|pull request|\bPR\b|branches?\b", re.I)
 ROUTINES_URL = os.getenv("JARVIS_ROUTINES_URL", "http://host.docker.internal:8098").rstrip("/")
 ROUTINES_JOURS_MAX = 7                       # saisie possible jusqu'à 7 jours en arrière
 LISTE_PAS_COMPRIS = "todo.jarvis_pas_compris"
@@ -947,7 +950,8 @@ def claude(c: dict, modele: str, texte: str, rendu: dict, emettre, admin: bool =
     else:
         params.update(system=CONSIGNES_RAPIDE, tools=OUTILS_RAPIDE, output_config={"effort": "low"},
                       betas=[LIAISON_BETA])
-    if (opus or sonnet) and admin and GITHUB_MCP_TOKEN:    # GitHub en lecture (compte admin seulement)
+    if admin and GITHUB_MCP_TOKEN and (opus or sonnet and (c.get("github") or MOT_GITHUB.search(texte))):
+        c["github"] = c.get("github") or sonnet          # GitHub en lecture (compte admin seulement)
         params.update(mcp_servers=[{"type": "url", "url": GITHUB_MCP_URL, "name": "github",
                                     "authorization_token": GITHUB_MCP_TOKEN}],
                       tools=params["tools"] + [{"type": "mcp_toolset", "mcp_server_name": "github"}],
