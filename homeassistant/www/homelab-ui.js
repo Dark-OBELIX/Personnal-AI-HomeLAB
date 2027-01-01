@@ -5,7 +5,7 @@
  * 2. Barre du bas sur téléphone (écran de 768 px de large au plus) : Maison, Perso, Jarvis (orbe au milieu, sans texte),
  *    Outils, puis Bureau pour les administrateurs, Plus (ouvre le menu de HA) pour les autres comptes (Bureau
  *    leur est fermé). Elle se cache quand le clavier est ouvert.
- *    Sur téléphone, le menu de HA (bouton ☰ de l'en-tête) ne montre que Bureau, Activité et Paramètres aux administrateurs
+ *    Sur téléphone, le menu de HA (bouton ☰ de l'en-tête) ne montre que Activité et Paramètres aux administrateurs
  *    (le reste est déjà dans la barre du bas) ; les autres comptes gardent leur menu habituel. Sur ordinateur,
  *    rien ne change.
  *    Les pages gardent la place : --view-container-padding-bottom (pages normales de HA) et --hl-barre-h
@@ -95,10 +95,10 @@
   }
   customElements.define("homelab-barre", HomelabBarre);
 
-  // Menu de HA sur téléphone, pour les administrateurs : seulement Bureau, Activité et Paramètres (le reste est dans la barre).
+  // Menu de HA sur téléphone, pour les administrateurs : seulement Activité et Paramètres (le reste est dans la barre).
   // Les entrées du menu portent l'identifiant « sidebar-panel-<adresse> » ; notifications et profil
   // (en bas du menu) sont cachés aussi. Feuille de style ajoutée dans le menu lui-même (shadow DOM de ha-sidebar).
-  const MENU_TELEPHONE = ["bureau", "logbook"];
+  const MENU_TELEPHONE = ["logbook"];
   const STYLE_MENU = `@media (max-width: 768px) {
     ha-list-item-button[id^="sidebar-panel-"]${MENU_TELEPHONE.map((p) => `:not(#sidebar-panel-${p})`).join("")},
     #sidebar-notifications, #sidebar-profile, .spacer { display: none !important; }
