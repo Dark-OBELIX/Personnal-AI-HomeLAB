@@ -485,7 +485,7 @@ navigateur ; Markdown et code retirés, réponse longue coupée vers 600 caract�
 |---|---|---|---|
 | 🏠 Maison | phrase connue (essayée en premier, sauf avec « Edith » ou « Friday ») | Assist local : intentions de HA, phrases maison et apprises (`/api/conversation/process`) | gratuit |
 | ⚡ Jarvis | **tout ce que la maison n'a pas compris** (ou mot « Jarvis ») | **Claude Haiku 5.5** (effort bas), **chef d'orchestre** : répond lui-même aux demandes simples (maison, question courte, routines), sinon passe la main avec `confier_a_edith` / `confier_a_friday` | ~0,1 centime |
-| 💬 Edith | choisie par Jarvis, ou mot **« Edith »** | **Claude Sonnet 5.5** (effort bas) : discussion, rédaction, explication, recherche et **lecture de pages** (`web_fetch`), maison en **lecture seule**, routines | ~2 centimes |
+| 💬 Edith | choisie par Jarvis, mot **« Edith »**, ou **pièce jointe 📎** | **Claude Sonnet 5.5** (effort bas) : discussion, rédaction, explication, recherche et **lecture de pages** (`web_fetch`), **images et PDF**, **exécution de code** (calculs, graphiques), maison en **lecture seule**, routines | ~2 centimes |
 | 🧠 Friday | choisi par Jarvis, ou mot **« Friday »** (administrateurs) | **Claude Opus 5.5** (effort élevé) : code, atelier, diagnostics et actions sur le serveur, tâches longues | quelques centimes à quelques dizaines |
 
 **Passation** : Jarvis appelle l'outil de passation sans écrire ; sa boucle s'arrête proprement (le code clôt son
@@ -499,6 +499,21 @@ la suite va au même agent sans repasser par Jarvis (la maison est toujours essa
 au-dessus de la saisie, ✕ la lâche ; « Jarvis » revient au chef d'orchestre, « Edith » / « Friday » changent d'agent.
 Si l'agent qui répond ne touche pas à la maison, la phrase est cochée dans la liste « pas compris » (rien à apprendre
 pour le prof) ; s'il agit sur la maison, elle y reste et le prof l'apprendra en local.
+**📎 Pièces jointes** (01/01/2027) : bouton 📎 à gauche du 🎤 (ou coller une capture d'écran), **images et PDF**,
+5 par message. Les photos sont réduites dans la page (JPEG, 1568 px de côté au plus ; HEIC de l'iPhone compris) ;
+PDF 20 Mo au plus. Le service les envoie à Anthropic par la **Files API** (`client.files.upload`) et ne garde dans la
+conversation que leur identifiant (`file_…`) et une vignette ; le message contient des blocs `image` / `document` qui
+pointent vers ces fichiers. Un message avec pièce jointe va **directement à Edith** (ni la maison ni Jarvis), ou à
+Friday s'il est appelé par son nom ou déjà l'interlocuteur ; les autres agents voient seulement « (📎 nom) ».
+Les fichiers restent chez Anthropic jusqu'à la **suppression de la conversation** (🗑 : effacés au mieux, avec ceux
+produits par le code). À savoir : ce qu'on joint part chez Anthropic, comme le texte des messages.
+**Exécution de code d'Edith** : outil `code_execution_20260521` (bac à sable Anthropic sans Internet : Python, pandas,
+matplotlib…) pour les calculs exacts, tableaux et graphiques ; le même bac à sable est repris d'un message à l'autre
+(`conteneur` dans la conversation, 30 jours). Edith passe donc aux versions de base du web (`web_search_20250305`,
+`web_fetch_20250910`) : les versions 20260209 ont leur propre bac à sable, qui ferait doublon. Les fichiers créés
+(PNG, tableur…) sont téléchargés dans `data/jarvis/fichiers/<conversation>/` et affichés sous la réponse (images dans
+la page, autres fichiers à télécharger ; `GET /api/conversations/<id>/fichiers/<file_id>`, session HA vérifiée).
+Essai du 01/01 : « de quelle couleur est cette image ? » + graphique de y = x² → 0,7 à 2,5 centimes.
 **Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
 La conversation ouverte est retenue (par appareil) : en revenant sur la page Jarvis, on la retrouve.
 

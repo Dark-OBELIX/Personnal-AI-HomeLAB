@@ -11,6 +11,8 @@
  * La réponse s'affiche au fil de l'eau (flux SSE) ; les outils utilisés (fichiers lus, maison, web) s'affichent
  * en gris, la réflexion résumée est repliée. 🎤 : dictée par la chaîne vocale de HA (micro → Whisper du serveur,
  * pipeline « Jarvis », fin au silence ; marche dans l'appli iPhone), sinon dictée du navigateur ; 2e appui = stop.
+ * 📎 : joindre des images (réduites ici à ~1600 px) ou des PDF ; ils partent à Edith (ou à Friday s'il est appelé).
+ * Les fichiers que le code d'Edith produit (graphique, tableur) s'affichent sous sa réponse.
  * Coûts (conversation, jetons, mois) en haut à droite du schéma.
  * 🔊 : réponse lue à voix haute avec la voix Piper de HA (la même que Jarvis) ; toujours lue quand la question
  * a été dictée au 🎤, et le micro se rouvre après la réponse lue (conversation à la voix ; silence = fin).
@@ -22,6 +24,40 @@
  *   type: custom:jarvis-chat-card
  *   api: …/api     # par défaut : https://<hôte>:8451/api en HTTPS, http://<hôte>:8100/api en HTTP
  */
+
+// 📎 Fichier choisi → { nom, type, donnees (base64), apercu (petite image, seulement dans cette page) }
+const MAX_COTE = 1568;                      // au-delà, Claude réduit l'image de toute façon : on envoie moins lourd
+function lireEnDataURL(f) {
+  return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
+}
+async function preparerPiece(f) {
+  const nom = f.name || "fichier";
+  if (f.type === "application/pdf") {
+    if (f.size > 20e6) throw new Error(`${nom} : PDF trop gros (20 Mo au plus)`);
+    return { nom, type: f.type, donnees: (await lireEnDataURL(f)).split(",")[1], apercu: "" };
+  }
+  if (!f.type.startsWith("image/")) throw new Error(`${nom} : seulement des images ou des PDF`);
+  if (f.type === "image/gif") {                       // animé : on le garde tel quel
+    if (f.size > 5e6) throw new Error(`${nom} : GIF trop gros (5 Mo au plus)`);
+    const url = await lireEnDataURL(f);
+    return { nom, type: f.type, donnees: url.split(",")[1], apercu: url };
+  }
+  const img = await new Promise((ok, ko) => {         // photo (HEIC de l'iPhone compris) → JPEG réduit
+    const i = new Image(), u = URL.createObjectURL(f);
+    i.onload = () => { URL.revokeObjectURL(u); ok(i); };
+    i.onerror = () => { URL.revokeObjectURL(u); ko(new Error(`${nom} : image illisible`)); };
+    i.src = u;
+  });
+  const k = Math.min(1, MAX_COTE / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+  const url = cv.toDataURL("image/jpeg", 0.85);
+  const pt = document.createElement("canvas"), kp = 96 / Math.max(cv.width, cv.height);
+  pt.width = Math.round(cv.width * kp); pt.height = Math.round(cv.height * kp);
+  pt.getContext("2d").drawImage(cv, 0, 0, pt.width, pt.height);
+  return { nom: nom.replace(/\.[^.]*$/, "") + ".jpg", type: "image/jpeg", donnees: url.split(",")[1], apercu: pt.toDataURL("image/jpeg", 0.7) };
+}
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -157,6 +193,8 @@ class JarvisChatCard extends HTMLElement {
     this._oublier = false;      // ✕ sur la pastille : le prochain message lâche l'interlocuteur
     this._relancer = false;     // rouvrir le micro après la réponse lue (la question avait été dictée)
     this._prof = null;          // état du prof (GET /prof)
+    this._pieces = [];          // 📎 en attente d'envoi
+    this._blobs = {};           // fichiers produits par Edith, déjà téléchargés (id → URL locale)
   }
 
   disconnectedCallback() { clearTimeout(this._minuteProf); this._minuteProf = null; }
@@ -512,7 +550,8 @@ class JarvisChatCard extends HTMLElement {
 
   async _envoyer() {
     const texte = this._el.saisie.value.trim();
-    if (!texte || this._busy) return;
+    const pieces = this._pieces;
+    if ((!texte && !pieces.length) || this._busy) return;
     this._busy = true;
     this._msg = "";
     const lire = this._voix || this._dicte;
@@ -526,12 +565,14 @@ class JarvisChatCard extends HTMLElement {
       }
       this._el.saisie.value = "";
       this._ajusterSaisie();
+      this._pieces = [];
+      this._peindrePieces();
       this._schema("depart", texte);
-      const rep = { role: "assistant", texte: "", pensee: "", outils: [], enCours: true, modele: "" };
-      this._conv.affichage.push({ role: "user", texte }, rep);
+      const rep = { role: "assistant", texte: "", pensee: "", outils: [], fichiers: [], enCours: true, modele: "" };
+      this._conv.affichage.push({ role: "user", texte, pieces: pieces.map(({ nom, type, apercu }) => ({ nom, type, apercu })) }, rep);
       this._paint();
       this._basDePage();
-      await this._flux(texte, rep);
+      await this._flux(texte, rep, pieces);
       rep.enCours = false;
       if (lire && rep.texte) { this._relancer = relancer; this._parler(rep.texte); }
     } catch (e) {
@@ -545,11 +586,12 @@ class JarvisChatCard extends HTMLElement {
   }
 
   // Réponse en flux (SSE sur POST) : texte, pensee, outil, fin, erreur
-  async _flux(texte, rep) {
+  async _flux(texte, rep, pieces = []) {
     const r = await fetch(`${this._config.api}/conversations/${this._conv.id}/messages`, {
       method: "POST", cache: "no-store",
       headers: { Authorization: `Bearer ${await this._token()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ texte, garder: this._garder, oublier: this._oublier }),
+      body: JSON.stringify({ texte, garder: this._garder, oublier: this._oublier,
+                             ...(pieces.length ? { pieces: pieces.map(({ nom, type, donnees, apercu }) => ({ nom, type, donnees, apercu })) } : {}) }),
     });
     if (!r.ok) {
       const d = await r.json().catch(() => ({}));
@@ -571,8 +613,9 @@ class JarvisChatCard extends HTMLElement {
         const brut = (bloc.match(/^data: (.*)$/m) || [])[1];
         if (!type || brut === undefined) continue;
         const d = JSON.parse(brut);
-        this._schema(type, d);
-        if (type === "route") { rep.modele = d.modele; rep.suite = !!d.suite; }
+        if (type !== "fichier") this._schema(type, d);
+        if (type === "fichier") (rep.fichiers = rep.fichiers || []).push(d);
+        else if (type === "route") { rep.modele = d.modele; rep.suite = !!d.suite; }
         else if (type === "confie") { Object.assign(rep, { texte: "", pensee: "", outils: [], par: "haiku", raison: d.raison || "" }); }
         else if (type === "texte") rep.texte += d;
         else if (type === "pensee") rep.pensee += d;
@@ -829,6 +872,19 @@ class JarvisChatCard extends HTMLElement {
         .attente::after { content: "▍"; animation: cl 1s steps(1) infinite; }
         @keyframes cl { 50% { opacity: 0; } }
         .vide { margin: auto; text-align: center; color: var(--secondary-text-color); max-width: 420px; }
+        .pieces { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px 0; }
+        .pieces:empty { display: none; }
+        .piece { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 3px 6px 3px 3px; border-radius: 10px;
+                 background: var(--secondary-background-color); border: 1px solid var(--divider-color); font-size: .8em; }
+        .piece img { width: 36px; height: 36px; object-fit: cover; border-radius: 7px; }
+        .piece .pdf { width: 36px; height: 36px; display: grid; place-items: center; font-size: 20px; }
+        .piece span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .piece button { border: 0; background: none; cursor: pointer; color: var(--secondary-text-color); font-size: 1.1em; padding: 0 2px; }
+        .user .piece { background: rgba(0,0,0,.15); border-color: transparent; color: inherit; margin: 0 4px 4px 0; }
+        .produits { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+        .produits img { max-width: 100%; max-height: 360px; border-radius: 8px; cursor: zoom-in; background: #fff; }
+        .produits button { border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color); cursor: pointer;
+                           font: inherit; font-size: .85em; padding: 4px 10px; border-radius: 10px; }
         .bas { display: flex; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--divider-color); align-items: flex-end; }
         textarea { flex: 1; resize: none; font: inherit; padding: 8px 10px; border-radius: 12px; min-height: 22px; max-height: 40vh;
                    background: var(--secondary-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
@@ -854,7 +910,10 @@ class JarvisChatCard extends HTMLElement {
         <div class="validation" id="validation" style="display:none"></div>
         <div class="messages" id="messages"></div>
         <div class="pastille" id="pastille"></div>
+        <div class="pieces" id="pieces"></div>
         <div class="bas">
+          <button class="rond gris" id="joindre" title="Joindre une image ou un PDF">📎</button>
+          <input type="file" id="fichier" accept="image/*,application/pdf" multiple hidden>
           <button class="rond gris" id="micro" title="Dicter">🎤</button>
           <textarea id="saisie" rows="1" placeholder="Écris à Jarvis…"></textarea>
           <button class="rond" id="envoyer" title="Envoyer">➤</button>
@@ -862,7 +921,7 @@ class JarvisChatCard extends HTMLElement {
       </ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._el = { validation: $("validation"), convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
-                 micro: $("micro"), suppr: $("suppr"),
+                 micro: $("micro"), suppr: $("suppr"), pieces: $("pieces"), fichier: $("fichier"),
                  voix: $("voix"), garder: $("garder"), pastille: $("pastille") };
     this._el.voix.addEventListener("click", () => this._basculerVoix());
     this._peindreValidation();
@@ -906,6 +965,8 @@ class JarvisChatCard extends HTMLElement {
         if (q) { this._el.saisie.value = `${r.dataset.mot}, ${q.texte.replace(/^\s*(ok\s+)?(jarvis|edith|friday)\s*,?\s*/i, "")}`; this._envoyer(); }
         return;
       }
+      const f = e.target.closest("[data-f]");
+      if (f) { this._ouvrirFichier(f.dataset.f, f.dataset.nom); return; }
       const b = e.target.closest("button.relire");
       if (!b) return;
       this._debloquerAudio();
@@ -917,6 +978,16 @@ class JarvisChatCard extends HTMLElement {
     this._el.suppr.addEventListener("click", () => this._supprimer());
     this._el.envoyer.addEventListener("click", () => this._envoyer());
     this._el.micro.addEventListener("click", () => this._dicter());
+    $("joindre").addEventListener("click", () => this._el.fichier.click());
+    this._el.fichier.addEventListener("change", () => this._joindre([...this._el.fichier.files]));
+    this._el.pieces.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-i]");
+      if (b) { this._pieces.splice(+b.dataset.i, 1); this._peindrePieces(); }
+    });
+    this._el.saisie.addEventListener("paste", (e) => {        // coller une capture d'écran
+      const f = [...(e.clipboardData?.files || [])];
+      if (f.length) { e.preventDefault(); this._joindre(f); }
+    });
     this._el.saisie.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); this._envoyer(); }
     });
@@ -969,11 +1040,13 @@ class JarvisChatCard extends HTMLElement {
          <b>💬 Edith</b> (Sonnet) : discussion, rédaction, explication, lien à lire. Ex. « explique-moi le DNS simplement »` +
         (this._hass?.user?.is_admin ? `<br><b>🧠 Friday</b> (Opus) : code du homelab, serveur, tâches longues ; rien n'est déployé sans toi.
          Ex. « développe-moi une carte pour suivre le frigo »` : "") +
+        `<br><br>📎 : joins une photo ou un PDF, Edith le lit (« qu'est-ce qui est écrit ? », « résume ce PDF »).` +
         `<br><br>Dire « Edith » ou « Friday » force l'agent ; « Jarvis » revient au chef d'orchestre.`}</div>`;
       return;
     }
     this._el.messages.innerHTML = aff.map((m, i) => {
-      if (m.role === "user") return `<div class="user">${esc(m.texte)}</div>`;
+      if (m.role === "user") return `<div class="user">${(m.pieces || []).map((p) => this._puce(p)).join("")}${
+        m.pieces?.length && m.texte ? "<br>" : ""}${esc(m.texte)}</div>`;
       if (m.role === "erreur") return `<div class="erreur">⚠️ ${esc(m.texte)}</div>`;
       const e = ETAGES[m.modele];
       const autre = m.modele === "opus" ? "Edith" : "Friday";
@@ -985,8 +1058,59 @@ class JarvisChatCard extends HTMLElement {
         ${m.pensee ? `<details><summary>Réflexion</summary><div>${esc(m.pensee)}</div></details>` : ""}
         ${(m.outils || []).map((o) => `<div class="outil">${esc(o)}</div>`).join("")}
         <div class="${m.enCours ? "attente" : ""}">${md(m.texte)}</div>
+        ${m.fichiers?.length ? `<div class="produits">${m.fichiers.map((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.nom)
+          ? `<img data-f="${esc(f.id)}" data-nom="${esc(f.nom)}" alt="${esc(f.nom)}" title="${esc(f.nom)}">`
+          : `<button data-f="${esc(f.id)}" data-nom="${esc(f.nom)}">⬇️ ${esc(f.nom)}</button>`).join("")}</div>` : ""}
         ${!m.enCours && m.texte ? `<button class="relire" data-i="${i}" title="Écouter">🔊</button>` : ""}</div>`;
     }).join("") + (this._msg ? `<div class="erreur">${esc(this._msg)}</div>` : "");
+    this._chargerImages();
+  }
+
+  // 📎 ─────────────────────────────────────────────────────────────────────────
+  async _joindre(fichiers) {
+    this._el.fichier.value = "";
+    for (const f of fichiers) {
+      if (this._pieces.length >= 5) { this._msg = "5 pièces jointes au plus par message."; break; }
+      try { this._pieces.push(await preparerPiece(f)); } catch (e) { this._msg = e.message; }
+    }
+    this._peindrePieces();
+    if (this._msg) this._peindreMessages();
+    this._el.saisie.focus();
+  }
+
+  _puce(p, i) {
+    const vignette = p.apercu ? `<img src="${esc(p.apercu)}" alt="">` : `<span class="pdf">${p.type === "application/pdf" ? "📄" : "🖼️"}</span>`;
+    return `<span class="piece">${vignette}<span>${esc(p.nom)}</span>${i === undefined ? "" : `<button data-i="${i}" title="Retirer">✕</button>`}</span>`;
+  }
+
+  _peindrePieces() { this._el.pieces.innerHTML = this._pieces.map((p, i) => this._puce(p, i)).join(""); }
+
+  // Fichiers produits par Edith : téléchargés avec la session HA (pas de lien direct possible)
+  async _blob(id) {
+    if (!this._blobs[id]) {
+      this._blobs[id] = (async () => {
+        const r = await fetch(`${this._config.api}/conversations/${this._conv.id}/fichiers/${id}`,
+          { cache: "no-store", headers: { Authorization: `Bearer ${await this._token()}` } });
+        if (!r.ok) throw new Error(`fichier indisponible (HTTP ${r.status})`);
+        return URL.createObjectURL(await r.blob());
+      })();
+      this._blobs[id].catch(() => delete this._blobs[id]);
+    }
+    return this._blobs[id];
+  }
+
+  _chargerImages() {
+    for (const img of this._el.messages.querySelectorAll("img[data-f]")) {
+      this._blob(img.dataset.f).then((u) => { img.src = u; }).catch(() => { img.alt = `⚠️ ${img.dataset.nom} indisponible`; });
+    }
+  }
+
+  async _ouvrirFichier(id, nom) {
+    try {
+      const a = document.createElement("a");
+      a.href = await this._blob(id); a.download = nom || "fichier"; a.target = "_blank";
+      a.click();
+    } catch (e) { this._msg = e.message; this._peindreMessages(); }
   }
 
   // Coûts sous la bulle maison : conversation (dollars, jetons) et mois
