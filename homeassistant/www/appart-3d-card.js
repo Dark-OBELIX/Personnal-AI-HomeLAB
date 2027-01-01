@@ -13,7 +13,7 @@
  * Les lumières se pilotent ; le lave-linge et l'imprimante sont en lecture seule ; portes, fenêtres et clim
  * (sans capteur pour l'instant) restent simulées dans la maquette.
  */
-const MAQUETTE = "/local/appart-3d.html?v=4";
+const MAQUETTE = "/local/appart-3d.html?v=5";
 
 // id dans la maquette → entité HA et façon de lire son état
 const LIENS = {
@@ -65,6 +65,11 @@ class Appart3dCard extends HTMLElement {
       if (!m || typeof m !== "object") return;
       if (m.type === "appart:ready") { this._dernier = null; this._nuit = null; this._envoyer(); }
       if (m.type === "appart:action") this._action(m);
+      // erreur remontée par le mouchard de la maquette → journal de HA (Paramètres → Système → Journaux)
+      if (m.type === "appart:erreur" && this._hass) {
+        this._hass.callService("system_log", "write", { logger: "frontend.appart3d", level: "error",
+          message: `Vue 3D : ${String(m.message).slice(0, 400)} | ${String(m.ua || "").slice(0, 160)}` }).catch(() => {});
+      }
     };
     window.addEventListener("message", this._onMessage);
   }
