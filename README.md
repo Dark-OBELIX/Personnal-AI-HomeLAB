@@ -131,7 +131,9 @@ qui se touche, les informations en lignes. Clair et sombre suivent l'appareil.
   compte peut choisir autre chose dans son profil.
 - **Module [`www/homelab-ui.js`](homeassistant/www/homelab-ui.js)** (toutes les pages, `frontend: extra_module_url`) :
   charge la police et ajoute sur téléphone (≤ 768 px) une **barre du bas** : Maison (3D), Listes, **Jarvis en orbe au
-  milieu**, Outils, Plus (ouvre le menu de HA : Perso, Bureau, réglages). Elle se cache quand le clavier est ouvert ;
+  milieu**, Outils, Plus (ouvre le menu de HA ; sur téléphone, pour les admins, il ne montre que **Perso, Bureau et
+  Activité** : le reste est dans la barre, Paramètres et profil se règlent depuis l'ordinateur ; `MENU_TELEPHONE`
+  dans le module ; Flo garde son menu habituel). Elle se cache quand le clavier est ouvert ;
   les pages gardent la place (`--view-container-padding-bottom`, `--hl-barre-h` pour les cartes plein écran).
   Après une modification : augmenter `?v=` dans `configuration.yaml` et redémarrer HA.
 

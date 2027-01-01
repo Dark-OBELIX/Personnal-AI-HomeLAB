@@ -3,7 +3,9 @@
  *
  * 1. Police : Geist et Geist Mono (Google Fonts), utilisées par le thème « homelab » (homeassistant/themes/).
  * 2. Barre du bas sur téléphone (écran de 768 px de large au plus) : Maison, Listes, Jarvis (orbe au milieu),
- *    Outils, Plus (ouvre le menu de HA : Perso, Bureau, réglages). Elle se cache quand le clavier est ouvert.
+ *    Outils, Plus (ouvre le menu de HA). Elle se cache quand le clavier est ouvert.
+ *    Sur téléphone, ce menu ne montre que Perso, Bureau et Activité aux administrateurs (le reste est déjà dans la
+ *    barre du bas) ; les autres comptes gardent leur menu habituel. Sur ordinateur, rien ne change.
  *    Les pages gardent la place : --view-container-padding-bottom (pages normales de HA) et --hl-barre-h
  *    (cartes plein écran : 3D, Jarvis, Cerveau) valent la hauteur de la barre tant qu'elle est affichée.
  */
@@ -88,8 +90,35 @@
   }
   customElements.define("homelab-barre", HomelabBarre);
 
+  // Menu de HA sur téléphone, pour les administrateurs : seulement Perso, Bureau et Activité.
+  // Les entrées du menu portent l'identifiant « sidebar-panel-<adresse> » ; Paramètres, notifications et profil
+  // (en bas du menu) sont cachés aussi. Feuille de style ajoutée dans le menu lui-même (shadow DOM de ha-sidebar).
+  const MENU_TELEPHONE = ["perso", "bureau", "logbook"];
+  const STYLE_MENU = `@media (max-width: 768px) {
+    ha-list-item-button[id^="sidebar-panel-"]${MENU_TELEPHONE.map((p) => `:not(#sidebar-panel-${p})`).join("")},
+    .configuration, #sidebar-notifications, #sidebar-profile, .spacer { display: none !important; }
+  }`;
+  function filtrerMenu() {
+    const ha = document.querySelector("home-assistant");
+    const sb = ha?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot?.querySelector("ha-sidebar");
+    if (!sb?.shadowRoot || !ha.hass?.user) return false;
+    const deja = sb.shadowRoot.querySelector("style[data-homelab-menu]");
+    if (!ha.hass.user.is_admin) { deja?.remove(); return true; }
+    if (!deja) {
+      const st = document.createElement("style");
+      st.dataset.homelabMenu = "";
+      st.textContent = STYLE_MENU;
+      sb.shadowRoot.appendChild(st);
+    }
+    return true;
+  }
+  // le menu est créé par HA après le chargement (et recréé à la reconnexion) : on vérifie de temps en temps
+  let essais = 0;
+  const guetter = setInterval(() => { if (filtrerMenu() && ++essais > 30) clearInterval(guetter); }, 2000);
+
   // Menu de HA (tiroir de gauche) : même événement que le bouton ☰ de l'en-tête
   function ouvrirMenu() {
+    filtrerMenu();
     const main = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main");
     if (main) main.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true, detail: { open: true } }));
   }
@@ -121,7 +150,7 @@
   document.addEventListener("focusin", (e) => { if (saisie(e)) { clavier = true; peindre(); } });
   document.addEventListener("focusout", (e) => { if (saisie(e)) { clavier = false; setTimeout(peindre, 60); } });
 
-  window.addEventListener("location-changed", () => setTimeout(peindre, 0));
+  window.addEventListener("location-changed", () => setTimeout(() => { peindre(); filtrerMenu(); }, 0));
   window.addEventListener("popstate", () => setTimeout(peindre, 0));
   ETROIT.addEventListener?.("change", peindre);
   if (document.body) peindre(); else document.addEventListener("DOMContentLoaded", peindre);
