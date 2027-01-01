@@ -5,7 +5,8 @@
  *   quantite  nombre avec unité et objectif   (Hydratation : 1,5 L, objectif 2 L)
  *   seances   une ou plusieurs séances par jour, choisies dans des presets (Sport : CrossFit, Rugby…)
  *             Le preset « Tapis » demande durée (min), vitesse (km/h) et inclinaison (%) :
- *             la séance est notée « Tapis · 30 min · 10 km/h · 2 % ».
+ *             la séance est notée « Tapis · 30 min · 10 km/h · 2 % ». « Marche » : distance (km, facultative)
+ *             et durée (min) → « Marche · 3,5 km · 45 min » ou « Marche · 45 min ».
  *
  * Utilisation :
  *   - vue lecture par défaut (claire, sans champs) ;
@@ -35,6 +36,8 @@ const PARAMS = {
   tapis: [{ k: "min", label: "Durée", unite: "min", step: "1", max: 600, def: 30 },
           { k: "kmh", label: "Vitesse", unite: "km/h", step: "0.1", max: 30, def: 10 },
           { k: "pct", label: "Inclinaison", unite: "%", step: "0.5", max: 40, def: 0 }],
+  marche: [{ k: "km", label: "Distance", unite: "km", step: "0.1", max: 100, def: "", option: true },
+           { k: "min", label: "Durée", unite: "min", step: "1", max: 900, def: 30 }],
 };
 const num = (v, n = 2) => (v == null ? "" : String(Math.round(v * 10 ** n) / 10 ** n).replace(".", ","));
 
@@ -430,8 +433,8 @@ class RoutinesCard extends HTMLElement {
   // Petit formulaire d'un preset à réglages (Tapis : durée, vitesse, inclinaison)
   _paramsHtml(r, j) {
     const p = this._params, champs = PARAMS[plain(p.preset)];
-    return `<div class="params">${champs.map((c) => `<label>${c.label}<span><input type="number" inputmode="decimal" name="${c.k}"
-        min="0" max="${c.max}" step="${c.step}" value="${c.def}"><small>${c.unite}</small></span></label>`).join("")}
+    return `<div class="params" style="grid-template-columns: repeat(${champs.length}, minmax(0, 1fr))">${champs.map((c) => `<label>${c.label}<span><input type="number" inputmode="decimal" name="${c.k}"
+        min="0" max="${c.max}" step="${c.step}" value="${c.def}" ${c.option ? 'placeholder="facultatif"' : ""}><small>${c.unite}</small></span></label>`).join("")}
       <div class="btns"><button class="primary" data-act="addparams" data-rid="${r.id}" data-day="${j}">Ajouter ${esc(p.preset)}</button>
         <button data-act="cancelparams">Annuler</button></div></div>`;
   }
@@ -641,11 +644,13 @@ class RoutinesCard extends HTMLElement {
         const box = el.closest(".params"), champs = PARAMS[plain(this._params.preset)];
         const v = {};
         for (const c of champs) {
-          const x = Number(String(box.querySelector(`input[name=${c.k}]`).value).replace(",", "."));
+          const raw = String(box.querySelector(`input[name=${c.k}]`).value).trim().replace(",", ".");
+          if (c.option && (raw === "" || Number(raw) === 0)) continue;     // champ facultatif laissé vide
+          const x = raw === "" ? NaN : Number(raw);
           if (!Number.isFinite(x) || x < 0 || x > c.max) { this._msg = `${c.label} invalide (0 à ${c.max} ${c.unite})`; this._paint(); return; }
           v[c.k] = x;
         }
-        const label = [this._params.preset, ...champs.map((c) => `${num(v[c.k], 1)} ${c.unite}`)].join(" · ");
+        const label = [this._params.preset, ...champs.filter((c) => c.k in v).map((c) => `${num(v[c.k], 1)} ${c.unite}`)].join(" · ");
         this._params = null;
         const list = [...(r.jours[day] || []), label];
         await this._save(r, day, { seances: list }, list);

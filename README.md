@@ -783,7 +783,8 @@ Un tableau par mois et par utilisateur (une ligne par jour, une colonne par rout
 Modifier, reprise des routines du mois précédent. Base `data/routines/routines.db` (tables `mois`, `routine`,
 `entree`), liée à l'identifiant HA de l'utilisateur.
 Preset à réglages **Tapis** (dans Sport) : le toucher ouvre un petit formulaire durée (min), vitesse (km/h) et
-inclinaison (%), et la séance est notée « Tapis · 30 min · 10 km/h · 2 % » (liste `PARAMS` de
+inclinaison (%), et la séance est notée « Tapis · 30 min · 10 km/h · 2 % » ; **Marche** : distance (km, facultative)
+et durée → « Marche · 3,5 km · 45 min » ou « Marche · 45 min » (liste `PARAMS` de
 [`routines-card.js`](homeassistant/www/routines-card.js) ; Jarvis note le même format).
 
 ### Pépito 🍪
