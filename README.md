@@ -478,19 +478,27 @@ En service depuis le 16/12/2026 : Haiku, Opus (outils dépôt + maison) et appre
 est toujours suivie d'une réponse lue. Voix Piper de HA (`tts_get_url`, la même que Jarvis), repli sur la voix du
 navigateur ; Markdown et code retirés, réponse longue coupée vers 600 caractères. 🔊 sous chaque réponse pour la relire.
 
-**Une seule conversation, trois étages choisis par mot-clé** (16/12/2026 ; compte rendu du 15/12 : pas de modèle
-local, le serveur n'a pas de GPU). Chaque réponse porte un badge 🏠 / ⚡ / 🧠 :
+**Une seule conversation ; Jarvis chef d'orchestre** (16/12/2026, orchestration le 01/01/2027 ; compte rendu du
+15/12 : pas de modèle local, le serveur n'a pas de GPU). Chaque réponse porte un badge 🏠 / ⚡ / 💬 / 🧠 :
 
-| Étage | Quand | Quoi | Coût |
+| Agent | Quand | Quoi | Coût (essais du 01/01) |
 |---|---|---|---|
-| 🏠 Maison | phrase connue (essayée en premier, sauf avec « Friday ») | Assist local : intentions de HA, phrases maison et apprises (`/api/conversation/process`) | gratuit |
-| ⚡ Jarvis | mot **« Jarvis »** dans la phrase, et Assist n'a pas compris | **Claude Haiku 5.5** (effort bas) : appareils de la maison (`ha_maison`), états, actions permises, recherche web simple ; 1 à 3 phrases | ~0,05 à 0,1 centime |
-| 🧠 Friday | mot **« Friday »** dans la phrase (administrateurs) | **Claude Opus 5.5** (effort élevé) : tâches complexes, code, diagnostic, atelier | quelques centimes à quelques dizaines de centimes |
+| 🏠 Maison | phrase connue (essayée en premier, sauf avec « Edith » ou « Friday ») | Assist local : intentions de HA, phrases maison et apprises (`/api/conversation/process`) | gratuit |
+| ⚡ Jarvis | **tout ce que la maison n'a pas compris** (ou mot « Jarvis ») | **Claude Haiku 5.5** (effort bas), **chef d'orchestre** : répond lui-même aux demandes simples (maison, question courte, routines), sinon passe la main avec `confier_a_edith` / `confier_a_friday` | ~0,1 centime |
+| 💬 Edith | choisie par Jarvis, ou mot **« Edith »** | **Claude Sonnet 5.5** (effort bas) : discussion, rédaction, explication, recherche et **lecture de pages** (`web_fetch`), maison en **lecture seule**, routines | ~2 centimes |
+| 🧠 Friday | choisi par Jarvis, ou mot **« Friday »** (administrateurs) | **Claude Opus 5.5** (effort élevé) : code, atelier, diagnostics et actions sur le serveur, tâches longues | quelques centimes à quelques dizaines |
 
-**Interlocuteur gardé** (réglage 🔗, activé par défaut, retenu par appareil) : après « Jarvis » ou « Friday », la
-suite va au même modèle sans redire le mot (la maison est toujours essayée d'abord, même pour une suite de Friday) ;
-une pastille « → ⚡ Jarvis ✕ » au-dessus de la saisie le montre, ✕ le lâche ; un autre mot-clé change d'interlocuteur.
-Sans mot-clé ni interlocuteur, et pas compris par Assist : « pas compris », la phrase reste dans la liste pour le prof.
+**Passation** : Jarvis appelle l'outil de passation sans écrire ; sa boucle s'arrête proprement (le code clôt son
+tour) et l'agent choisi reçoit la même question, la conversation et la note de Jarvis (« explication », « état des
+conteneurs… »). Jarvis n'obtient aucun outil des autres agents : il ne fait que choisir. Friday choisi pour un
+non-admin → Edith. Dans la page : ligne « ⚡ Jarvis → 💬 Edith : raison » avec un bouton **« ↪ plutôt Friday »** (ou
+« plutôt Edith ») qui repose la question à l'autre agent ; schéma à trois nuages (Opus, Haiku, Sonnet), Friday à
+gauche, Edith à droite ; dépenses d'Edith à part dans Bureau → IA (usage `edith`).
+**Interlocuteur gardé** (réglage 🔗, activé par défaut, retenu par appareil) : après une réponse d'Edith ou de Friday,
+la suite va au même agent sans repasser par Jarvis (la maison est toujours essayée d'abord) ; pastille « → 💬 Edith ✕ »
+au-dessus de la saisie, ✕ la lâche ; « Jarvis » revient au chef d'orchestre, « Edith » / « Friday » changent d'agent.
+Si l'agent qui répond ne touche pas à la maison, la phrase est cochée dans la liste « pas compris » (rien à apprendre
+pour le prof) ; s'il agit sur la maison, elle y reste et le prof l'apprendra en local.
 **Conversation à la voix** : question dictée au 🎤 → réponse lue → le micro se rouvre tout seul ; rien dit = fin.
 La conversation ouverte est retenue (par appareil) : en revenant sur la page Jarvis, on la retrouve.
 
