@@ -246,6 +246,7 @@ services:
       JARVIS_CORS_ORIGINS: https://serveurhome.tail935d3b.ts.net,http://192.168.1.112:8123
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       JARVIS_HA_TOKEN: ${JARVIS_HA_TOKEN:-}
+      JARVIS_GITHUB_TOKEN: ${JARVIS_GITHUB_TOKEN:-}      # MCP GitHub en lecture (Edith, Friday ; admins)
       JARVIS_PLAFOND_USD: ${JARVIS_PLAFOND_USD:-20}        # dépense maximale par mois
       JARVIS_APPRENTI_MIN: ${JARVIS_APPRENTI_MIN:-15}      # 0 = apprenti seulement à la demande
     extra_hosts:
