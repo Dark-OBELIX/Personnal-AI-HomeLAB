@@ -593,6 +593,8 @@ La conversation ouverte est retenue (par appareil) : en revenant sur la page Jar
 de la personne qui parle** sur l'API publique de Routines (`JARVIS_ROUTINES_URL`, `:8098`) : eau (ajout au total du
 jour), créatine / alcool (fait, pas fait), séances (CrossFit, renfo…), **aujourd'hui ou jusqu'à 7 jours en arrière**
 (« Jarvis, hier j'ai aussi pris ma créatine »). La date du jour est ajoutée à chaque message envoyé au modèle.
+`routines_activite` ajoute ou retire une **activité** (séance possible) d'une routine de séances du mois en cours
+(« Jarvis, crée une activité Muscu » → dans Sport) ; créer une nouvelle routine (colonne) se fait dans la page.
 
 **Rapports du prof et travaux en cours** : chaque phrase traitée par le prof est un rapport (`data/jarvis/apprenti.json`,
 `vu: false` tant qu'il n'est pas lu), listé dans **Jarvis → Prof** (carte `jarvis-prof-card` : état du prof, phrases en attente, rapports non lus
