@@ -5,7 +5,7 @@
  *                   l'oEmbed public de X), Haiku en tire un titre, l'idée, des mots-clés ; états nouveau / gardé / fait.
  *                   le bouton message ouvre une conversation Jarvis sur l'idée. Ajout aussi par le raccourci iPhone (Partager) ou
  *                   en disant à Jarvis « garde ce lien ».
- *   To-do Jarvis la liste HA todo.to_do_jarvis (carte listes-board-card, même tableau que la page Listes).
+ *   To-do Jarvis la liste HA todo.to_do_jarvis (carte listes-board-card, même tableau que Perso → Listes).
  *   IA              ce qui touche l'IA (liens marqués « ia »).
  *   Outils       outils de chaque agent (maison, Jarvis, Edith, Friday) et MCP branchés.
  *   Jetons       dépenses de l'API Claude (carte jarvis-ia-card, comme Jarvis → IA).

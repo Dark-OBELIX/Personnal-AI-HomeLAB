@@ -2,9 +2,9 @@
  * homelab-ui.js — module chargé sur toutes les pages de HA (configuration.yaml → frontend.extra_module_url).
  *
  * 1. Police : Geist et Geist Mono (Google Fonts), utilisées par le thème « homelab » (homeassistant/themes/).
- * 2. Barre du bas sur téléphone (écran de 768 px de large au plus) : Maison, Listes, Jarvis (orbe au milieu),
+ * 2. Barre du bas sur téléphone (écran de 768 px de large au plus) : Maison, Perso, Jarvis (orbe au milieu),
  *    Outils, Plus (ouvre le menu de HA). Elle se cache quand le clavier est ouvert.
- *    Sur téléphone, ce menu ne montre que Perso, Bureau et Activité aux administrateurs (le reste est déjà dans la
+ *    Sur téléphone, ce menu ne montre que Bureau et Activité aux administrateurs (le reste est déjà dans la
  *    barre du bas) ; les autres comptes gardent leur menu habituel. Sur ordinateur, rien ne change.
  *    Les pages gardent la place : --view-container-padding-bottom (pages normales de HA) et --hl-barre-h
  *    (cartes plein écran : 3D, Jarvis, Cerveau) valent la hauteur de la barre tant qu'elle est affichée.
@@ -30,12 +30,12 @@
   const ONGLETS = [
     { id: "maison", nom: "Maison", url: "/dashboard-maison/3d", actif: /^\/dashboard-maison/,
       icone: ic('<path d="M4 10.5 12 4l8 6.5V20H4Z"/><path d="M10 20v-5h4v5"/>') },
-    { id: "listes", nom: "Listes", url: "/listes/listes", actif: /^\/listes/,
-      icone: ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/>') },
+    { id: "perso", nom: "Perso", url: "/perso/listes", actif: /^\/perso/,
+      icone: ic('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/>') },
     { id: "jarvis", nom: "Jarvis", url: "/jarvis/jarvis", actif: /^\/jarvis/, orbe: true },
     { id: "outils", nom: "Outils", url: "/outils/meteo", actif: /^\/outils/,
       icone: ic('<path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3Z"/><path d="M14.5 6.5 17 4"/>') },
-    { id: "plus", nom: "Plus", menu: true, actif: /^\/(perso|bureau|config|profile|history|logbook|developer-tools)/,
+    { id: "plus", nom: "Plus", menu: true, actif: /^\/(bureau|config|profile|history|logbook|developer-tools)/,
       icone: ic('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>') },
   ];
 
@@ -90,10 +90,10 @@
   }
   customElements.define("homelab-barre", HomelabBarre);
 
-  // Menu de HA sur téléphone, pour les administrateurs : seulement Perso, Bureau et Activité.
+  // Menu de HA sur téléphone, pour les administrateurs : seulement Bureau et Activité (Perso est dans la barre).
   // Les entrées du menu portent l'identifiant « sidebar-panel-<adresse> » ; Paramètres, notifications et profil
   // (en bas du menu) sont cachés aussi. Feuille de style ajoutée dans le menu lui-même (shadow DOM de ha-sidebar).
-  const MENU_TELEPHONE = ["perso", "bureau", "logbook"];
+  const MENU_TELEPHONE = ["bureau", "logbook"];
   const STYLE_MENU = `@media (max-width: 768px) {
     ha-list-item-button[id^="sidebar-panel-"]${MENU_TELEPHONE.map((p) => `:not(#sidebar-panel-${p})`).join("")},
     .configuration, #sidebar-notifications, #sidebar-profile, .spacer { display: none !important; }

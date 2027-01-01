@@ -1,13 +1,13 @@
 """Regroupe les pages du homelab dans la barre latérale, avec des onglets :
 
     🏠 Maison  (/dashboard-maison, tous)         : 3D (par défaut), Maison (boutons simples), Salon, Chambre, Cuisine, Salle de bain, Énergie
-    👤 Perso   (/perso, administrateurs)          : Routines, Calendrier, Tickets resto
+    👤 Perso   (/perso, tous)                     : Listes (tous ; remplace le panneau natif),
+                                                    Routines, Calendrier, Tickets resto (administrateurs)
     🧰 Outils  (/outils, tous les utilisateurs)  : Météo, Radar, Yuca, Pépito
     🖥️ Bureau  (/bureau, administrateurs)        : Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA, Prof
-    📋 Listes  (/listes, tous)                    : listes de tâches (remplace le panneau natif)
     🤖 Jarvis  (/jarvis, tous)                    : Jarvis (schéma animé + conversation), Cerveau (administrateurs)
     + Activité (journal, panneau natif) reste à part ; les panneaux natifs Calendrier, Énergie et Listes de
-      tâches sont masqués de la barre latérale (ils sont dans Perso, Maison et Listes).
+      tâches sont masqués de la barre latérale (ils sont dans Perso et Maison).
     + par utilisateur (MASQUES_PAR_UTILISATEUR) : autres panneaux masqués, ex. pour Flo Énergie, Activité,
       Historique et Médias (simple masquage : la page reste ouverte si on tape son adresse).
 
@@ -349,24 +349,23 @@ ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont enco
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
                  "/local/jarvis-chat-card.js": 11, "/local/appart-3d-card.js": 3, "/local/listes-board-card.js": 1,
                  "/local/jarvis-cerveau-card.js": 1, "/local/maison-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
-PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
+PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso et Maison
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
-# panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)
+# panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; dans Perso, Flo ne voit que Listes
 MASQUES_PAR_UTILISATEUR = {"Flo": ["energy", "logbook", "history", "media-browser"]}
-ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "jarvis", "perso", "outils", "bureau", "logbook", "listes"]
+ORDRE_BARRE = ["home", "lovelace", "dashboard-maison", "jarvis", "perso", "outils", "bureau", "logbook"]
 
 # Un onglet : (dossier du service, chemin) pour une vue définie par un make_dashboard.py, ou une vue toute faite.
 GROUPES = [
-    ("perso", "Perso", "mdi:account-heart", True,   # admins : agenda, tickets resto de Hugo
-     [("routines", "routines"), VUE_CALENDRIER, VUE_TICKETS]),
+    ("perso", "Perso", "mdi:account-heart", False,   # Listes pour tous ; routines, agenda, tickets resto : admins
+     [VUE_LISTES, ("routines", "routines", True), {**VUE_CALENDRIER, "_admins": True}, {**VUE_TICKETS, "_admins": True}]),
     ("outils", "Outils", "mdi:toolbox", False,
      [("meteo", "meteo"), ("radar", "radar"), ("yuca", "yuca"), ("pepito", "pepito")]),
     ("bureau", "Bureau", "mdi:desk", True,
      [("imprimante", "imprimante"), ("wifi-info", "wifi"), VUE_SERVICES, VUE_SECURITE]),
-    ("listes", "Listes", "mdi:format-list-checks", False, [VUE_LISTES]),
     ("jarvis", "Jarvis", "mdi:robot", False, [VUE_JARVIS, VUE_CERVEAU, VUE_IA_BUREAU, VUE_PROF_BUREAU]),
 ]
-ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines"}
+ANCIENNES_PAGES = {"meteo", "radar", "pepito", "yuca", "imprimante_3d", "info_wifi", "routines", "listes"}   # listes : onglet de Perso depuis le 01/01/2027
 
 
 def charger(service: str):
@@ -414,10 +413,12 @@ def main(storage: Path) -> None:
                     vue["visible"] = [{"user": a} for a in admins]
                 vues.append(vue)
                 continue
-            service, chemin = onglet
+            service, chemin, *reserve = onglet   # 3e valeur True : onglet des administrateurs seulement
             mod = charger(service)
             vue = copy.deepcopy(mod.VIEW)
             vue["path"] = chemin
+            if reserve and reserve[0]:
+                vue["visible"] = [{"user": a} for a in admins]
             vues.append(vue)
             card_url = getattr(mod, "CARD_URL", None)
             if card_url:   # ressource de la carte, avec son numéro de version (vide le cache des navigateurs)
