@@ -131,8 +131,8 @@ qui se touche, les informations en lignes. Clair et sombre suivent l'appareil.
   compte peut choisir autre chose dans son profil.
 - **Module [`www/homelab-ui.js`](homeassistant/www/homelab-ui.js)** (toutes les pages, `frontend: extra_module_url`) :
   charge la police et ajoute sur téléphone (≤ 768 px) une **barre du bas** : Maison (3D), Perso (Listes), **Jarvis en orbe au
-  milieu**, Outils, Plus (ouvre le menu de HA ; sur téléphone, pour les admins, il ne montre que **Bureau et
-  Activité** : le reste est dans la barre, Paramètres et profil se règlent depuis l'ordinateur ; `MENU_TELEPHONE`
+  milieu**, Outils, puis **Bureau** pour les admins ou **Plus** (ouvre le menu de HA) pour Flo ; sur téléphone, pour les
+  admins, le menu de HA (☰ de l'en-tête) ne montre que **Bureau et Activité** : le reste est dans la barre, Paramètres et profil se règlent depuis l'ordinateur ; `MENU_TELEPHONE`
   dans le module ; Flo garde son menu habituel). Elle se cache quand le clavier est ouvert ;
   les pages gardent la place (`--view-container-padding-bottom`, `--hl-barre-h` pour les cartes plein écran).
   Après une modification : augmenter `?v=` dans `configuration.yaml` et redémarrer HA.
@@ -185,7 +185,7 @@ systemctl daemon-reload && systemctl enable --now homelab-etat.timer
 | Compte HA | Rôle | Pages |
 |---|---|---|
 | `Home_hugo` | administrateur | toutes |
-| `Flo` | non administrateur | Vue d'ensemble, Maison, Outils, Perso (onglet Listes seulement) |
+| `Flo` | non administrateur | Vue d'ensemble, Maison (tous les onglets), Perso (onglet Listes seulement), Outils, Jarvis (onglet Jarvis seulement, sans Friday) ; Énergie, Activité, Historique et Médias masqués du menu |
 
 - Pages réservées : `require_admin` (gardé par les scripts). HA n'a **pas de droits par entité** : masquer une
   page ne protège pas des données sensibles.

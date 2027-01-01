@@ -3,9 +3,11 @@
  *
  * 1. Police : Geist et Geist Mono (Google Fonts), utilisées par le thème « homelab » (homeassistant/themes/).
  * 2. Barre du bas sur téléphone (écran de 768 px de large au plus) : Maison, Perso, Jarvis (orbe au milieu),
- *    Outils, Plus (ouvre le menu de HA). Elle se cache quand le clavier est ouvert.
- *    Sur téléphone, ce menu ne montre que Bureau et Activité aux administrateurs (le reste est déjà dans la
- *    barre du bas) ; les autres comptes gardent leur menu habituel. Sur ordinateur, rien ne change.
+ *    Outils, puis Bureau pour les administrateurs, Plus (ouvre le menu de HA) pour les autres comptes (Bureau
+ *    leur est fermé). Elle se cache quand le clavier est ouvert.
+ *    Sur téléphone, le menu de HA (bouton ☰ de l'en-tête) ne montre que Bureau et Activité aux administrateurs
+ *    (le reste est déjà dans la barre du bas) ; les autres comptes gardent leur menu habituel. Sur ordinateur,
+ *    rien ne change.
  *    Les pages gardent la place : --view-container-padding-bottom (pages normales de HA) et --hl-barre-h
  *    (cartes plein écran : 3D, Jarvis, Cerveau) valent la hauteur de la barre tant qu'elle est affichée.
  */
@@ -35,7 +37,9 @@
     { id: "jarvis", nom: "Jarvis", url: "/jarvis/jarvis", actif: /^\/jarvis/, orbe: true },
     { id: "outils", nom: "Outils", url: "/outils/meteo", actif: /^\/outils/,
       icone: ic('<path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3Z"/><path d="M14.5 6.5 17 4"/>') },
-    { id: "plus", nom: "Plus", menu: true, actif: /^\/(bureau|config|profile|history|logbook|developer-tools)/,
+    { id: "bureau", nom: "Bureau", url: "/bureau", actif: /^\/bureau/, admin: true,
+      icone: ic('<path d="M3 8h18"/><path d="M5 8v11M19 8v11"/><path d="M14 8v5h5"/><path d="M16 10.5h1"/>') },
+    { id: "plus", nom: "Plus", menu: true, admin: false, actif: /^\/(config|profile|history|logbook|developer-tools)/,
       icone: ic('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>') },
   ];
 
@@ -53,6 +57,7 @@
                 background: color-mix(in srgb, var(--hl-surface, var(--card-background-color, #fff)) 86%, transparent);
                 -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
                 border-top: 1px solid var(--hl-line, var(--divider-color, #ddd)); }
+          a[hidden] { display: none; }
           a { display: grid; justify-items: center; gap: 3px; padding: 7px 0 7px; text-decoration: none; cursor: pointer;
               color: var(--hl-faint, var(--secondary-text-color, #888)); font-size: 10.5px; letter-spacing: .01em;
               -webkit-tap-highlight-color: transparent; user-select: none; }
@@ -114,7 +119,7 @@
   }
   // le menu est créé par HA après le chargement (et recréé à la reconnexion) : on vérifie de temps en temps
   let essais = 0;
-  const guetter = setInterval(() => { if (filtrerMenu() && ++essais > 30) clearInterval(guetter); }, 2000);
+  const guetter = setInterval(() => { peindre(); if (filtrerMenu() && ++essais > 30) clearInterval(guetter); }, 2000);
 
   // Menu de HA (tiroir de gauche) : même événement que le bouton ☰ de l'en-tête
   function ouvrirMenu() {
@@ -135,9 +140,12 @@
     document.documentElement.style.setProperty("--hl-barre-h", h);
     document.documentElement.style.setProperty("--view-container-padding-bottom", h);
     if (!barre.shadowRoot) return;
+    // Bureau (admins) ou Plus (autres comptes) : un seul des deux ; compte pas encore connu → Plus
+    const admin = !!document.querySelector("home-assistant")?.hass?.user?.is_admin;
     for (const a of barre.shadowRoot.querySelectorAll("a")) {
       const o = ONGLETS.find((x) => x.id === a.dataset.id);
       a.classList.toggle("actif", o.actif.test(location.pathname));
+      a.hidden = o.admin !== undefined && o.admin !== admin;
     }
   }
 
