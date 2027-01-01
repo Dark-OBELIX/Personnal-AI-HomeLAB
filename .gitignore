@@ -4,6 +4,7 @@
 # Données générées par Home Assistant (on ne versionne que la config)
 homeassistant/*
 !homeassistant/configuration.yaml
+!homeassistant/themes/
 !homeassistant/packages/
 homeassistant/packages/appris/   # phrases apprises par Jarvis (écrites par le service jarvis)
 !homeassistant/www/
@@ -25,6 +26,8 @@ homeassistant/www/*
 !homeassistant/www/jarvis-chat-card.js
 !homeassistant/www/appart-3d-card.js
 !homeassistant/www/listes-board-card.js
+!homeassistant/www/homelab-ui.js
+!homeassistant/www/maison-card.js
 
 # AdGuard Home : configuration générée (contient le mot de passe administrateur)
 adguardhome/

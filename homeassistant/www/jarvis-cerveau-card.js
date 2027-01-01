@@ -1,14 +1,14 @@
 /*
  * jarvis-cerveau-card — page Jarvis → Cerveau (administrateurs) : le « deuxième cerveau » de Jarvis.
  * Onglets :
- *   🔗 Liens        liens envoyés à Jarvis (posts X, articles…) ou idées seules : le serveur lit le lien (posts X par
+ *   Liens           liens envoyés à Jarvis (posts X, articles…) ou idées seules : le serveur lit le lien (posts X par
  *                   l'oEmbed public de X), Haiku en tire un titre, l'idée, des mots-clés ; états nouveau / gardé / fait.
- *                   « 🤖 » ouvre une conversation Jarvis sur l'idée. Ajout aussi par le raccourci iPhone (Partager) ou
+ *                   le bouton message ouvre une conversation Jarvis sur l'idée. Ajout aussi par le raccourci iPhone (Partager) ou
  *                   en disant à Jarvis « garde ce lien ».
- *   🤖 To-do Jarvis la liste HA todo.to_do_jarvis (carte listes-board-card, même tableau que la page Listes).
- *   🧠 IA           ce qui touche l'IA (liens marqués « ia »).
- *   🧰 Outils       outils de chaque agent (maison, Jarvis, Edith, Friday) et MCP branchés.
- *   📊 Jetons       dépenses de l'API Claude (carte jarvis-ia-card, comme Bureau → IA).
+ *   To-do Jarvis la liste HA todo.to_do_jarvis (carte listes-board-card, même tableau que la page Listes).
+ *   IA              ce qui touche l'IA (liens marqués « ia »).
+ *   Outils       outils de chaque agent (maison, Jarvis, Edith, Friday) et MCP branchés.
+ *   Jetons       dépenses de l'API Claude (carte jarvis-ia-card, comme Bureau → IA).
  * Service jarvis : GET /api/cerveau, POST /api/cerveau/liens, POST|DELETE /api/cerveau/liens/<id>, …/relire.
  *
  *   type: custom:jarvis-cerveau-card
@@ -20,15 +20,16 @@ function escC(s) {
 }
 
 const ONGLETS = [
-  ["liens", "🔗 Liens"], ["todo", "🤖 To-do Jarvis"], ["ia", "🧠 IA"], ["outils", "🧰 Outils"], ["jetons", "📊 Jetons"],
+  ["liens", "Liens", "mdi:link-variant"], ["todo", "To-do Jarvis", "mdi:checkbox-marked-outline"], ["ia", "IA", "mdi:creation-outline"],
+  ["outils", "Outils", "mdi:toolbox-outline"], ["jetons", "Jetons", "mdi:chart-bar"],
 ];
-const SOURCES = { x: "𝕏", web: "🌐", note: "📝" };
-const FILTRES = [["tous", "Tous"], ["nouveau", "Nouveaux"], ["garde", "⭐ Gardés"], ["fait", "✓ Faits"]];
+const SOURCES = { x: "mdi:alpha-x", web: "mdi:web", note: "mdi:note-text-outline" };
+const FILTRES = [["tous", "Tous"], ["nouveau", "Nouveaux"], ["garde", "Gardés"], ["fait", "Faits"]];
 const AGENTS = [
-  ["maison", "🏠 Maison", "local, gratuit"], ["jarvis", "⚡ Jarvis · Haiku", "chef d'orchestre"],
-  ["edith", "💬 Edith · Sonnet", "discussion, web, fichiers, code"], ["friday", "🧠 Friday · Opus", "code et serveur (admins)"],
+  ["maison", "Maison", "local, gratuit"], ["jarvis", "Jarvis · Haiku", "chef d'orchestre"],
+  ["edith", "Edith · Sonnet", "discussion, web, fichiers, code"], ["friday", "Friday · Opus", "code et serveur (admins)"],
 ];
-const TODO_JARVIS = { entity: "todo.to_do_jarvis", nom: "To-do Jarvis", icone: "🤖", couleur: "violet", etats: true, admin: true, jarvis: true };
+const TODO_JARVIS = { entity: "todo.to_do_jarvis", nom: "To-do Jarvis", icone: "mdi:robot-outline", couleur: "ambre", etats: true, admin: true, jarvis: true };
 
 class JarvisCerveauCard extends HTMLElement {
   setConfig(config) {
@@ -81,7 +82,7 @@ class JarvisCerveauCard extends HTMLElement {
   _construire() {
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display: block; }
+        :host { display: block; font-family: var(--hl-sans, inherit); }
         ha-card { padding: 0 0 12px; min-height: calc(100vh - 110px); }
         .onglets { display: flex; gap: 4px; padding: 10px 12px 0; flex-wrap: wrap; border-bottom: 1px solid var(--divider-color); }
         .onglets button { border: 0; background: none; color: var(--secondary-text-color); font: inherit; padding: 8px 12px;
@@ -106,7 +107,11 @@ class JarvisCerveauCard extends HTMLElement {
         .lien.fait { opacity: .6; }
         .lien.garde { border-color: var(--warning-color, #ffa000); }
         .lien .tete { display: flex; gap: 8px; align-items: baseline; }
-        .lien .src { font-size: 1.1em; flex: none; }
+        .lien .src { flex: none; color: var(--secondary-text-color); --mdc-icon-size: 18px; }
+        .onglets button { display: inline-flex; align-items: center; gap: 6px; --mdc-icon-size: 16px; }
+        .tag { font: 500 9.5px var(--hl-mono, monospace); letter-spacing: .06em; text-transform: uppercase; padding: 1px 5px; border-radius: 4px;
+               background: var(--hl-raised, var(--secondary-background-color)); color: var(--secondary-text-color); }
+        .actions button ha-icon, button[data-a] ha-icon { --mdc-icon-size: 16px; }
         .lien a, .lien .titre { color: var(--primary-text-color); font-weight: 600; text-decoration: none; word-break: break-word; }
         .lien a:hover { text-decoration: underline; }
         .meta { font-size: .78em; color: var(--secondary-text-color); }
@@ -156,8 +161,8 @@ class JarvisCerveauCard extends HTMLElement {
   _peindre() {
     if (!this._el) return;
     const admin = this._hass?.user?.is_admin;
-    this._el.onglets.innerHTML = admin ? ONGLETS.map(([k, n]) =>
-      `<button data-o="${k}" class="${k === this._onglet ? "actif" : ""}">${n}</button>`).join("") : "";
+    this._el.onglets.innerHTML = admin ? ONGLETS.map(([k, n, ic]) =>
+      `<button data-o="${k}" class="${k === this._onglet ? "actif" : ""}">${ic ? `<ha-icon icon="${ic}"></ha-icon>` : ""}${n}</button>`).join("") : "";
     if (!admin) { this._el.corps.innerHTML = `<div class="vide">Le cerveau de Jarvis est réservé aux administrateurs.</div>`; return; }
     const o = this._onglet;
     // les cartes intégrées (To-do, Jetons) gardent leur état : on ne les recrée pas à chaque rafraîchissement
@@ -191,9 +196,9 @@ class JarvisCerveauCard extends HTMLElement {
           <div class="ajout">
             <input id="url" placeholder="Lien (post X, article, vidéo…) ou idée" autocomplete="off">
             <input id="note" placeholder="Pourquoi je le garde (optionnel)" autocomplete="off">
-            <button class="bouton" data-a="ajouter">🧠 Ranger</button>
+            <button class="bouton" data-a="ajouter">Ranger</button>
           </div>` : `
-          <div class="ajout"><button class="bouton gris" data-a="synthese">💬 Demander à Edith une synthèse de mes idées IA</button></div>`}
+          <div class="ajout"><button class="bouton gris" data-a="synthese">Demander à Edith une synthèse de mes idées IA</button></div>`}
           <div class="filtres">${FILTRES.map(([k, n]) => `<button class="puce" data-f="${k}">${n}</button>`).join("")}
             <input id="cherche" placeholder="Chercher…" value="${escC(this._recherche)}"></div>
           <div id="msg"></div><div class="grille" id="grille"></div>
@@ -230,7 +235,7 @@ class JarvisCerveauCard extends HTMLElement {
       : `<span class="titre">${escC(l.titre || "Note")}</span>`;
     const enCours = l.etat === "en cours";
     return `<div class="lien ${escC(l.etat)}" data-id="${escC(l.id)}">
-      <div class="tete"><span class="src">${SOURCES[l.source] || "🔗"}</span><div>${titre}
+      <div class="tete"><span class="src"><ha-icon icon="${SOURCES[l.source] || "mdi:link-variant"}"></ha-icon></span><div>${titre}
         <div class="meta">${escC([l.auteur, date, l.par ? `par ${l.par}` : ""].filter(Boolean).join(" · "))}</div></div></div>
       ${enCours ? `<div class="idee encours">${l.url ? "Jarvis lit le lien" : "Jarvis range l'idée"}</div>` : ""}
       ${l.etat === "erreur" ? `<div class="erreur">⚠️ ${escC(l.erreur || "pas lu")}</div>` : ""}
@@ -242,8 +247,8 @@ class JarvisCerveauCard extends HTMLElement {
         ${l.etat === "erreur" ? `<button data-a="relire" title="Relire le lien">↻</button>` : ""}
         ${!enCours ? `<button data-a="garde" title="${l.etat === "garde" ? "Ne plus garder" : "Garder"}">${l.etat === "garde" ? "★" : "☆"}</button>
         <button data-a="fait" title="${l.etat === "fait" ? "Pas fait" : "Fait / utilisé"}">${l.etat === "fait" ? "↺" : "✓"}</button>
-        <button data-a="jarvis" title="En parler avec Jarvis">🤖</button>` : ""}
-        <button data-a="suppr" title="Supprimer">🗑</button>
+        <button data-a="jarvis" title="En parler avec Jarvis"><ha-icon icon="mdi:message-outline"></ha-icon></button>` : ""}
+        <button data-a="suppr" title="Supprimer"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
       </div></div>`;
   }
 
@@ -251,9 +256,9 @@ class JarvisCerveauCard extends HTMLElement {
     const o = this._d?.outils;
     if (!o) return `<div class="vide">${escC(this._erreur || "Chargement…")}</div>`;
     return AGENTS.map(([k, nom, role]) => `<div class="agent"><h3>${nom} <span>— ${role}</span></h3>${(o[k] || []).map((t) =>
-      `<div class="outil ${t.mcp && !t.actif ? "off" : ""}"><code>${escC(t.nom)}${t.serveur ? " ☁️" : ""}</code><span>${escC(t.quoi)}${
+      `<div class="outil ${t.mcp && !t.actif ? "off" : ""}"><code>${escC(t.nom)}${t.serveur ? ' <span class="tag">cloud</span>' : t.mcp ? ' <span class="tag">mcp</span>' : ""}</code><span>${escC(t.quoi)}${
         t.mcp && !t.actif ? " (pas branché : jeton absent)" : ""}</span></div>`).join("")}</div>`).join("") +
-      `<div class="aide">☁️ : outil qui tourne chez Anthropic (web, bac à sable de code) ; 🐙 : MCP (serveur d'outils extérieur).
+      `<div class="aide">« cloud » : outil qui tourne chez Anthropic (web, bac à sable de code) ; « mcp » : serveur d'outils extérieur.
        Les autres tournent sur le serveur de la maison (service jarvis).</div>`;
   }
 

@@ -117,18 +117,36 @@ distantes apparaissent donc comme `127.0.0.1` dans HA.
 
 ## Pages de Home Assistant
 
+### Style de l'interface (refonte du 01/01/2027)
+
+Sobre et technique : neutres légèrement bleutés, **une seule couleur d'accent, l'ambre**, réservée à ce qui est
+allumé ou choisi ; police **Geist**, chiffres en **Geist Mono** ; **icônes au trait** (Material Design Icons
+`mdi:*-outline`) avec une teinte discrète par pièce, **plus d'emojis** dans les cartes ; cartes seulement pour ce
+qui se touche, les informations en lignes. Clair et sombre suivent l'appareil.
+
+- **Thème `homelab`** ([`homeassistant/themes/homelab.yaml`](homeassistant/themes/homelab.yaml), modes clair et
+  sombre) : couleurs de HA + variables `--hl-*` pour les cartes maison (`--hl-accent`, `--hl-surface`, `--hl-line`,
+  teintes des pièces `--hl-r-salon`…). Chargé par `frontend: themes:` dans `configuration.yaml`. Thème par défaut
+  pour tous : `frontend.set_theme` (`name: homelab`, une fois sans `mode` et une fois avec `mode: dark`) ; chaque
+  compte peut choisir autre chose dans son profil.
+- **Module [`www/homelab-ui.js`](homeassistant/www/homelab-ui.js)** (toutes les pages, `frontend: extra_module_url`) :
+  charge la police et ajoute sur téléphone (≤ 768 px) une **barre du bas** : Maison (3D), Listes, **Jarvis en orbe au
+  milieu**, Outils, Plus (ouvre le menu de HA : Perso, Bureau, réglages). Elle se cache quand le clavier est ouvert ;
+  les pages gardent la place (`--view-container-padding-bottom`, `--hl-barre-h` pour les cartes plein écran).
+  Après une modification : augmenter `?v=` dans `configuration.yaml` et redémarrer HA.
+
 ### Barre latérale
 
 | Entrée | Adresse | Visible par | Onglets |
 |---|---|---|---|
 | Vue d'ensemble | `/home` | tous | générée par HA : seulement des **favoris** (Aujourd'hui, À venir, Services, Bloqueur de pub, Tickets resto) |
-| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **3D** (onglet ouvert au lancement : maquette 3D de l'appart, voir « Vue 3D »), **Maison** (4 boutons : salon chaude, salon blanche, salon allumé/éteint, bandeau chambre ; porte et consignes du frigo ; état et fin du lave-linge), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
-| 🤖 Jarvis | `/jarvis` | tous | onglet **Cerveau** (admins, 01/01/2027, voir « Cerveau de Jarvis ») ; onglet Jarvis (16/12) : **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, 🎓 Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
+| 🏠 Maison (**page par défaut**) | `/dashboard-maison` | tous | **3D** (onglet ouvert au lancement : maquette 3D de l'appart, voir « Vue 3D »), **Résumé** (chemin `/dashboard-maison/maison`, carte [`maison-card.js`](homeassistant/www/maison-card.js) : en lignes, dehors, lumières allumées avec « Tout éteindre », qui est là ; ambiances du salon ; une tuile par lumière, toucher = on/off, appui long = fiche ; pièces avec leur état réel : frigo, lave-linge et fin prévue, lumières ; une ligne « Intérieur » apparaîtra avec les capteurs de température, `interieur` dans `VUE_MAISON`), **Salon** (plafonnier, lampe du salon), **Chambre**, **Cuisine** (frigo LG), **Salle de bain** (lave-linge LG), **Énergie** |
+| 🤖 Jarvis | `/jarvis` | tous | onglet **Cerveau** (admins, 01/01/2027, voir « Cerveau de Jarvis ») ; onglet Jarvis (16/12, refait le 01/01/2027) : **orbe** en haut (sphère de points animée : au repos, à l'écoute, réfléchit, répond, erreur ; teinte de l'agent qui parle : Jarvis ambre, Edith vert d'eau, Friday bleu ; la toucher = dicter ; l'agent actif dessous), bouton **Schéma** pour l'ancien **schéma animé** (Jarvis au centre, Friday, nuages Opus et Haiku, maison, Prof ; les liens montrent la demande qui monte, la réflexion, les outils, la réponse) et **conversation** dessous (maison en local, « Jarvis » → Haiku, « Friday » → Opus pour les admins ; 🎤, 🔊, apprenti). Toucher Haiku / Friday préremplit le mot-clé, toucher Jarvis lance la dictée, toucher le Prof ouvre Bureau → Prof ; coûts de la conversation (dollars, jetons) et du mois sur une ligne en haut à droite ; la bulle du Prof (`GET /api/prof`, lue toutes les 15 s) montre le cours en cours (lien vers Opus, puis « enseigne » vers Jarvis) ou le nombre de phrases en attente. Micro du navigateur en HTTPS seulement (appli HA ou adresse Tailscale) |
 | 👤 Perso | `/perso` | admins | Routines, Tickets resto, Calendrier |
 | 🧰 Outils | `/outils` | tous | Météo, Radar, Yuca, Pépito |
 | 🖥️ Bureau | `/bureau` | admins | Imprimante 3D, Lumière, Info Wi-Fi, Services, Sécurité, IA (dépenses de l'API Claude), Prof (rapports du prof de Jarvis) |
 | 📋 Activité | `/logbook` | tous | panneau natif |
-| 📋 Listes | `/listes` | tous | **tableau façon Notion** ([`listes-board-card.js`](homeassistant/www/listes-board-card.js)) : une colonne par liste (🛒 courses, 👨 To-do Hugo, 👩 To-do Flo ; 🤖 **To-do Jarvis**, admins seulement : chantiers du homelab repris de TODO.md le 28/12, liste locale `todo.to_do_jarvis`, bouton **« 🤖 Ouvrir avec Jarvis »** dans la carte ouverte → nouvelle conversation sur la page Jarvis, tâche écrite dans la saisie, pas envoyée), tâches en cartes (case à cocher, titre, échéance colorée : en retard / aujourd'hui ; 📝 = a un détail), « + Nouvelle tâche » (le texte = le titre), **toucher une carte l'ouvre** (titre, détail, état), ✕ pour supprimer ; **états TODO / BACKLOG** (Hugo et Flo, pas les courses) en pastille, la toucher bascule, TODO toujours au-dessus — rangé dans le détail de la tâche : 1re ligne `#backlog` (sans marqueur = TODO, comme une tâche ajoutée par Jarvis) ; terminées repliées (« Vider ») ; sur téléphone, colonnes en défilement horizontal ; éléments terminés supprimés le dimanche à 1 h 55, avant la sauvegarde ([`listes.yaml`](homeassistant/packages/listes.yaml)) |
+| 📋 Listes | `/listes` | tous | **tableau façon Notion** ([`listes-board-card.js`](homeassistant/www/listes-board-card.js)) : une colonne par liste, avec une icône au trait et sa teinte (courses, To-do Hugo, To-do Flo ; **To-do Jarvis**, admins seulement : chantiers du homelab repris de TODO.md le 28/12, liste locale `todo.to_do_jarvis`, bouton **« Ouvrir avec Jarvis »** dans la carte ouverte → nouvelle conversation sur la page Jarvis, tâche écrite dans la saisie, pas envoyée), tâches en cartes (case à cocher, titre, échéance colorée : en retard / aujourd'hui ; icône de texte = a un détail), « + Nouvelle tâche » (le texte = le titre), **toucher une carte l'ouvre** (titre, détail, état), ✕ pour supprimer ; **états TODO / BACKLOG** (Hugo et Flo, pas les courses) en pastille, la toucher bascule, TODO toujours au-dessus — rangé dans le détail de la tâche : 1re ligne `#backlog` (sans marqueur = TODO, comme une tâche ajoutée par Jarvis) ; terminées repliées (« Vider ») ; sur téléphone, colonnes en défilement horizontal ; éléments terminés supprimés le dimanche à 1 h 55, avant la sauvegarde ([`listes.yaml`](homeassistant/packages/listes.yaml)) |
 
 **Tout est écrit par [`services/navigation/make_navigation.py`](services/navigation/make_navigation.py)** : pages,
 onglets, ressources des cartes, favoris de la Vue d'ensemble (`FAVORIS_ACCUEIL`), ordre et panneaux masqués de
@@ -145,7 +163,8 @@ docker compose start homeassistant
 
 Cartes maison : `homeassistant/www/*-card.js` (servies sur `/local/`, à ajouter à la liste blanche du
 `.gitignore`). Après une modification : relancer le script (la version `?v=` est l'empreinte du fichier, automatique). Typographie commune :
-police de HA, texte 14 px, titres 16 px semi-gras.
+police du thème (Geist), texte 14 px, titres 16 px semi-gras, chiffres en `var(--hl-mono)` ; couleurs par les
+variables `--hl-*` du thème, avec une valeur de secours (`var(--hl-accent, var(--primary-color))`).
 
 ### État des services
 
@@ -232,10 +251,13 @@ lancement de HA.
   ```bash
   scp ../plans/appart-3d.html root@192.168.1.112:/opt/stacks/homelab/homeassistant/www/appart-3d.html
   ```
-  puis incrémenter `?v=` de `MAQUETTE` dans la carte (cache des navigateurs).
+  puis incrémenter `?v=` de `MAQUETTE` dans la carte (cache des navigateurs). Copie d'avant la refonte :
+  `plans/appart-3d.avant-refonte.html`.
+- **Panneau « Mon intérieur »** (retouché le 01/01/2027) : accent ambre, 4 tuiles (dehors, lumières avec
+  **« Tout éteindre »**, fenêtres, présence), une icône de couleur par pièce et son état réel en 2e ligne.
 - **Carte** [`www/appart-3d-card.js`](homeassistant/www/appart-3d-card.js) : affiche la maquette dans une iframe
-  (même origine) et fait le lien par `postMessage` (`appart:batch`, `appart:night` → maquette ;
-  `appart:ready`, `appart:action` → carte). Liens dans `LIENS` (et rappel des entités dans `ENTITIES` de la maquette) :
+  (même origine) et fait le lien par `postMessage` (`appart:batch`, `appart:night`, `appart:infos` (météo, présence) → maquette ;
+  `appart:ready`, `appart:action` (dont `kind: "tout_eteindre"`) → carte). Liens dans `LIENS` (et rappel des entités dans `ENTITIES` de la maquette) :
 
   | Maquette | Entité | |
   |---|---|---|

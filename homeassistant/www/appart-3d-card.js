@@ -8,10 +8,12 @@
  * Elle tourne dans une iframe de même origine et parle à la carte par postMessage :
  *   carte → maquette : { type: "appart:batch", states: { id: état } }, { type: "appart:night", on }
  *   maquette → carte : { type: "appart:ready" }, { type: "appart:action", id, kind, state } (clic dans le panneau)
+ *   carte → maquette : { type: "appart:infos", meteo: { t, etat }, presence: [{ nom, la }] } (panneau de l'appartement)
+ *   maquette → carte : { type: "appart:action", kind: "tout_eteindre" } (bouton « Tout éteindre » du panneau)
  * Les lumières se pilotent ; le lave-linge et l'imprimante sont en lecture seule ; portes, fenêtres et clim
  * (sans capteur pour l'instant) restent simulées dans la maquette.
  */
-const MAQUETTE = "/local/appart-3d.html?v=3";
+const MAQUETTE = "/local/appart-3d.html?v=4";
 
 // id dans la maquette → entité HA et façon de lire son état
 const LIENS = {
@@ -25,6 +27,10 @@ const LIENS = {
   imprimante_1: { entity: "sensor.bureau_neptune_4pro_current_print_state", type: "imprimante",
                   progression: "sensor.bureau_neptune_4pro_progress" },
 };
+const METEO = "weather.maison";
+const CIEL = { "clear-night": "dégagé", cloudy: "nuageux", fog: "brouillard", hail: "grêle", lightning: "orage",
+  "lightning-rainy": "orage", partlycloudy: "éclaircies", pouring: "averses", rainy: "pluie", snowy: "neige",
+  "snowy-rainy": "neige et pluie", sunny: "soleil", windy: "vent", "windy-variant": "vent", exceptional: "alerte" };
 // états du lave-linge LG où le tambour ne tourne pas
 const LAVAGE_ARRET = ["power_off", "initial", "end", "pause", "reserved", "detecting", "unknown", "unavailable"];
 
@@ -43,7 +49,7 @@ class Appart3dCard extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
-        :host { display: block; height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px)); }
+        :host { display: block; height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - var(--hl-barre-h, 0px)); }
         iframe { display: block; width: 100%; height: 100%; border: 0; background: #04060a; }
       </style>
       <iframe src="${MAQUETTE}" title="Appartement en 3D" allow="fullscreen"></iframe>`;
@@ -93,11 +99,29 @@ class Appart3dCard extends HTMLElement {
     if (!w || !this._hass) return;
     const etats = this._etats(), json = JSON.stringify(etats);
     if (json !== this._dernier) { this._dernier = json; w.postMessage({ type: "appart:batch", states: etats }, location.origin); }
+    const infos = this._infos(), ji = JSON.stringify(infos);
+    if (ji !== this._dernierInfos) { this._dernierInfos = ji; w.postMessage({ type: "appart:infos", ...infos }, location.origin); }
     const nuit = this._hass.states["sun.sun"]?.state === "below_horizon";
     if (nuit !== this._nuit) { this._nuit = nuit; w.postMessage({ type: "appart:night", on: nuit }, location.origin); }
   }
 
+  // Panneau de l'appartement : météo dehors et présence (personnes de HA)
+  _infos() {
+    const h = this._hass, w = h.states[METEO];
+    const t = parseFloat(w?.attributes?.temperature);
+    return {
+      meteo: w && !isNaN(t) ? { t: t.toFixed(1).replace(".", ","), etat: CIEL[w.state] || "" } : null,
+      presence: Object.values(h.states).filter((s) => s.entity_id.startsWith("person."))
+        .map((s) => ({ nom: s.attributes.friendly_name || s.entity_id.slice(7), la: s.state === "home" })),
+    };
+  }
+
   _action(m) {
+    if (m.kind === "tout_eteindre") {
+      const lum = Object.values(LIENS).filter((l) => l.type === "light").map((l) => l.entity);
+      this._hass.callService("light", "turn_off", { entity_id: lum });
+      return;
+    }
     const l = LIENS[m.id];
     if (!l) return;                                   // non lié : la maquette simule
     if (l.type === "light") {

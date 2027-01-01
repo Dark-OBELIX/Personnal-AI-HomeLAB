@@ -1,6 +1,10 @@
 /*
  * jarvis-chat-card — dialogue avec Jarvis (service « jarvis », API Claude) dans Home Assistant.
- * En haut, un schéma animé : Jarvis au centre, Friday, les nuages Opus et Haiku, la maison, le prof ; les liens
+ * Refonte de janvier 2027 : en haut, l'orbe de Jarvis (points lumineux animés) montre son état : au repos, à
+ * l'écoute, réfléchit, répond, erreur ; sa teinte suit l'agent qui parle (Jarvis ambre, Edith vert d'eau, Friday
+ * bleu). Toucher l'orbe = dicter. Sous l'orbe, l'agent actif (Maison, Jarvis, Edith, Friday). Le bouton « Schéma »
+ * montre l'ancien schéma détaillé, toujours tenu à jour :
+ * un schéma animé : Jarvis au centre, Friday, les nuages Opus et Haiku, la maison, le prof ; les liens
  * montrent ce qui se passe (demande qui monte, réflexion, outil, réponse qui descend). En dessous, la conversation.
  * 🔗 (réglage, retenu par appareil) : après « Jarvis » ou « Friday », la suite va au même modèle sans redire le
  * mot-clé ; la pastille « → Jarvis ✕ » au-dessus de la saisie montre à qui l'on parle, ✕ le lâche.
@@ -121,10 +125,10 @@ function aLire(src) {
 const SILENCE = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 const ETAGES = {
-  local: { badge: "🏠 Maison", cls: "b-local" },
-  haiku: { badge: "⚡ Jarvis · Haiku", cls: "b-haiku" },
-  sonnet: { badge: "💬 Edith · Sonnet", cls: "b-sonnet" },
-  opus: { badge: "🧠 Friday · Opus", cls: "b-opus" },
+  local: { badge: "Maison · local", cls: "b-local" },
+  haiku: { badge: "Jarvis · Haiku", cls: "b-haiku" },
+  sonnet: { badge: "Edith · Sonnet", cls: "b-sonnet" },
+  opus: { badge: "Friday · Opus", cls: "b-opus" },
 };
 
 // ── Schéma ───────────────────────────────────────────────────────────────────
@@ -145,6 +149,92 @@ const REPOS = { jarvis: "Prêt", friday: "développement", edith: "discussion", 
                 sonnet: "API Claude", maison: "Assist local",
                 prof: "phrases à apprendre" };
 
+// Icônes au trait (boutons de la carte)
+const ICO = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  poubelle: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  son: '<path d="M4 9v6h4l5 4V5L8 9Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  muet: '<path d="M4 9v6h4l5 4V5L8 9Z"/><path d="m17 9 5 6M22 9l-5 6"/>',
+  lien: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  trombone: '<path d="M20 11.5 12.3 19a5 5 0 0 1-7.1-7.1L13 4.2a3.3 3.3 0 0 1 4.7 4.7l-7.6 7.6a1.7 1.7 0 0 1-2.4-2.4l7-7"/>',
+  micro: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  envoyer: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  schema: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11 15.7 7M8.3 13l7.4 4"/>',
+  fichier: '<path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
+  telecharger: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+};
+const ic = (n, t = 18) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
+// sans l'emoji de tête (lignes d'outils envoyées par le service : « 🏠 … », « 🌐 … »)
+const sansEmoji = (t) => String(t ?? "").replace(/^\s*(\p{Extended_Pictographic}|[\u2600-\u27BF])\uFE0F?\s*/u, "");
+
+// ── Orbe : sphère de points (Fibonacci) dessinée sur un canvas, animée selon l'état de Jarvis ──────────────
+const TEINTES = { jarvis: "--hl-accent", maison: "--hl-accent", edith: "#4fb8a8", friday: "#7c9cff", erreur: "--hl-err" };
+class Orbe {
+  constructor(canvas) {
+    this.cv = canvas; this.ctx = canvas.getContext("2d"); this.etat = "repos"; this.agent = "jarvis";
+    this.t = 0; this.amp = 0; this.vit = 0.15; this.lum = 0.35; this.pts = [];
+    const n = 720;
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.399963;
+      this.pts.push([Math.cos(th) * r, y, Math.sin(th) * r, th]);
+    }
+    this.calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  couleur(nom) {
+    const v = TEINTES[nom] || TEINTES.jarvis;
+    if (!v.startsWith("--")) return v;
+    return getComputedStyle(this.cv).getPropertyValue(v).trim() || (nom === "erreur" ? "#e5675d" : "#f0a23b");
+  }
+  regler(etat, agent) {
+    if (etat) this.etat = etat;
+    if (agent) this.agent = agent;
+    this.teinte = this.couleur(this.etat === "erreur" ? "erreur" : this.agent);
+    this.gris = getComputedStyle(this.cv).getPropertyValue("--hl-faint").trim() || "#8e95a1";
+    if (this.calme) this.dessiner();
+  }
+  demarrer() { if (this.calme) { this.dessiner(); return; } if (!this.raf) this.raf = requestAnimationFrame((t) => this.boucle(t)); }
+  arreter() { cancelAnimationFrame(this.raf); this.raf = null; }
+  boucle(t) {
+    this.raf = null;
+    if (!this.cv.isConnected) return;
+    const dt = Math.min(0.05, (t - (this.avant || t)) / 1000); this.avant = t;
+    // cibles par état : amplitude de la déformation, vitesse de rotation, part des points allumés
+    const C = { repos: [0, 0.15, 0.3], ecoute: [0.12, 0.35, 0.7], reflechit: [0.07, 0.9, 0.55], repond: [0.1, 0.45, 0.85], erreur: [0.02, 0.1, 0.5] }[this.etat] || [0, 0.15, 0.3];
+    const k = Math.min(1, dt * 3);
+    this.amp += (C[0] - this.amp) * k; this.vit += (C[1] - this.vit) * k; this.lum += (C[2] - this.lum) * k;
+    this.t += dt;
+    this.rot = (this.rot || 0) + dt * this.vit;
+    this.dessiner();
+    if (!document.hidden) this.raf = requestAnimationFrame((x) => this.boucle(x));
+    else document.addEventListener("visibilitychange", () => this.demarrer(), { once: true });
+  }
+  dessiner() {
+    const cv = this.cv, dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 180;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr); }
+    const c = this.ctx, R = W * 0.34, a = this.rot || 0.6, ca = Math.cos(a), sa = Math.sin(a), tl = 0.35, ct = Math.cos(tl), st = Math.sin(tl);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, W);
+    const teinte = this.teinte || "#f0a23b", gris = this.gris || "#8e95a1", proj = [];
+    for (const [x0, y0, z0, th] of this.pts) {
+      const onde = 1 + this.amp * Math.sin(th * 3 + y0 * 5 + this.t * (this.etat === "ecoute" ? 5 : 2.4));
+      const x = x0 * onde, y = y0 * onde, z = z0 * onde;
+      const xr = x * ca + z * sa, zr = -x * sa + z * ca;             // rotation autour de l'axe vertical
+      const yr = y * ct - zr * st, zz = y * st + zr * ct;            // léger basculement vers nous
+      proj.push([xr, yr, zz]);
+    }
+    proj.sort((p, q) => p[2] - q[2]);
+    // la lumière balaie la sphère : les points proches du faisceau prennent la teinte
+    const bx = Math.cos(this.t * 0.7) * 0.6, by = -0.35 + Math.sin(this.t * 0.5) * 0.25;
+    for (const [x, y, z] of proj) {
+      const prof = (z + 1) / 2, chaud = Math.hypot(x - bx, y - by) < this.lum * 1.6;
+      c.globalAlpha = 0.12 + prof * 0.85;
+      c.fillStyle = chaud ? teinte : gris;
+      c.beginPath(); c.arc(W / 2 + x * R, W / 2 + y * R, 0.7 + prof * 1.5, 0, 6.2832); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+}
+
 function schemaSVG() {
   const lien = (id, l) => `<g class="lien" id="l_${id}"><path class="base" d="${l.d}"/><path class="flux" d="${l.d}"/>
     <text class="etiq" id="e_${id}" x="${l.t[0]}" y="${l.t[1]}" text-anchor="${l.t[2]}"></text></g>`;
@@ -160,7 +250,7 @@ function schemaSVG() {
     ${nuage("opus", 120, "Opus 5.5")}${nuage("haiku", 300, "Haiku 5.5")}${nuage("sonnet", 480, "Sonnet 5.5")}
     ${rond("friday", 170, 170, 32, "Friday")}
     ${rond("edith", 430, 170, 32, "Edith")}
-    ${rond("maison", 505, 255, 26, "🏠")}
+    ${rond("maison", 505, 255, 26, "Maison")}
 
     ${rond("prof", 95, 263, 30, "Prof")}
     ${rond("jarvis", 300, 250, 50, "Jarvis", "chef d'orchestre · maison · voix")}
@@ -182,7 +272,7 @@ class JarvisChatCard extends HTMLElement {
     this._audio.addEventListener("playing", () => {
       if (this._audio.src.startsWith("data:")) return;
       this._parle = true;
-      if (!this._busy) this._noeud("jarvis", "actif pense", "🔊 parle");
+      if (!this._busy) this._noeud("jarvis", "actif pense", "parle");
     });
     const finParole = () => { this._parle = false; if (!this._busy) this._noeud("jarvis"); };
     this._audio.addEventListener("ended", () => { finParole(); this._apresParole(); });
@@ -197,8 +287,12 @@ class JarvisChatCard extends HTMLElement {
     this._blobs = {};           // fichiers produits par Edith, déjà téléchargés (id → URL locale)
   }
 
-  disconnectedCallback() { clearTimeout(this._minuteProf); this._minuteProf = null; }
-  connectedCallback() { if (this._hass && !this._minuteProf) this._suivreProf(); if (this._hass) this._prendreDemande(); }
+  disconnectedCallback() { clearTimeout(this._minuteProf); this._minuteProf = null; this._orbe?.arreter(); }
+  connectedCallback() {
+    if (this._hass && !this._minuteProf) this._suivreProf();
+    if (this._hass) this._prendreDemande();
+    if (this._orbe) { this._orbe.regler(); this._orbe.demarrer(); }
+  }
 
   // Conversation à la voix : après la réponse lue, le micro se rouvre (rien de dit → la boucle s'arrête)
   _apresParole() {
@@ -256,11 +350,33 @@ class JarvisChatCard extends HTMLElement {
   }
 
   _noeud(id, etat = "", statut = null) {
+    if (id === "jarvis") this._peindreOrbe(etat, statut);
     const g = this.shadowRoot.getElementById(`n_${id}`);
     if (!g) return;
     g.classList.remove("actif", "pense", "erreur");
     if (etat) etat.split(" ").forEach((c) => g.classList.add(c));
     this.shadowRoot.getElementById(`s_${id}`).textContent = statut ?? REPOS[id];
+  }
+
+  // État de l'orbe et agent actif, d'après l'état du nœud Jarvis du schéma
+  _peindreOrbe(etat = "", statut = null) {
+    if (!this._el?.etatTxt) return;
+    const txt = sansEmoji(statut ?? "");
+    let e = "repos";
+    if (/erreur/.test(etat)) e = "erreur";
+    else if (/écoute/.test(txt)) e = "ecoute";
+    else if (/parle|réponds|fait|terminé/.test(txt)) e = "repond";
+    else if (/pense/.test(etat) || /analyse|trie|transcription|→/.test(txt)) e = "reflechit";
+    else if (/actif/.test(etat)) e = "repond";
+    const LIB = { repos: "Au repos", ecoute: "À l'écoute", reflechit: "Réfléchit", repond: "Répond", erreur: "Erreur" };
+    const route = this._busy || e !== "repos" ? this._route : "";
+    const agent = ({ local: "maison", haiku: "jarvis", sonnet: "edith", opus: "friday" })[route]
+      || (e === "repos" ? this._interlocuteur() : null) || (e === "repos" ? "" : "jarvis");
+    this._el.etatTxt.textContent = e === "repos" && txt && !/^Prêt$/.test(txt) ? txt : (e === "repos" ? LIB.repos : `${LIB[e]}${txt && e !== "erreur" ? " · " + txt : ""}`);
+    this._el.etatj.dataset.etat = e;
+    for (const s of this._el.agents.querySelectorAll("[data-a]")) s.classList.toggle("actif", s.dataset.a === agent);
+    this._el.agents.querySelector('[data-a="friday"]').hidden = !this._hass?.user?.is_admin;
+    this._orbe?.regler(e, agent || "jarvis");
   }
 
   _schemaRepos() {
@@ -299,17 +415,17 @@ class JarvisChatCard extends HTMLElement {
     const heure = (t) => new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     let h = att.map((a) => `
       <div class="valid" data-id="${esc(a.id)}">
-        <div class="valid-t">🧠 Friday attend ta validation <small>· ${esc(heure(a.quand))}</small></div>
+        <div class="valid-t">Friday attend ta validation <small>· ${esc(heure(a.quand))}</small></div>
         ${a.resume ? `<div class="valid-r">${esc(a.resume)}</div>` : ""}
         <div class="valid-s">${(a.sujets || []).map((x) => `• ${esc(x)}`).join("<br>")}</div>
         <div class="valid-f">Hors périmètre : ${(a.fichiers || []).map((f) => esc(f)).join(", ")}</div>
         <div class="valid-n">Vérifié : s'applique au dépôt, syntaxe, aucun secret. Pas relu par un humain.</div>
-        <div class="valid-b">${this._envoiValid === a.id ? `<span>⏳ envoyé au serveur…</span>`
-          : `<button class="v-non" data-v="NON">Refuser</button><button class="v-ok" data-v="OK">✅ Mettre en service</button>`}</div>
+        <div class="valid-b">${this._envoiValid === a.id ? `<span>envoyé au serveur…</span>`
+          : `<button class="v-non" data-v="NON">Refuser</button><button class="v-ok" data-v="OK">Mettre en service</button>`}</div>
       </div>`).join("");
     if (recent && !att.length) {
       const ok = recent.ok && recent.statut === "en service";
-      h += `<div class="valid ${ok ? "fait" : "echec"}"><div class="valid-t">${ok ? "✅ Mis en service" : "⚠️ " + esc(recent.statut)}
+      h += `<div class="valid ${ok ? "fait" : "echec"}"><div class="valid-t">${ok ? "Mis en service" : esc(recent.statut)}
         <small>· ${esc(heure(recent.quand))}</small></div>
         <div class="valid-s">${(recent.sujets || []).map((x) => `• ${esc(x)}`).join("<br>")}</div>
         <div class="valid-n">${esc(recent.detail || "")}</div></div>`;
@@ -347,8 +463,8 @@ class JarvisChatCard extends HTMLElement {
     this._lien("pj");
     const d = p.dernier;
     const recent = d && Date.now() - new Date(d.date).getTime() < 3 * 60 * 1000;
-    const statut = recent ? (d.statut === "appris" ? "✓ phrase apprise" : d.statut === "impossible" ? "pas pour moi" : "⚠ erreur")
-      : p.non_lus ? `📋 ${p.non_lus} rapport${p.non_lus > 1 ? "s" : ""} non lu${p.non_lus > 1 ? "s" : ""}`
+    const statut = recent ? (d.statut === "appris" ? "✓ phrase apprise" : d.statut === "impossible" ? "pas pour moi" : "erreur")
+      : p.non_lus ? `${p.non_lus} rapport${p.non_lus > 1 ? "s" : ""} non lu${p.non_lus > 1 ? "s" : ""}`
       : p.en_attente ? `${p.en_attente} en attente` : "rien à apprendre";
     this._noeud("prof", (recent && d.statut === "appris") || p.non_lus ? "actif" : "", statut);
     if (!this._busy && this._route !== "opus") this._noeud("opus");
@@ -401,7 +517,7 @@ class JarvisChatCard extends HTMLElement {
       montee("");
     } else if (type === "outil_debut") {
       const nom = d.nom || "";
-      if (nom === "web_search" || nom === "web_fetch") { this._noeud(nuage, "actif pense", nom === "web_fetch" ? "🌐 lit" : "🌐 cherche"); montee(""); }
+      if (nom === "web_search" || nom === "web_fetch") { this._noeud(nuage, "actif pense", nom === "web_fetch" ? "lit le web" : "cherche sur le web"); montee(""); }
       else if (nom.startsWith("ha_")) {
         descente("outil");
         this._lien("jm", "aller", "outil");
@@ -416,7 +532,7 @@ class JarvisChatCard extends HTMLElement {
     } else if (type === "outil") {
       const ligne = String(d).replace(/^\S+\s/, "").slice(0, 28);
       if (String(d).startsWith("🏠")) this._noeud("maison", "actif", "ok");
-      else if (String(d).startsWith("🌐")) this._noeud(nuage, "actif pense", "🌐 " + ligne.replace(/^cherche sur le web : /, "").slice(0, 16));
+      else if (String(d).startsWith("🌐")) this._noeud(nuage, "actif pense", ligne.replace(/^cherche sur le web : /, "").slice(0, 16));
       else if (ch) this._noeud(ch[2], "actif pense", ligne.slice(0, 26));
       setTimeout(() => { if (this._busy && this._route === r) { this._lien("jm"); montee("résultat"); } }, 600);
     } else if (type === "texte" && r !== "local") {
@@ -430,7 +546,7 @@ class JarvisChatCard extends HTMLElement {
       setTimeout(() => {
         if (this._busy) return;
         this._schemaRepos();
-        if (this._parle) this._noeud("jarvis", "actif pense", "🔊 parle");
+        if (this._parle) this._noeud("jarvis", "actif pense", "parle");
       }, 900);
       this._noeud("jarvis", "actif", r === "local" ? "fait" : "terminé");
     } else if (type === "erreur") {
@@ -645,7 +761,7 @@ class JarvisChatCard extends HTMLElement {
     } catch (e) {
       console.warn("Jarvis : dictée par HA impossible", e);
       if (e && e.name === "NotAllowedError") {
-        this._msg = auto ? "Le micro ne s'est pas rouvert : touche 🎤." : "Micro refusé : autorise le micro pour l'appli Home Assistant (Réglages de l'iPhone).";
+        this._msg = auto ? "Le micro ne s'est pas rouvert : touche le micro." : "Micro refusé : autorise le micro pour l'appli Home Assistant (Réglages de l'iPhone).";
         this._paint(); return;
       }
     }
@@ -670,7 +786,7 @@ class JarvisChatCard extends HTMLElement {
     if (auto) this._el.saisie.value = "";
     this._ecoute = true;
     this._el.micro.classList.add("actif");
-    this._noeud("jarvis", "actif", "🎤 j'écoute");
+    this._noeud("jarvis", "actif", "j'écoute");
     this._debloquerAudio();
     let stream, src, proc, unsub, handler = null, fini = false, envoyer = true, minuteur;
     const attente = [];                               // audio capté avant que HA donne le canal binaire
@@ -684,7 +800,7 @@ class JarvisChatCard extends HTMLElement {
       try { proc && proc.disconnect(); src && src.disconnect(); } catch (e) { /* rien */ }
       if (stream) stream.getTracks().forEach((t) => t.stop());
       if (handler !== null) conn.socket.send(new Uint8Array([handler]));
-      if (!fini) this._noeud("jarvis", "actif pense", "✍️ transcription");
+      if (!fini) this._noeud("jarvis", "actif pense", "transcription");
     };
     const terminer = (texte, erreur) => {
       if (fini) return;
@@ -751,7 +867,7 @@ class JarvisChatCard extends HTMLElement {
     if (auto) this._el.saisie.value = "";
     this._el.micro.classList.add("actif");
     this._ecoute = true;
-    this._noeud("jarvis", "actif", "🎤 j'écoute");
+    this._noeud("jarvis", "actif", "j'écoute");
     rec.onresult = (ev) => {
       this._el.saisie.value = base + Array.from(ev.results).map((r) => r[0].transcript).join("");
     };
@@ -765,7 +881,7 @@ class JarvisChatCard extends HTMLElement {
     rec.onerror = (ev) => {
       this._ecoute = false;
       this._el.micro.classList.remove("actif");
-      if (auto && ev.error === "not-allowed") { this._msg = "Le navigateur n'a pas rouvert le micro : touche 🎤."; this._paint(); }
+      if (auto && ev.error === "not-allowed") { this._msg = "Le navigateur n'a pas rouvert le micro : touche le micro."; this._paint(); }
     };
     try { rec.start(); } catch (e) { this._ecoute = false; this._el.micro.classList.remove("actif"); }
   }
@@ -781,10 +897,25 @@ class JarvisChatCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { display: flex; flex-direction: column; height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px));
-                  min-height: 560px; overflow: hidden; border-radius: 0; border: none; }
-        .schema { flex: none; padding: 4px 8px 0; display: flex; justify-content: center;
-                  background: radial-gradient(ellipse at 50% 75%, rgba(var(--rgb-primary-color, 3,169,244), .10), transparent 65%); }
+        ha-card { display: flex; flex-direction: column; font-family: var(--hl-sans, inherit);
+                  height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - var(--hl-barre-h, 0px));
+                  min-height: 520px; overflow: hidden; border-radius: 0; border: none; background: var(--hl-bg, var(--card-background-color)); }
+        svg { flex: none; }
+        /* orbe et état */
+        .tete { flex: none; position: relative; display: grid; justify-items: center; gap: 6px; padding: 10px 12px 8px; }
+        .orbe { width: min(200px, 26dvh); aspect-ratio: 1; display: block; cursor: pointer; border-radius: 50%; }
+        .orbe:focus-visible { outline: 2px solid var(--hl-accent, var(--primary-color)); outline-offset: 4px; }
+        .etatj { display: flex; gap: 8px; align-items: center; font: 500 11.5px var(--hl-mono, monospace); letter-spacing: .08em;
+                 text-transform: uppercase; color: var(--hl-mute, var(--secondary-text-color)); max-width: 92%; }
+        .etatj span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .etatj i { width: 6px; height: 6px; border-radius: 50%; background: var(--hl-faint, var(--disabled-text-color)); flex: none; }
+        .etatj:not([data-etat="repos"]) i { background: var(--hl-accent, var(--primary-color)); }
+        .etatj[data-etat="erreur"] i { background: var(--hl-err, var(--error-color)); }
+        .agents { display: flex; gap: 14px; font-size: 12px; color: var(--hl-faint, var(--secondary-text-color)); }
+        .agents .actif { color: var(--hl-ink, var(--primary-text-color)); font-weight: 500; }
+        .outils-tete { position: absolute; top: 8px; left: 12px; }
+        .schema { flex: none; padding: 4px 8px 0; justify-content: center; display: flex; }
+        .schema[hidden] { display: none; }
         .schema svg { width: 100%; max-width: 640px; max-height: 40dvh; }
         .lien .base { stroke: var(--divider-color); stroke-width: 2; fill: none; }
         .lien .flux { stroke: var(--primary-color); stroke-width: 3; fill: none; stroke-linecap: round;
@@ -824,12 +955,12 @@ class JarvisChatCard extends HTMLElement {
                 border-bottom: 1px solid var(--divider-color); }
         select { flex: 1; min-width: 140px; font: inherit; padding: 6px; border-radius: 8px;
                  background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
-        .petit { border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color);
-                 border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
-        .schema { position: relative; padding-top: 22px; }
-        .couts { position: absolute; top: 4px; right: 12px; text-align: right; font-size: .76em; white-space: nowrap;
-                 color: var(--secondary-text-color); pointer-events: none; }
-        .couts span:not(:empty) + span:not(:empty)::before { content: " · "; }
+        .petit { border: 1px solid var(--divider-color); background: var(--hl-surface, none); color: var(--primary-text-color);
+                 border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .petit:disabled { opacity: .4; }
+        .couts { position: absolute; top: 10px; right: 12px; text-align: right; font: 400 11px var(--hl-mono, monospace); white-space: nowrap;
+                 color: var(--hl-mute, var(--secondary-text-color)); pointer-events: none; display: grid; gap: 2px; }
+        .couts span:empty { display: none; }
         #k_mois { font-weight: 600; color: var(--primary-text-color); }
         .nouveau { font-size: .75em; padding: 0 6px; border-radius: 8px; background: var(--primary-color);
                    color: var(--text-primary-color, #fff); margin-left: 4px; }
@@ -846,7 +977,7 @@ class JarvisChatCard extends HTMLElement {
         .valid-b button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
                           border: 1px solid var(--divider-color, #555); background: none; color: var(--primary-text-color); }
         .valid-b .v-ok { background: #2e9d5a; border-color: #2e9d5a; color: #fff; font-weight: 600; }
-        .user { align-self: flex-end; max-width: 85%; background: var(--primary-color); color: var(--text-primary-color, #fff);
+        .user { align-self: flex-end; max-width: 85%; background: var(--hl-raised, var(--secondary-background-color)); color: var(--primary-text-color);
                 padding: 8px 12px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; word-break: break-word; }
         .assistant { align-self: flex-start; max-width: 95%; line-height: 1.45; word-break: break-word; }
         .assistant .h { font-weight: 600; margin-top: 6px; }
@@ -855,16 +986,17 @@ class JarvisChatCard extends HTMLElement {
         .assistant code { background: var(--secondary-background-color); padding: 1px 4px; border-radius: 4px; font-size: .9em; }
         .assistant pre { background: var(--secondary-background-color); padding: 8px; border-radius: 8px; overflow-x: auto; }
         .assistant pre code { padding: 0; background: none; }
-        .outil { font-size: .8em; color: var(--secondary-text-color); }
-        .badge { display: inline-block; font-size: .72em; padding: 1px 8px; border-radius: 10px; margin-bottom: 3px;
-                 background: var(--secondary-background-color); color: var(--secondary-text-color); }
-        .b-haiku { color: var(--warning-color, #ffa000); } .b-opus { color: var(--primary-color); }
-        .b-sonnet { color: #26a69a; }
+        .outil { font-size: .8em; color: var(--secondary-text-color); border-left: 2px solid var(--divider-color); padding-left: 8px; margin: 2px 0; }
+        .badge { display: inline-flex; align-items: center; gap: 6px; font: 500 10.5px var(--hl-mono, monospace); letter-spacing: .07em;
+                 text-transform: uppercase; margin-bottom: 4px; color: var(--hl-mute, var(--secondary-text-color)); }
+        .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .b-local::before, .b-haiku::before { background: var(--hl-accent, var(--primary-color)); }
+        .b-sonnet::before { background: #4fb8a8; } .b-opus::before { background: #7c9cff; }
         .passe { font-size: .8em; color: var(--secondary-text-color); margin-bottom: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .redir { border: 1px solid var(--divider-color, #555); background: none; color: var(--secondary-text-color); cursor: pointer;
                  font: inherit; font-size: .95em; padding: 1px 8px; border-radius: 10px; }
         .redir:hover { color: var(--primary-text-color); }
-        .relire { border: 0; background: none; cursor: pointer; padding: 2px 0; font-size: .9em; opacity: .55; }
+        .relire { border: 0; background: none; cursor: pointer; padding: 4px 0; opacity: .55; color: var(--secondary-text-color); }
         .relire:hover { opacity: 1; }
         details { font-size: .85em; color: var(--secondary-text-color); }
         details div { white-space: pre-wrap; margin-top: 4px; }
@@ -877,19 +1009,19 @@ class JarvisChatCard extends HTMLElement {
         .piece { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 3px 6px 3px 3px; border-radius: 10px;
                  background: var(--secondary-background-color); border: 1px solid var(--divider-color); font-size: .8em; }
         .piece img { width: 36px; height: 36px; object-fit: cover; border-radius: 7px; }
-        .piece .pdf { width: 36px; height: 36px; display: grid; place-items: center; font-size: 20px; }
+        .piece .pdf { width: 36px; height: 36px; display: grid; place-items: center; color: var(--secondary-text-color); }
         .piece span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .piece button { border: 0; background: none; cursor: pointer; color: var(--secondary-text-color); font-size: 1.1em; padding: 0 2px; }
         .user .piece { background: rgba(0,0,0,.15); border-color: transparent; color: inherit; margin: 0 4px 4px 0; }
         .produits { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
         .produits img { max-width: 100%; max-height: 360px; border-radius: 8px; cursor: zoom-in; background: #fff; }
-        .produits button { border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color); cursor: pointer;
+        .produits button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color); cursor: pointer;
                            font: inherit; font-size: .85em; padding: 4px 10px; border-radius: 10px; }
         .bas { display: flex; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--divider-color); align-items: flex-end; }
         textarea { flex: 1; resize: none; font: inherit; padding: 8px 10px; border-radius: 12px; min-height: 22px; max-height: 40vh;
                    background: var(--secondary-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
-        .rond { width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; font-size: 18px;
-                background: var(--primary-color); color: var(--text-primary-color, #fff); flex: none; }
+        .rond { width: 40px; height: 40px; border-radius: 12px; border: 0; cursor: pointer; display: grid; place-items: center;
+                background: var(--hl-ink, var(--primary-text-color)); color: var(--hl-bg, var(--card-background-color)); flex: none; }
         .rond.gris { background: var(--secondary-background-color); color: var(--primary-text-color); }
         .rond.actif { background: var(--error-color); }
         .rond:disabled { opacity: .5; }
@@ -898,31 +1030,43 @@ class JarvisChatCard extends HTMLElement {
         .ok { color: var(--success-color, #43a047); } .ko { color: var(--warning-color, #ffa000); } .err { color: var(--error-color); }
       </style>
       <ha-card>
-        <div class="schema" id="schema">${schemaSVG()}
-          <div class="couts"><span id="k_conv"></span><span id="k_jetons"></span><span id="k_mois"></span></div></div>
+        <div class="tete">
+          <button class="petit outils-tete" id="vueSchema" title="Montrer le schéma détaillé (qui fait quoi)">${ic("schema", 15)}Schéma</button>
+          <canvas class="orbe" id="orbe" tabindex="0" role="button" aria-label="Parler à Jarvis (dictée)"></canvas>
+          <div class="etatj" id="etatj" data-etat="repos"><i></i><span id="etatTxt">Au repos</span></div>
+          <div class="agents" id="agents"><span data-a="maison">Maison</span><span data-a="jarvis">Jarvis</span><span data-a="edith">Edith</span><span data-a="friday">Friday</span></div>
+          <div class="couts"><span id="k_conv"></span><span id="k_jetons"></span><span id="k_mois"></span></div>
+        </div>
+        <div class="schema" id="schema" hidden>${schemaSVG()}</div>
         <div class="haut">
           <select id="convs"></select>
-          <button class="petit" id="nouvelle" title="Nouvelle conversation">＋</button>
-          <button class="petit" id="suppr" title="Supprimer cette conversation">🗑</button>
-          <button class="petit" id="voix" title="Lire les réponses à voix haute">🔇</button>
-          <button class="petit" id="garder" title="Garder l'interlocuteur">🔗</button>
+          <button class="petit" id="nouvelle" title="Nouvelle conversation">${ic("plus", 16)}</button>
+          <button class="petit" id="suppr" title="Supprimer cette conversation">${ic("poubelle", 16)}</button>
+          <button class="petit" id="voix" title="Lire les réponses à voix haute">${ic("muet", 16)}</button>
+          <button class="petit" id="garder" title="Garder l'interlocuteur">${ic("lien", 16)}</button>
         </div>
         <div class="validation" id="validation" style="display:none"></div>
         <div class="messages" id="messages"></div>
         <div class="pastille" id="pastille"></div>
         <div class="pieces" id="pieces"></div>
         <div class="bas">
-          <button class="rond gris" id="joindre" title="Joindre une image ou un PDF">📎</button>
+          <button class="rond gris" id="joindre" title="Joindre une image ou un PDF">${ic("trombone")}</button>
           <input type="file" id="fichier" accept="image/*,application/pdf" multiple hidden>
-          <button class="rond gris" id="micro" title="Dicter">🎤</button>
+          <button class="rond gris" id="micro" title="Dicter">${ic("micro")}</button>
           <textarea id="saisie" rows="1" placeholder="Écris à Jarvis…"></textarea>
-          <button class="rond" id="envoyer" title="Envoyer">➤</button>
+          <button class="rond" id="envoyer" title="Envoyer">${ic("envoyer")}</button>
         </div>
       </ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._el = { validation: $("validation"), convs: $("convs"), messages: $("messages"), saisie: $("saisie"), envoyer: $("envoyer"),
                  micro: $("micro"), suppr: $("suppr"), pieces: $("pieces"), fichier: $("fichier"),
-                 voix: $("voix"), garder: $("garder"), pastille: $("pastille") };
+                 voix: $("voix"), garder: $("garder"), pastille: $("pastille"),
+                 etatj: $("etatj"), etatTxt: $("etatTxt"), agents: $("agents") };
+    this._orbe = new Orbe($("orbe"));
+    $("orbe").addEventListener("click", () => this._dicter());
+    $("orbe").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this._dicter(); } });
+    $("vueSchema").addEventListener("click", () => { const sc = $("schema"); sc.hidden = !sc.hidden; $("vueSchema").classList.toggle("on", !sc.hidden); });
+    requestAnimationFrame(() => { this._orbe.regler(); this._orbe.demarrer(); });
     this._el.voix.addEventListener("click", () => this._basculerVoix());
     this._peindreValidation();
     this._el.validation.addEventListener("click", (e) => {
@@ -1011,20 +1155,20 @@ class JarvisChatCard extends HTMLElement {
     this._el.convs.innerHTML = `<option value="">— Nouvelle conversation —</option>` + this._convs.map((c) =>
       `<option value="${c.id}" ${this._conv?.id === c.id ? "selected" : ""}>${esc(c.titre)}</option>`).join("");
     this._el.suppr.disabled = !this._conv;
-    this._el.voix.textContent = this._voix ? "🔊" : "🔇";
+    this._el.voix.innerHTML = ic(this._voix ? "son" : "muet", 16);
     this._el.garder.classList.toggle("on", this._garder);
     this._el.garder.title = this._garder
       ? "Interlocuteur gardé : la suite va au même agent (Edith, Friday…) sans repasser par Jarvis (toucher pour désactiver)"
       : "Interlocuteur non gardé : chaque message repasse par Jarvis, qui choisit l'agent (toucher pour activer)";
     const qui = this._interlocuteur();
     this._el.pastille.innerHTML = qui
-      ? `<span class="${({ friday: "b-opus", edith: "b-sonnet" })[qui] || "b-haiku"}">→ ${({ friday: "🧠 Friday", edith: "💬 Edith" })[qui] || "⚡ Jarvis"}</span>
+      ? `<span class="${({ friday: "b-opus", edith: "b-sonnet" })[qui] || "b-haiku"}">→ ${({ friday: "Friday", edith: "Edith" })[qui] || "Jarvis"}</span>
          <span class="aide-p">la suite lui est adressée</span><button class="lacher" title="Lâcher : la suite ira à la maison">✕</button>`
       : "";
     this._el.voix.title = this._voix ? "Réponses lues à voix haute (toucher pour couper)" : "Lire les réponses à voix haute";
     this._peindreCouts();
     this._el.convs.title = (this._conv?.affichage || []).some((m) => m.modele === "opus") ? `atelier : ${this._conv.branche}` : "";
-    this._el.saisie.placeholder = "Écris à Jarvis… (« Edith, … » ou « Friday, … » pour choisir)";
+    this._el.saisie.placeholder = "Écris à Jarvis…";
     this._el.envoyer.disabled = this._busy;
     this._peindreMessages();
     if (this._demande != null) setTimeout(() => this._prendreDemande(), 0);
@@ -1034,34 +1178,34 @@ class JarvisChatCard extends HTMLElement {
     const aff = this._conv?.affichage || [];
     if (!aff.length) {
       this._el.messages.innerHTML = `<div class="vide">${this._msg ? esc(this._msg) :
-        `Écris ou dicte ce que tu veux : <b>⚡ Jarvis</b> (Haiku) choisit qui répond.<br><br>
-         <b>🏠 Maison</b> : les phrases connues se font en local, sans Claude. Ex. « allume le plafonnier du salon »<br>
-         <b>⚡ Jarvis</b> répond lui-même aux demandes courtes. Ex. « il fait un peu sombre ici »<br>
-         <b>💬 Edith</b> (Sonnet) : discussion, rédaction, explication, lien à lire. Ex. « explique-moi le DNS simplement »` +
-        (this._hass?.user?.is_admin ? `<br><b>🧠 Friday</b> (Opus) : code du homelab, serveur, tâches longues ; rien n'est déployé sans toi.
+        `Touche l'orbe et parle, ou écris en dessous. <b>Jarvis</b> (Haiku) choisit qui répond.<br><br>
+         <b>Maison</b> : les phrases connues se font en local, sans Claude. Ex. « allume le plafonnier du salon »<br>
+         <b>Jarvis</b> répond lui-même aux demandes courtes. Ex. « il fait un peu sombre ici »<br>
+         <b>Edith</b> (Sonnet) : discussion, rédaction, explication, lien à lire. Ex. « explique-moi le DNS simplement »` +
+        (this._hass?.user?.is_admin ? `<br><b>Friday</b> (Opus) : code du homelab, serveur, tâches longues ; rien n'est déployé sans toi.
          Ex. « développe-moi une carte pour suivre le frigo »` : "") +
-        `<br><br>📎 : joins une photo ou un PDF, Edith le lit (« qu'est-ce qui est écrit ? », « résume ce PDF »).` +
+        `<br><br>Le trombone joint une photo ou un PDF : Edith le lit (« qu'est-ce qui est écrit ? », « résume ce PDF »).` +
         `<br><br>Dire « Edith » ou « Friday » force l'agent ; « Jarvis » revient au chef d'orchestre.`}</div>`;
       return;
     }
     this._el.messages.innerHTML = aff.map((m, i) => {
       if (m.role === "user") return `<div class="user">${(m.pieces || []).map((p) => this._puce(p)).join("")}${
         m.pieces?.length && m.texte ? "<br>" : ""}${esc(m.texte)}</div>`;
-      if (m.role === "erreur") return `<div class="erreur">⚠️ ${esc(m.texte)}</div>`;
+      if (m.role === "erreur") return `<div class="erreur">${esc(m.texte)}</div>`;
       const e = ETAGES[m.modele];
       const autre = m.modele === "opus" ? "Edith" : "Friday";
       const redir = m.par && !m.enCours && (autre === "Edith" || this._hass?.user?.is_admin)
         ? `<button class="redir" data-i="${i}" data-mot="${autre}" title="Reposer la question à ${autre}">↪ plutôt ${autre}</button>` : "";
       return `<div class="assistant">
-        ${m.par ? `<div class="passe">⚡ Jarvis → ${e ? e.badge.split(" · ")[0] : ""}${m.raison ? ` : ${esc(m.raison)}` : ""} ${redir}</div>` : ""}
+        ${m.par ? `<div class="passe">Jarvis → ${e ? e.badge.split(" · ")[0] : ""}${m.raison ? ` : ${esc(m.raison)}` : ""} ${redir}</div>` : ""}
         ${e ? `<span class="badge ${e.cls}">${e.badge}${m.suite ? " · suite" : ""}</span>` : ""}
         ${m.pensee ? `<details><summary>Réflexion</summary><div>${esc(m.pensee)}</div></details>` : ""}
-        ${(m.outils || []).map((o) => `<div class="outil">${esc(o)}</div>`).join("")}
+        ${(m.outils || []).map((o) => `<div class="outil">${esc(sansEmoji(o))}</div>`).join("")}
         <div class="${m.enCours ? "attente" : ""}">${md(m.texte)}</div>
         ${m.fichiers?.length ? `<div class="produits">${m.fichiers.map((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.nom)
           ? `<img data-f="${esc(f.id)}" data-nom="${esc(f.nom)}" alt="${esc(f.nom)}" title="${esc(f.nom)}">`
-          : `<button data-f="${esc(f.id)}" data-nom="${esc(f.nom)}">⬇️ ${esc(f.nom)}</button>`).join("")}</div>` : ""}
-        ${!m.enCours && m.texte ? `<button class="relire" data-i="${i}" title="Écouter">🔊</button>` : ""}</div>`;
+          : `<button data-f="${esc(f.id)}" data-nom="${esc(f.nom)}">${ic("telecharger", 15)}${esc(f.nom)}</button>`).join("")}</div>` : ""}
+        ${!m.enCours && m.texte ? `<button class="relire" data-i="${i}" title="Écouter">${ic("son", 16)}</button>` : ""}</div>`;
     }).join("") + (this._msg ? `<div class="erreur">${esc(this._msg)}</div>` : "");
     this._chargerImages();
   }
@@ -1079,7 +1223,7 @@ class JarvisChatCard extends HTMLElement {
   }
 
   _puce(p, i) {
-    const vignette = p.apercu ? `<img src="${esc(p.apercu)}" alt="">` : `<span class="pdf">${p.type === "application/pdf" ? "📄" : "🖼️"}</span>`;
+    const vignette = p.apercu ? `<img src="${esc(p.apercu)}" alt="">` : `<span class="pdf">${ic(p.type === "application/pdf" ? "fichier" : "image")}</span>`;
     return `<span class="piece">${vignette}<span>${esc(p.nom)}</span>${i === undefined ? "" : `<button data-i="${i}" title="Retirer">✕</button>`}</span>`;
   }
 
@@ -1101,7 +1245,7 @@ class JarvisChatCard extends HTMLElement {
 
   _chargerImages() {
     for (const img of this._el.messages.querySelectorAll("img[data-f]")) {
-      this._blob(img.dataset.f).then((u) => { img.src = u; }).catch(() => { img.alt = `⚠️ ${img.dataset.nom} indisponible`; });
+      this._blob(img.dataset.f).then((u) => { img.src = u; }).catch(() => { img.alt = `${img.dataset.nom} indisponible`; });
     }
   }
 
@@ -1119,7 +1263,7 @@ class JarvisChatCard extends HTMLElement {
     const d = this._depense;
     const c = this._conv;
     const j = c?.jetons || 0;
-    $("k_conv").textContent = c ? `conversation ${(c.cout || 0).toFixed(3)} $` : "";
+    $("k_conv").textContent = c ? `conv. ${(c.cout || 0).toFixed(3)} $` : "";
     $("k_jetons").textContent = c ? `${j >= 1000 ? (j / 1000).toFixed(1).replace(".", ",") + " k" : j} jetons` : "";
     $("k_mois").textContent = d ? `mois ${d.usd.toFixed(2)} / ${d.plafond.toFixed(0)} $` : "";
   }
@@ -1137,11 +1281,11 @@ window.customCards.push({ type: "jarvis-chat-card", name: "Jarvis (dialogue)", d
  *   type: custom:jarvis-ia-card
  */
 const USAGES = {
-  rapide: { nom: "⚡ Jarvis · Haiku", couleur: "var(--warning-color, #ffa000)" },
-  edith: { nom: "💬 Edith · Sonnet", couleur: "#26a69a" },
-  jarvis: { nom: "🧠 Friday · Opus", couleur: "var(--primary-color, #03a9f4)" },
-  apprenti: { nom: "🎓 Prof · Opus", couleur: "#9c6ade" },
-  cerveau: { nom: "🧠 Cerveau · Haiku", couleur: "#ec407a" },
+  rapide: { nom: "Jarvis · Haiku", couleur: "var(--hl-accent, #f0a23b)" },
+  edith: { nom: "Edith · Sonnet", couleur: "#4fb8a8" },
+  jarvis: { nom: "Friday · Opus", couleur: "#7c9cff" },
+  apprenti: { nom: "Prof · Opus", couleur: "#b49ae0" },
+  cerveau: { nom: "Cerveau · Haiku", couleur: "#d2a857" },
 };
 const dollars = (v, n = 2) => `${(v || 0).toFixed(n).replace(".", ",")} $`;
 const milliers = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1) + " M" : v >= 1000 ? (v / 1000).toFixed(1) + " k" : String(v || 0)).replace(".", ",");
@@ -1255,7 +1399,7 @@ class JarvisIaCard extends HTMLElement {
         @media (max-width: 500px) { .rep { grid-template-columns: 1fr 90px; } .rep .piste { grid-column: 1 / -1; grid-row: 2; } }
       </style>
       <ha-card>
-        <h2>🧠 IA · API Claude <small>${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</small></h2>
+        <h2>IA · API Claude <small>${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</small></h2>
         ${this._erreur ? `<div class="err">${this._erreur}</div>` : ""}
         <div class="kpis">
           <div class="kpi"><div class="t">Aujourd'hui</div><div class="v">${dollars(auj.usd, 3)}</div>
@@ -1366,7 +1510,7 @@ class JarvisProfCard extends HTMLElement {
     const lus = rapports.filter((j) => j.vu !== false);
     const heure = (iso) => (iso || "").slice(11, 16);
     const date = (iso) => (iso || "").slice(5, 16).replace("T", " ").replace(/^(\d\d)-(\d\d)/, "$2/$1");
-    const etat = { appris: ["ok", "✅ appris"], impossible: ["ko", "➖ pas pour moi"], erreur: ["err", "⚠️ erreur"] };
+    const etat = { appris: ["ok", "appris"], impossible: ["ko", "pas pour moi"], erreur: ["err", "erreur"] };
     const phrasesApprises = (yaml) => (String(yaml || "").match(/^\s*-\s*"(.*)"\s*$/gm) || [])
       .map((l) => l.replace(/^\s*-\s*"/, "").replace(/"\s*$/, ""));
     const rapport = (j) => {
@@ -1382,7 +1526,7 @@ class JarvisProfCard extends HTMLElement {
     };
     // ── Suivi en direct ──
     const ETAPES = [["lit", "lit la phrase"], ["étudie", "étudie avec Opus"], ["vérifie", "vérifie"], ["enseigne", "enseigne à Jarvis"], ["fini", "terminé"]];
-    const icone = { "à venir": "⏳", "en cours": "●", appris: "✅", impossible: "➖", erreur: "⚠️" };
+    const icone = { "à venir": "○", "en cours": "●", appris: "✓", impossible: "–", erreur: "!" };
     const file = p.file || [];
     const faits = file.filter((f) => !["à venir", "en cours"].includes(f.statut)).length;
     const minutes = (iso) => Math.round((new Date(iso).getTime() - Date.now()) / 60000);
@@ -1463,7 +1607,7 @@ class JarvisProfCard extends HTMLElement {
         th, td { text-align: left; padding: 2px 12px 2px 0; } th { color: var(--secondary-text-color); font-weight: 500; }
       </style>
       <ha-card>
-        <h2>🎓 Prof de Jarvis</h2>
+        <h2>Prof de Jarvis</h2>
         <div class="sous">Il lit les phrases qu'Assist n'a pas comprises et, avec Claude Opus, en fait des phrases maison
           (vérifiées, puis installées sans Git).${statut}</div>
         ${direct}
@@ -1478,7 +1622,7 @@ class JarvisProfCard extends HTMLElement {
         ${(p.attente || []).length ? `<ul class="attente">${p.attente.map((a) => `<li>${esc(a.phrase)} <span>${esc(a.date || "")}</span>
             <button class="retirer" data-uid="${esc(a.uid || "")}" data-phrase="${esc(a.phrase)}" title="Retirer : pas à apprendre">✕</button></li>`).join("")}</ul>`
           : `<div class="vide">Rien : Jarvis a tout compris.</div>`}
-        <h3>📋 Rapports non lus (${nonLus.length})</h3>
+        <h3>Rapports non lus (${nonLus.length})</h3>
         ${nonLus.map(rapport).join("") || `<div class="vide">Aucun : tu es à jour. « Jarvis, quoi de neuf ? » les lit aussi.</div>`}
         <h3>Rapports déjà lus</h3>
         ${lus.slice(0, 40).map(rapport).join("") || `<div class="vide">Aucun.</div>`}

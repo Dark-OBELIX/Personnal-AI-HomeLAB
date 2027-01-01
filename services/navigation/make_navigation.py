@@ -57,11 +57,11 @@ VUE_ENERGIE = {"title": "Énergie", "path": "energie", "type": "masonry", "cards
 # Listes : tableau façon Notion, une colonne par liste (carte homeassistant/www/listes-board-card.js) ;
 # etats : pastilles TODO / BACKLOG (TODO toujours au-dessus), pas pour les courses
 VUE_LISTES = {"title": "Listes", "path": "listes", "type": "panel", "cards": [{"type": "custom:listes-board-card", "listes": [
-    {"entity": "todo.liste_de_courses", "nom": "Courses", "icone": "🛒", "couleur": "vert"},
-    {"entity": "todo.to_do_hugo", "nom": "To-do Hugo", "icone": "👨", "couleur": "bleu", "etats": True},
-    {"entity": "todo.to_do_flo", "nom": "To-do Flo", "icone": "👩", "couleur": "rose", "etats": True},
+    {"entity": "todo.liste_de_courses", "nom": "Courses", "icone": "mdi:cart-outline", "couleur": "vert"},
+    {"entity": "todo.to_do_hugo", "nom": "To-do Hugo", "icone": "mdi:account-outline", "couleur": "bleu", "etats": True},
+    {"entity": "todo.to_do_flo", "nom": "To-do Flo", "icone": "mdi:account-outline", "couleur": "rose", "etats": True},
     # chantiers du homelab (repris de TODO.md le 28/12) : admins seulement, bouton « Ouvrir avec Jarvis »
-    {"entity": "todo.to_do_jarvis", "nom": "To-do Jarvis", "icone": "🤖", "couleur": "violet", "etats": True,
+    {"entity": "todo.to_do_jarvis", "nom": "To-do Jarvis", "icone": "mdi:robot-outline", "couleur": "ambre", "etats": True,
      "admin": True, "jarvis": True},
 ]}]}
 # Bureau → Services : détail du capteur « Services » (services/etat/etat.py, packages/services.yaml)
@@ -73,10 +73,10 @@ Aucune donnée : le minuteur `homelab-etat.timer` tourne-t-il sur le serveur ?
 | | Service | État |
 |:-:|---|---|
 {%- for s in l %}
-| {{ '✅' if s.ok else '❌' }} | **{{ s.nom }}** | {{ s.detail }} |
+| {{ '<ha-icon icon="mdi:check-circle-outline"></ha-icon>' if s.ok else '<ha-icon icon="mdi:alert-circle"></ha-icon>' }} | **{{ s.nom }}** | {{ s.detail }} |
 {%- endfor %}
 {%- for e in expand('binary_sensor.sante_ha') %}
-| {{ '❌' if e.state == 'on' else '✅' }} | **{{ e.name }}** | {{ e.attributes.detail or 'inconnu' }} |
+| {{ '<ha-icon icon="mdi:alert-circle"></ha-icon>' if e.state == 'on' else '<ha-icon icon="mdi:check-circle-outline"></ha-icon>' }} | **{{ e.name }}** | {{ e.attributes.detail or 'inconnu' }} |
 {%- endfor %}
 
 Relevé : {{ as_timestamp(state_attr('sensor.services', 'maj')) | timestamp_custom('%d/%m à %H:%M') }}
@@ -94,11 +94,11 @@ TABLE_SECURITE_EVENEMENTS = """\
 {% set l = state_attr('sensor.sentinelle', 'evenements') or [] %}
 {% set reg = state_attr('sensor.sentinelle_appareils_inconnus', 'registre') or [] %}
 {% if not l %}
-✅ Rien à signaler.
+Rien à signaler.
 {% else %}
 | | Quand | Quoi | Qui | Détail |
 |:-:|---|---|---|---|
-{% for e in l[:25] %}| {{ {'alerte': '🚨', 'attention': '⚠️'}.get(e.gravite, 'ℹ️') }} | {{ as_timestamp(e.date) | timestamp_custom('%d/%m %H:%M') }} | {{ e.type }} | {{ nom_source(e, reg) }} | {{ e.detail }} |
+{% for e in l[:25] %}| <ha-icon icon="{{ {'alerte': 'mdi:alert-octagon', 'attention': 'mdi:alert-outline'}.get(e.gravite, 'mdi:information-outline') }}"></ha-icon> | {{ as_timestamp(e.date) | timestamp_custom('%d/%m %H:%M') }} | {{ e.type }} | {{ nom_source(e, reg) }} | {{ e.detail }} |
 {% endfor %}
 {% endif %}"""
 VUE_SECURITE = {"title": "Sécurité", "path": "securite", "type": "sections", "max_columns": 2, "sections": [
@@ -117,7 +117,8 @@ VUE_SECURITE = {"title": "Sécurité", "path": "securite", "type": "sections", "
     {"type": "grid", "cards": [
         {"type": "heading", "heading": "Événements du serveur", "icon": "mdi:server-security"},
         {"type": "markdown", "content": TABLE_SECURITE_EVENEMENTS, "grid_options": {"columns": "full"}},
-        {"type": "markdown", "content": "🚨 alerte · ⚠️ à surveiller · ℹ️ information — ports pièges, Internet "
+        {"type": "markdown", "content": "<ha-icon icon=\"mdi:alert-octagon\"></ha-icon> alerte · <ha-icon icon=\"mdi:alert-outline\"></ha-icon> à surveiller · "
+                                        "<ha-icon icon=\"mdi:information-outline\"></ha-icon> information : ports pièges, Internet "
                                         "bloqué par le pare-feu, SSH et connexions HA refusés.",
          "grid_options": {"columns": "full"}},
     ]},
@@ -197,37 +198,43 @@ _LINGE = {"etat": "sensor.salle_de_bain_lave_linge_etat_actuel",
           "alim": "switch.salle_de_bain_lave_linge_alimentation",
           "distance": "binary_sensor.salle_de_bain_lave_linge_demarrage_a_distance",
           "cycles": "sensor.salle_de_bain_lave_linge_cycles"}
-VUE_MAISON = {"title": "Maison", "path": "maison", "type": "sections", "max_columns": 2, "sections": [
-    {"type": "grid", "cards": [
-        {"type": "heading", "heading": "Lumières", "icon": "mdi:lightbulb-group"},
-        _bouton("Salon chaude", *_CHAUDE[1:]),
-        _bouton("Salon blanche", *_BLANCHE[1:]),
-        _bouton("Salon", *_ON_OFF_SALON[1:], show_state=True, state_color=True),
+# Maison → Résumé (carte homeassistant/www/maison-card.js) : l'essentiel (dehors, lumières allumées avec
+# « Tout éteindre », présence), les ambiances du salon, une tuile par lumière, puis les pièces et leur état réel.
+# Le chemin reste « maison » (liens déjà enregistrés) ; le titre de l'onglet devient « Résumé ».
+VUE_MAISON = {"title": "Résumé", "path": "maison", "type": "panel", "cards": [{
+    "type": "custom:maison-card",
+    "meteo": "weather.maison",
+    "interieur": [],   # capteurs de température des pièces (BME à venir) : [{"entity": ..., "nom": "Salon"}]
+    "titre_scenes": "Salon · ambiance",
+    "scenes": [
+        {"entity": "scene.salon_lumiere_chaude", "nom": "Lumière chaude", "detail": "ambiance du soir",
+         "icone": "mdi:candle", "lumieres": ["light.plafonnier_salon"]},
+        {"entity": "scene.salon_lumiere_blanche", "nom": "Lumière blanche", "detail": "pleine lumière",
+         "icone": "mdi:white-balance-sunny", "lumieres": ["light.plafonnier_salon"]},
+    ],
+    "lumieres": [
+        {"entity": "light.plafonnier_salon", "nom": "Plafonnier", "icone": "mdi:ceiling-light-outline"},
+        {"entity": "light.lampe_salon", "nom": "Lampe salon", "icone": "mdi:floor-lamp-outline"},
         # allume le bandeau sur son dernier preset (packages/chambre.yaml), ou l'éteint
-        _bouton("Bandeau chambre", "mdi:led-strip-variant", "script.turn_on", "light.chambre_bandeau_chambre",
-                cible="script.chambre_bandeau_basculer", show_state=True, state_color=True),
-        # barre Yeelight du bureau (services/barre-bureau) : état supposé ; appui long = luminosité
-        _bouton("Barre bureau", "mdi:wall-sconce-flat", "light.toggle", "light.bureau_barre",
-                show_state=True, state_color=True),
-        _bouton("Établi", "mdi:desk-lamp", "light.toggle", "light.lumiere_etabli",
-                show_state=True, state_color=True),
-    ]},
-    {"type": "grid", "cards": [
-        {"type": "heading", "heading": "Cuisine", "icon": "mdi:fridge"},
-        {"type": "tile", "entity": _FRIGO["porte"], "name": "Porte du frigo", "grid_options": {"columns": 6}},
-        {"type": "tile", "entity": _FRIGO["frigo"], "name": "Frigo", "icon": "mdi:fridge-bottom",
-         "grid_options": {"columns": 3}},
-        {"type": "tile", "entity": _FRIGO["congel"], "name": "Congélateur", "icon": "mdi:fridge-top",
-         "grid_options": {"columns": 3}},
-    ]},
-    {"type": "grid", "cards": [
-        {"type": "heading", "heading": "Salle de bain", "icon": "mdi:washing-machine"},
-        {"type": "tile", "entity": _LINGE["etat"], "name": "Lave-linge", "icon": "mdi:washing-machine",
-         "grid_options": {"columns": 6}},
-        {"type": "tile", "entity": _LINGE["fin"], "name": "Fin prévue", "icon": "mdi:timer-sand",
-         "grid_options": {"columns": 6}},
-    ]},
-]}
+        {"entity": "light.chambre_bandeau_chambre", "nom": "Bandeau chambre", "icone": "mdi:led-strip-variant",
+         "action": {"service": "script.turn_on", "entity": "script.chambre_bandeau_basculer"}},
+        # barre Yeelight du bureau (services/barre-bureau) : état supposé
+        {"entity": "light.bureau_barre", "nom": "Barre bureau", "icone": "mdi:wall-sconce-flat-outline"},
+        {"entity": "light.lumiere_etabli", "nom": "Établi", "icone": "mdi:desk-lamp"},
+    ],
+    "pieces": [
+        {"nom": "Salon", "icone": "mdi:sofa-outline", "couleur": "salon", "chemin": "/dashboard-maison/salon",
+         "lumieres": ["light.plafonnier_salon", "light.lampe_salon"]},
+        {"nom": "Chambre", "icone": "mdi:bed-outline", "couleur": "chambre", "chemin": "/dashboard-maison/chambre",
+         "lumieres": ["light.chambre_bandeau_chambre"]},
+        {"nom": "Cuisine", "icone": "mdi:fridge-outline", "couleur": "cuisine", "chemin": "/dashboard-maison/cuisine",
+         "frigo": {"porte": _FRIGO["porte"], "frigo": _FRIGO["frigo"], "congel": _FRIGO["congel"]}},
+        {"nom": "Salle de bain", "icone": "mdi:washing-machine", "couleur": "sdb", "chemin": "/dashboard-maison/salle-de-bain",
+         "linge": {"etat": _LINGE["etat"], "fin": _LINGE["fin"]}},
+        {"nom": "Bureau", "icone": "mdi:monitor", "couleur": "bureau", "chemin": "/bureau/lumiere",
+         "lumieres": ["light.bureau_barre", "light.lumiere_etabli"]},
+    ],
+}]}
 # Maison → 3D (1er onglet, donc ce qui s'ouvre au lancement de HA) : maquette 3D de l'appartement pilotée par HA
 # (carte appart-3d-card ; la maquette /local/appart-3d.html est hors Git, voir README « Vue 3D »)
 VUE_3D = {"title": "3D", "path": "3d", "icon": "mdi:home-floor-3", "type": "panel",
@@ -341,7 +348,7 @@ FAVORIS_ACCUEIL = ["sensor.aujourd_hui", "sensor.a_venir", "sensor.services", "l
 ANCIENS_FAVORIS = ["switch.pause_des_pubs_5_min"]   # retirés s'ils y sont encore
 AUTRES_CARTES = {"/local/led-strip-card.js": 2, "/local/agenda-card.js": 1, "/local/sentinelle-card.js": 1,
                  "/local/jarvis-chat-card.js": 11, "/local/appart-3d-card.js": 3, "/local/listes-board-card.js": 1,
-                 "/local/jarvis-cerveau-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
+                 "/local/jarvis-cerveau-card.js": 1, "/local/maison-card.js": 1}   # cartes hors onglets : URL → version (cache des navigateurs)
 PANNEAUX_MASQUES = ["calendar", "energy", "todo"]   # déjà dans Perso, Maison et Listes
 # « Vue d'ensemble » = panneau « home » depuis HA 2025.12 (l'ancien « lovelace » n'existe que s'il a été configuré)
 # panneaux masqués en plus pour un utilisateur (nom affiché dans HA) ; Perso lui est déjà fermé (admins)

@@ -8,6 +8,14 @@
 
 default_config:
 
+# Interface : thème « homelab » (homeassistant/themes/, clair et sombre) et module chargé sur toutes les pages
+# (www/homelab-ui.js : police Geist, barre du bas sur iPhone avec l'orbe de Jarvis).
+# Après une modification du module : augmenter ?v= (cache des navigateurs), puis redémarrer HA.
+frontend:
+  themes: !include_dir_merge_named themes
+  extra_module_url:
+    - /local/homelab-ui.js?v=1
+
 # Configuration versionnée par sujet (homeassistant/packages/*.yaml, dans Git)
 homeassistant:
   packages: !include_dir_named packages

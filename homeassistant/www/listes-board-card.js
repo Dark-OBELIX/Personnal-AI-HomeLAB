@@ -3,8 +3,8 @@
  *
  *   type: custom:listes-board-card
  *   listes:
- *     - { entity: todo.liste_de_courses, nom: "Courses", icone: "🛒", couleur: vert }
- *     - { entity: todo.to_do_hugo, nom: "To-do Hugo", icone: "👨", couleur: bleu }
+ *     - { entity: todo.liste_de_courses, nom: "Courses", icone: "mdi:cart-outline", couleur: vert }
+ *     - { entity: todo.to_do_hugo, nom: "To-do Hugo", icone: "mdi:account-outline", couleur: bleu }
  *
  * - En-tête en pastille colorée + nombre de tâches à faire ; tâches en cartes (case à cocher, titre, échéance ;
  *   📝 = la tâche a un détail).
@@ -14,14 +14,16 @@
  *   les TODO sont toujours au-dessus des BACKLOG. HA n'a pas d'état personnalisé : BACKLOG = 1re ligne
  *   « #backlog » du détail (description de la tâche), masquée ici ; sans marqueur (tâche ajoutée par Jarvis,
  *   Assist ou l'appli) = TODO.
- * - « admin: true » : colonne montrée aux administrateurs seulement. « jarvis: true » : bouton « 🤖 Ouvrir avec
+ * - « admin: true » : colonne montrée aux administrateurs seulement. « jarvis: true » : bouton « Ouvrir avec
  *   Jarvis » dans la carte ouverte → page Jarvis, nouvelle conversation, tâche écrite dans la saisie (pas envoyée ;
  *   passage par sessionStorage « jarvis-demande », lu par jarvis-chat-card).
  * - Données en direct : WebSocket todo/item/subscribe ; actions todo.add_item / update_item / remove_item /
  *   remove_completed_items (droits de l'utilisateur connecté). Sur téléphone : colonnes en défilement horizontal.
  * Couleurs : vert, bleu, rose, orange, violet, gris (teintes claires, suivent le thème clair / sombre).
  */
-const COULEURS = { vert: "#4f9d69", bleu: "#3f7fd0", rose: "#c8559a", orange: "#d9822b", violet: "#8a63c9", gris: "#8a8f98" };
+// teintes du thème « homelab » (mêmes que les pièces), valeurs de secours sans le thème
+const COULEURS = { vert: "var(--hl-r-cuisine, #4f9d69)", bleu: "var(--hl-r-salon, #3f7fd0)", rose: "var(--hl-r-chambre, #c8559a)",
+  violet: "var(--hl-r-chambre, #8a63c9)", orange: "var(--hl-r-bureau, #d9822b)", ambre: "var(--hl-accent, #d9822b)", gris: "var(--hl-r-autre, #8a8f98)" };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const MARQUE_BACKLOG = /^#backlog[ \t]*(?:\r?\n|$)/i;
@@ -92,7 +94,7 @@ class ListesBoardCard extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
-        :host { display: block; }
+        :host { display: block; font-family: var(--hl-sans, inherit); }
         .board { display: grid; grid-template-columns: repeat(${this._listes.length}, minmax(240px, 1fr)); gap: 14px;
                  padding: 16px; align-items: start; box-sizing: border-box; }
         @media (max-width: 760px) {
@@ -101,32 +103,30 @@ class ListesBoardCard extends HTMLElement {
           .board::-webkit-scrollbar { display: none; }
           .col { flex: 0 0 min(84vw, 340px); scroll-snap-align: center; }
         }
-        .col { --c: #8a8f98; border-radius: 12px; padding: 10px 10px 8px;
-               background: color-mix(in srgb, var(--c) 7%, var(--card-background-color, #fff));
-               border: 1px solid color-mix(in srgb, var(--c) 14%, transparent); min-width: 0; }
-        header { display: flex; align-items: center; gap: 8px; padding: 2px 4px 10px; }
-        .pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 999px;
-                font-size: 14px; font-weight: 500; color: var(--primary-text-color);
-                background: color-mix(in srgb, var(--c) 20%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
-        .n { font-size: 13px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+        .col { --c: #8a8f98; padding: 4px 0 8px; min-width: 0; }
+        header { display: flex; align-items: center; gap: 8px; padding: 2px 2px 10px; }
+        .pill { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; color: var(--primary-text-color);
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+        .pill i { width: 24px; height: 24px; border-radius: 7px; flex: none; display: grid; place-items: center; color: var(--c);
+                  background: color-mix(in srgb, var(--c) 15%, transparent); --mdc-icon-size: 15px; }
+        .n { margin-left: auto; font: 400 11.5px var(--hl-mono, monospace); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
         .cartes { display: flex; flex-direction: column; gap: 8px; }
         .carte { display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px 10px 11px; border-radius: 10px;
-                 background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, rgba(0,0,0,.08));
-                 box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+                 background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, rgba(0,0,0,.08)); }
         .carte:hover .suppr { opacity: 1; }
         .coche { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 5px; cursor: pointer; padding: 0;
-                 border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--secondary-text-color)); background: none;
+                 border: 1.5px solid var(--hl-faint, var(--secondary-text-color)); background: none;
                  display: grid; place-items: center; color: #fff; font-size: 12px; line-height: 1; }
         .fait .coche { background: var(--c); border-color: var(--c); }
         .txt { flex: 1; min-width: 0; }
-        .t { font-size: 15px; line-height: 1.35; color: var(--primary-text-color); word-wrap: break-word; cursor: text; }
+        .t { font-size: 14px; line-height: 1.35; color: var(--primary-text-color); word-wrap: break-word; cursor: text; }
         .fait .t { color: var(--secondary-text-color); text-decoration: line-through; }
         .d { font-size: 12.5px; color: var(--secondary-text-color); margin-top: 3px; white-space: pre-line; }
         .badge { display: inline-block; margin-top: 6px; padding: 1px 7px; border-radius: 6px; font-size: 12px;
                  background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); color: var(--secondary-text-color); }
-        .badge.auj { background: rgba(217,130,43,.16); color: #b8651a; }
-        .badge.retard { background: rgba(219,68,55,.14); color: #c0392b; }
+        .badge { display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 13px; }
+        .badge.auj { background: var(--hl-accent-soft, rgba(217,130,43,.16)); color: var(--hl-accent-ink, #b8651a); }
+        .badge.retard { background: color-mix(in srgb, var(--hl-err, #c0392b) 14%, transparent); color: var(--hl-err, #c0392b); }
         .suppr { flex: none; opacity: .35; border: 0; background: none; cursor: pointer; padding: 0 2px; font-size: 13px;
                  color: var(--secondary-text-color); transition: opacity .2s; }
         @media (hover: none) { .suppr { opacity: .55; } }
@@ -136,11 +136,11 @@ class ListesBoardCard extends HTMLElement {
         .bas { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
         .bas:empty { display: none; }
         .bas .badge { margin-top: 0; }
-        .note { font-size: 12px; color: var(--secondary-text-color); }
-        .etat { border: 0; cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .04em;
-                padding: 2px 8px; border-radius: 6px; }
-        .etat.todo { background: color-mix(in srgb, var(--c) 22%, transparent); color: color-mix(in srgb, var(--c) 75%, var(--primary-text-color)); }
-        .etat.backlog { background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent); color: var(--secondary-text-color); }
+        .note { color: var(--secondary-text-color); --mdc-icon-size: 14px; display: inline-flex; }
+        .etat { border: 0; cursor: pointer; font: 500 10px var(--hl-mono, monospace); letter-spacing: .06em; text-transform: uppercase;
+                padding: 3px 7px; border-radius: 5px; }
+        .etat.todo { background: var(--hl-accent-soft, rgba(217,130,43,.16)); color: var(--hl-accent-ink, #b8651a); }
+        .etat.backlog { background: var(--hl-raised, var(--secondary-background-color)); color: var(--secondary-text-color); }
         .editeur { display: flex; flex-direction: column; gap: 8px; width: 100%; }
         .editeur input, .editeur textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 7px 9px;
                 border-radius: 8px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color);
@@ -153,9 +153,8 @@ class ListesBoardCard extends HTMLElement {
         .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
         .bouton { border: 1px solid var(--divider-color, #ccc); background: none; color: var(--primary-text-color); cursor: pointer;
                   font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; }
-        .bouton.on { background: var(--c); border-color: var(--c); color: #fff; }
-        .bouton.jarvis { flex: 1 0 100%; border-color: color-mix(in srgb, var(--c) 60%, transparent);
-                         background: color-mix(in srgb, var(--c) 10%, transparent); }
+        .bouton.on { background: var(--hl-ink, var(--primary-text-color)); border-color: transparent; color: var(--hl-bg, var(--card-background-color)); }
+        .bouton.jarvis { flex: 1 0 100%; }
         .edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 2px 4px; border-radius: 6px;
                 border: 1px solid var(--c); background: var(--card-background-color); color: var(--primary-text-color); }
         .vide { padding: 8px 6px 2px; font-size: 13px; color: var(--secondary-text-color); }
@@ -163,8 +162,9 @@ class ListesBoardCard extends HTMLElement {
         .ajout { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; /* 16 px : pas de zoom sur iPhone */
                  padding: 9px 10px; border-radius: 10px; border: 1px dashed transparent; background: none;
                  color: var(--primary-text-color); }
-        .ajout::placeholder { color: color-mix(in srgb, var(--c) 75%, var(--secondary-text-color)); }
-        .ajout:hover { background: color-mix(in srgb, var(--c) 10%, transparent); }
+        .ajout { border: 1px dashed var(--divider-color, #ccc); font-size: 16px; }
+        .ajout::placeholder { color: var(--hl-faint, var(--secondary-text-color)); }
+        .ajout:hover { background: var(--hl-raised, transparent); }
         .ajout:focus { outline: none; border-color: var(--c); background: var(--card-background-color); }
         .faits { margin-top: 10px; }
         .faits-tete { display: flex; align-items: center; gap: 8px; }
@@ -177,7 +177,7 @@ class ListesBoardCard extends HTMLElement {
       <div class="erreur" id="erreur"></div>
       <div class="board">${this._listes.map((l, i) => `
         <section class="col" data-i="${i}" style="--c:${COULEURS[l.couleur] || l.couleur || COULEURS.gris}">
-          <header><span class="pill"><i></i><span class="nom"></span></span><span class="n"></span></header>
+          <header><span class="pill"><i>${l.icone && l.icone.startsWith("mdi:") ? `<ha-icon icon="${esc(l.icone)}"></ha-icon>` : ""}</i><span class="nom"></span></span><span class="n"></span></header>
           <div class="cartes"></div>
           <form><input class="ajout" placeholder="+ Nouvelle tâche" enterkeyhint="done" autocomplete="off"></form>
           <div class="faits"></div>
@@ -210,7 +210,7 @@ class ListesBoardCard extends HTMLElement {
     if (!l._col) return;
     const s = this._hass.states[l.entity];
     const nom = l.nom || (s && s.attributes.friendly_name) || l.entity;
-    l._col.querySelector(".nom").textContent = `${l.icone ? l.icone + " " : ""}${nom}`;
+    l._col.querySelector(".nom").textContent = nom.replace(/^\s*(\p{Extended_Pictographic}|[\u2600-\u27BF])\uFE0F?\s*/u, "");
   }
 
   _carte(l, it, fait) {
@@ -219,7 +219,7 @@ class ListesBoardCard extends HTMLElement {
     const tete = `<div class="tete">
         <button class="coche" data-act="coche" aria-label="${fait ? "Remettre à faire" : "Terminer"}">${fait ? "✓" : ""}</button>
         <div class="txt"><div class="t">${esc(it.summary)}</div>
-          ${ouverte ? "" : `<div class="bas">${l.etats && !fait ? `<button class="etat ${backlog ? "backlog" : "todo"}" data-act="etat" title="Changer d'état">${backlog ? "BACKLOG" : "TODO"}</button>` : ""}${e && !fait ? `<span class="badge ${e[1]}">📅 ${esc(e[0])}</span>` : ""}${detail ? `<span class="note" title="Détail">📝</span>` : ""}</div>`}</div>
+          ${ouverte ? "" : `<div class="bas">${l.etats && !fait ? `<button class="etat ${backlog ? "backlog" : "todo"}" data-act="etat" title="Changer d'état">${backlog ? "BACKLOG" : "TODO"}</button>` : ""}${e && !fait ? `<span class="badge ${e[1]}"><ha-icon icon="mdi:calendar-blank-outline"></ha-icon>${esc(e[0])}</span>` : ""}${detail ? `<span class="note" title="Détail"><ha-icon icon="mdi:text"></ha-icon></span>` : ""}</div>`}</div>
         <button class="suppr" data-act="suppr" aria-label="Supprimer">✕</button>
       </div>`;
     if (!ouverte) return `<div class="carte${fait ? " fait" : ""}" data-uid="${esc(it.uid)}" data-act="ouvrir">${tete}</div>`;
@@ -230,7 +230,7 @@ class ListesBoardCard extends HTMLElement {
         <textarea class="ed-detail" placeholder="Détail (facultatif)">${esc(detail)}</textarea>
         ${l.etats ? `<div class="choix"><button class="etat todo${etat ? "" : " on"}" data-act="choix" data-v="todo">TODO</button><button class="etat backlog${etat ? " on" : ""}" data-act="choix" data-v="backlog">BACKLOG</button></div>` : ""}
         ${e ? `<span class="badge ${e[1]}">📅 ${esc(e[0])}</span>` : ""}
-        <div class="actions">${l.jarvis ? `<button class="bouton jarvis" data-act="jarvis" title="Nouvelle conversation avec Jarvis sur cette tâche">🤖 Ouvrir avec Jarvis</button>` : ""}<button class="bouton" data-act="fermer">Fermer</button><button class="bouton on" data-act="enregistrer">Enregistrer</button></div>
+        <div class="actions">${l.jarvis ? `<button class="bouton jarvis" data-act="jarvis" title="Nouvelle conversation avec Jarvis sur cette tâche">Ouvrir avec Jarvis</button>` : ""}<button class="bouton" data-act="fermer">Fermer</button><button class="bouton on" data-act="enregistrer">Enregistrer</button></div>
       </div>
     </div>`;
   }
