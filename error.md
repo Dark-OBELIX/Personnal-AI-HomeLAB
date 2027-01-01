@@ -299,3 +299,18 @@ nouvelle erreur (plus récente en haut de sa rubrique). Format : symptôme → c
   puis `docker compose up -d --force-recreate jarvis` pour recharger le `.env`.
 - **Éviter** : vérifier la forme du jeton sans l'afficher (préfixe et longueur) ; l'erreur de l'API Claude ne dit pas
   pourquoi le serveur MCP refuse : tester l'adresse MCP avec `curl` (requête `initialize`) pour voir sa vraie réponse.
+
+## Vue 3D vide sur l'iPhone : « Error creating WebGL context » (01/01/2027)
+
+- **Symptôme** : dans l'appli HA de l'iPhone, Maison → 3D montre le titre et les boutons, mais ni la 3D ni le panneau
+  « Mon intérieur ». Sur l'ordinateur, tout marche. Aucune erreur dans les journaux de HA.
+- **Cause** : iOS a refusé de créer le contexte WebGL (three.js, `WebGLRenderer`). iOS garde les contextes des vues
+  rechargées (ici, plusieurs redémarrages de HA dans la journée : l'appli recharge la page à chaque fois) et refuse
+  d'en créer un autre quand la mémoire graphique est pleine. Le script s'arrête alors avant de dessiner le panneau.
+- **Correction** (maquette `plans/appart-3d.html`, hors Git) : mouchard qui affiche l'erreur en bas de l'écran et
+  l'écrit dans le journal de HA (logger `frontend.appart3d`, par l'action `system_log.write` appelée par la carte) ;
+  contexte WebGL rendu à la fermeture de la vue (`pagehide` → `renderer.forceContextLoss()`) ; rendu plus léger sur
+  téléphone (résolution 1,25, pas d'anticrénelage du rendu intermédiaire, ombres 1024) ; 2e essai en
+  `low-power` ; sinon un message clair avec « Réessayer ».
+- **Si ça revient** : fermer complètement l'appli HA (glisser vers le haut dans le sélecteur d'applis) et la rouvrir.
+
