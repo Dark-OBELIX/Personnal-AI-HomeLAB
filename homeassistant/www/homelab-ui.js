@@ -2,7 +2,7 @@
  * homelab-ui.js — module chargé sur toutes les pages de HA (configuration.yaml → frontend.extra_module_url).
  *
  * 1. Police : Geist et Geist Mono (Google Fonts), utilisées par le thème « homelab » (homeassistant/themes/).
- * 2. Barre du bas sur téléphone (écran de 768 px de large au plus) : Maison, Perso, Jarvis (orbe au milieu),
+ * 2. Barre du bas sur téléphone (écran de 768 px de large au plus) : Maison, Perso, Jarvis (orbe au milieu, sans texte),
  *    Outils, puis Bureau pour les administrateurs, Plus (ouvre le menu de HA) pour les autres comptes (Bureau
  *    leur est fermé). Elle se cache quand le clavier est ouvert.
  *    Sur téléphone, le menu de HA (bouton ☰ de l'en-tête) ne montre que Bureau et Activité aux administrateurs
@@ -63,7 +63,7 @@
               -webkit-tap-highlight-color: transparent; user-select: none; }
           a.actif { color: var(--hl-ink, var(--primary-text-color, #111)); }
           a:focus-visible { outline: 2px solid var(--hl-accent, #c7781a); outline-offset: -4px; border-radius: 10px; }
-          .orbe { width: 40px; height: 40px; margin-top: -14px; border-radius: 50%; position: relative;
+          .orbe { width: 40px; height: 40px; margin: -14px 0 4px;   /* sans texte dessous */ border-radius: 50%; position: relative;
                   background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--hl-accent, #f0a23b) 35%, white) 0%,
                     var(--hl-accent, #f0a23b) 38%, color-mix(in srgb, var(--hl-accent, #f0a23b) 40%, #000) 100%);
                   box-shadow: 0 0 0 4px var(--hl-bg, var(--primary-background-color, #fff)),
@@ -76,8 +76,8 @@
           @media (prefers-reduced-motion: reduce) { .orbe::after { animation: none; } }
         </style>
         <nav aria-label="Navigation">${ONGLETS.map((o) => `
-          <a data-id="${o.id}" ${o.url ? `href="${o.url}"` : 'role="button" tabindex="0"'}>
-            ${o.orbe ? '<span class="orbe"></span>' : o.icone}<span>${o.nom}</span></a>`).join("")}
+          <a data-id="${o.id}" aria-label="${o.nom}" ${o.url ? `href="${o.url}"` : 'role="button" tabindex="0"'}>
+            ${o.orbe ? `<span class="orbe"></span>` : `${o.icone}<span>${o.nom}</span>`}</a>`).join("")}
         </nav>`;
       r.querySelector("nav").addEventListener("click", (e) => {
         const a = e.target.closest("a");
